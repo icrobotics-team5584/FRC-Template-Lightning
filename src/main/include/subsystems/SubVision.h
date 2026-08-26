@@ -4,18 +4,52 @@
 
 #pragma once
 
+#include "utilities/ICCamera.h"
+
+#include <frc/Filesystem.h>
+#include <frc/apriltag/AprilTagFieldLayout.h>
+#include <frc/apriltag/AprilTagFields.h>
+#include <frc/geometry/Pose3d.h>
+#include <frc/geometry/Transform3d.h>
 #include <frc2/command/SubsystemBase.h>
+
+#include <photon/PhotonCamera.h>
+#include <photon/PhotonPoseEstimator.h>
+#include <photon/simulation/VisionSystemSim.h>
+#include <wpi/interpolating_map.h>
 
 class SubVision : public frc2::SubsystemBase {
  public:
   SubVision();
+  static SubVision& GetInstance() {
+    static SubVision inst;
+    return inst;
+  }
 
-  /**
-   * Will be called periodically whenever the CommandScheduler runs.
-   */
   void Periodic() override;
+  void SimulationPeriodic() override;
+  void UpdateVision();
+
+  std::map<std::string, std::optional<photon::EstimatedRobotPose>> GetPose();
+  std::optional<units::meter_t> GetAvgDistanceFromCamera(const photon::EstimatedRobotPose& est);
+  std::optional<int> GetClosestTag(frc::Pose2d currentPose);
+  std::optional<frc::Pose2d> GetAprilTagPose(int id);
+
+  double GetDev(units::meter_t distance);
+  bool IsEstimateUsable(const photon::EstimatedRobotPose& est,
+    std::optional<units::meter_t> precomputedDistance = std::nullopt);
 
  private:
-  // Components (e.g. motor controllers and sensors) should generally be
-  // declared private and exposed only through public methods.
+  // Create field layout
+  std::string _tagMapFilePath = frc::filesystem::GetDeployDirectory() + "/2026-rebuilt.json";
+  frc::AprilTagFieldLayout _tagMap{_tagMapFilePath};
+
+  std::vector<ICCamera*> _camList{
+    // Add ICCamera objects here
+  };
+
+  photon::VisionSystemSim _visionSim{"VisionSim"};
+
+  // Deviation table for further distances from tag
+  wpi::interpolating_map<units::meter_t, double> _devTable;
 };
