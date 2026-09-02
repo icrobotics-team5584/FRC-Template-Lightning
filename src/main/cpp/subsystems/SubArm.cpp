@@ -175,7 +175,7 @@ frc2::CommandPtr SubArm::Localise() {
     .AndThen(frc2::cmd::WaitUntil([this] {
       return _armMotor.GetStatorCurrent().GetValue() >
              _LOCALISE_CURRENT_LIMIT;  // stop moving down when current limit reached (i.e. arm hits
-                                      // the ground)
+                                       // the ground)
     }))
     .AndThen([this] {
       _armMotor.StopMotor();  // stop motors
