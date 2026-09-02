@@ -31,8 +31,7 @@ class SubArm : public frc2::SubsystemBase {
   frc2::CommandPtr TurnForwardSlow();
   frc2::CommandPtr TurnBackwardSlow();
   bool IsAtTarget();
-  frc2::CommandPtr RunZeroingSequence();
-  frc2::CommandPtr ManualZeroArm();
+  frc2::CommandPtr Localise();
 
   void ToggleSoftLimit(bool enabled);
   void SetBrakeMode(bool brake);
@@ -45,15 +44,15 @@ class SubArm : public frc2::SubsystemBase {
   void SimulationPeriodic() override;
 
   units::degree_t _currentTargetPosition;
-  bool _hasZeroed = false;
-  static constexpr units::ampere_t _ZEROING_CURRENT_LIMIT = 8_A;
+  bool _hasLocalised = false;
+  static constexpr units::ampere_t _LOCALISE_CURRENT_LIMIT = 8_A;
 
   static constexpr units::degree_t _START_ANGLE = 0_deg;
   static constexpr units::degree_t _GROUND_INTAKE_ANGLE = 0_deg;
   static constexpr units::degree_t _CORAL_STATION_ANGLE = 132_deg;
   static constexpr units::degree_t _L1_ANGLE = 70_deg;
   static constexpr units::degree_t _L2_ANGLE = 77_deg;
- 
+
   static constexpr units::degree_t _CLIMB_ANGLE = 35_deg;
 
   static constexpr units::degree_t _ARM_MIN_ANGLE = 0_deg;

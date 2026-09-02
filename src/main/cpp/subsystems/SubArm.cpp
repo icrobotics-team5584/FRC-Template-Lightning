@@ -54,7 +54,7 @@ SubArm::SubArm() {
 void SubArm::Periodic() {
   logger::LogFalcon("Arm/Motor 1", _armMotor);
   logger::LogFalcon("Arm/Motor 2", _armMotor);
-  logger::Log("Arm/Has Zeroed", _hasZeroed);
+  logger::Log("Arm/Has Localized", _hasLocalised);
   logger::Log("Arm/Current Target Position", _currentTargetPosition);
 
   units::degree_t motorPosition = _armMotor.GetPosition().GetValue();
@@ -73,7 +73,7 @@ void SubArm::SimulationPeriodic() {
 
 frc2::CommandPtr SubArm::SetPosition(units::degree_t angle) {
   return RunOnce([this, angle] {
-    if (_hasZeroed) {
+    if (_hasLocalised) {
       _currentTargetPosition = angle;
       auto clampedTargetPosition = std::clamp(angle, _ARM_MIN_ANGLE, _ARM_MAX_ANGLE);
       _armMotor.SetControl(
@@ -164,9 +164,9 @@ void SubArm::ToggleVoltageLock(bool enabled) {
   }
 }
 
-frc2::CommandPtr SubArm::RunZeroingSequence() {
+frc2::CommandPtr SubArm::Localise() {
   return frc2::cmd::RunOnce([this] {
-    _hasZeroed = false;
+    _hasLocalised = false;
     ToggleSoftLimit(false);    // disable soft limit (here be dragons!!)
     ToggleVoltageLock(false);  // disable voltage stop (limit up to 12V)
     _armMotor.SetControl(
@@ -174,32 +174,18 @@ frc2::CommandPtr SubArm::RunZeroingSequence() {
   })
     .AndThen(frc2::cmd::WaitUntil([this] {
       return _armMotor.GetStatorCurrent().GetValue() >
-             _ZEROING_CURRENT_LIMIT;  // stop moving down when current limit reached (i.e. arm hits
+             _LOCALISE_CURRENT_LIMIT;  // stop moving down when current limit reached (i.e. arm hits
                                       // the ground)
     }))
     .AndThen([this] {
       _armMotor.StopMotor();  // stop motors
       _armMotor.SetPosition(0_tr);
-      _hasZeroed = true;
-    })  // set both arm motors to zero at ground
+      _hasLocalised = true;
+    })  // set both arm motors to localise at ground
     .FinallyDo([this] {
       ToggleSoftLimit(true);  // re-enable soft limit
-      if (!_hasZeroed) {
+      if (!_hasLocalised) {
         ToggleVoltageLock(true);  // re-enable voltage lock if reset fails
       }
     });
-};
-
-frc2::CommandPtr SubArm::ManualZeroArm() {
-  return frc2::cmd::RunOnce([this] {
-    if (frc::DriverStation::IsDisabled()) {
-      // set both arm motors to zero at ground
-      _hasZeroed = false;
-      _armMotor.SetPosition(0_tr);
-
-      _hasZeroed = true;
-      ToggleSoftLimit(true);     // enable soft limit
-      ToggleVoltageLock(false);  // disable voltage lock
-    }
-  }).IgnoringDisable(true);
 };

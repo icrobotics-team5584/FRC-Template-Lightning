@@ -109,11 +109,6 @@ units::turns_per_second_t SubElevator::RotationsFromMetersPerSecond(
   return meterspersec.value() / _DRUM_CIRCUMFERENCE.value() * 1_tps;
 };
 
-// Reset motor position to 0
-frc2::CommandPtr SubElevator::ZeroElevator() {
-  return RunOnce([this] { _elevatorMotor.SetPosition(RotationsFromHeight(_MIN_HEIGHT)); });
-}
-
 // Get motor current
 units::ampere_t SubElevator::GetMotorCurrent() {
   return _elevatorMotor.GetStatorCurrent().GetValue();
@@ -199,8 +194,8 @@ void SubElevator::CheckAndChangeCurrentLimitIfReset() {
   }
 }
 
-// Auto elevator reset by bringing elevator to zero position then reset (can be used in tele-op)
-frc2::CommandPtr SubElevator::ElevatorAutoReset() {
+// Auto elevator reset by bringing elevator to localise position then reset (can be used in tele-op)
+frc2::CommandPtr SubElevator::Localise() {
   return frc2::cmd::RunOnce([this] {
     EnableSoftLimit(false);      // disable soft limit (here be dragons!!)
     SetMotorVoltageLimits12V();  // set voltage limits
@@ -210,9 +205,10 @@ frc2::CommandPtr SubElevator::ElevatorAutoReset() {
   })
     .AndThen(frc2::cmd::WaitUntil([this] {
       return GetMotorCurrent() >
-             zeroingCurrentLimit;  // stop moving down when current limit reached
+             localiseCurrentLimit;  // stop moving down when current limit reached
     }))
-    .AndThen(ZeroElevator())  // set zero
+    .AndThen(RunOnce(
+      [this] { _elevatorMotor.SetPosition(RotationsFromHeight(_MIN_HEIGHT)); }))  // set localise
     .AndThen([this] {
       Stop();  // stop motors
       _hasReset = true;
