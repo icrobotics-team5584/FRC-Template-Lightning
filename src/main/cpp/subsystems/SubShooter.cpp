@@ -62,7 +62,7 @@ void SubShooter::SimulationPeriodic() {
   simState.AddRotorPosition(_flywheelSim.GetAngularVelocity() * 20_ms);
 }
 
-frc2::CommandPtr SubShooter::SetShooterTarget(std::function<units::turns_per_second_t()> speed) {
+frc2::CommandPtr SubShooter::SetShooterTarget(const std::function<units::turns_per_second_t()>& speed) {
   return Run(
     [this, speed] { _shooterMotor.SetControl(_flywheelTargetVelocity.WithVelocity(speed())); });
 }

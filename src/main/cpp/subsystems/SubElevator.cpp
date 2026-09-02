@@ -18,12 +18,12 @@ using namespace ctre::phoenix6;
 
 SubElevator::SubElevator() {
   // PID Gains for Motion Magic
-  _motorConfig.Slot0.kP = _P;
-  _motorConfig.Slot0.kI = _I;
-  _motorConfig.Slot0.kD = _D;
-  _motorConfig.Slot0.kV = _V;
-  _motorConfig.Slot0.kA = _A;
-  _motorConfig.Slot0.kG = _G;
+  _motorConfig.Slot0.kP = P;
+  _motorConfig.Slot0.kI = I;
+  _motorConfig.Slot0.kD = D;
+  _motorConfig.Slot0.kV = V;
+  _motorConfig.Slot0.kA = A;
+  _motorConfig.Slot0.kG = G;
 
   // Voltage Configuration
   _motorConfig.Voltage.PeakForwardVoltage = 0_V;
@@ -45,7 +45,7 @@ SubElevator::SubElevator() {
   _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
   _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
   _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitThreshold =
-    (_MAX_HEIGHT / _DRUM_CIRCUMFERENCE).value() * 1_tr;
+    (MAX_HEIGHT / DRUM_CIRCUMFERENCE).value() * 1_tr;
   _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitThreshold = 0.0_tr;
 
   // Feedback Sensor Ratio
@@ -53,21 +53,21 @@ SubElevator::SubElevator() {
 
   // Motion Magic ConfigurationS
   _motorConfig.MotionMagic.MotionMagicCruiseVelocity =
-    _CRUISE_VELOCITY.value() / _DRUM_CIRCUMFERENCE.value() * 1_tr / 1_s;  // Adjust
+    CRUISE_VELOCITY.value() / DRUM_CIRCUMFERENCE.value() * 1_tr / 1_s;  // Adjust
   _motorConfig.MotionMagic.MotionMagicAcceleration =
-    _ACCELERATION.value() / _DRUM_CIRCUMFERENCE.value() * 1_tr / 1_s / 1_s;  // Adjust
+    ACCELERATION.value() / DRUM_CIRCUMFERENCE.value() * 1_tr / 1_s / 1_s;  // Adjust
 
   _elevatorMotor.GetConfigurator().Apply(_motorConfig);
 
   _elevatorMotor.GetClosedLoopReference().SetUpdateFrequency(100_Hz);
 }
 
-frc2::CommandPtr SubElevator::CmdElevatorToPosition(std::function<units::meter_t()> height) {
+frc2::CommandPtr SubElevator::CmdElevatorToPosition(const std::function<units::meter_t()>& height) {
   return RunOnce([this, height] {
     _targetHeight = height();
-    if (height() < _MIN_HEIGHT) {
+    if (height() < MIN_HEIGHT) {
       _elevatorMotor.SetControl(
-        controls::MotionMagicVoltage(RotationsFromHeight(_MIN_HEIGHT)).WithEnableFOC(true));
+        controls::MotionMagicVoltage(RotationsFromHeight(MIN_HEIGHT)).WithEnableFOC(true));
     }
 
     else {
@@ -80,9 +80,9 @@ frc2::CommandPtr SubElevator::CmdElevatorToPosition(std::function<units::meter_t
 frc2::CommandPtr SubElevator::CmdElevatorToPosition(units::meter_t height) {
   return RunOnce([this, height] {
     _targetHeight = height;
-    if (height < _MIN_HEIGHT) {
+    if (height < MIN_HEIGHT) {
       _elevatorMotor.SetControl(
-        controls::MotionMagicVoltage(RotationsFromHeight(_MIN_HEIGHT)).WithEnableFOC(true));
+        controls::MotionMagicVoltage(RotationsFromHeight(MIN_HEIGHT)).WithEnableFOC(true));
     }
 
     else {
@@ -97,16 +97,16 @@ units::length::meter_t SubElevator::GetPresetHeight() {
 }
 
 units::turn_t SubElevator::RotationsFromHeight(units::meter_t height) {
-  return height.value() / _DRUM_CIRCUMFERENCE.value() * 1_tr;
+  return height.value() / DRUM_CIRCUMFERENCE.value() * 1_tr;
 };
 
 units::meter_t SubElevator::HeightFromRotations(units::turn_t turns) {
-  return turns.value() * _DRUM_CIRCUMFERENCE.value() * 1_m;
+  return turns.value() * DRUM_CIRCUMFERENCE.value() * 1_m;
 };
 
 units::turns_per_second_t SubElevator::RotationsFromMetersPerSecond(
   units::meters_per_second_t meterspersec) {
-  return meterspersec.value() / _DRUM_CIRCUMFERENCE.value() * 1_tps;
+  return meterspersec.value() / DRUM_CIRCUMFERENCE.value() * 1_tps;
 };
 
 // Get motor current
@@ -135,7 +135,7 @@ frc2::CommandPtr SubElevator::ManualUp() {
   return frc2::cmd::RunEnd(
     [this] {
       auto currentHeight = HeightFromRotations(_elevatorMotor.GetPosition(true).GetValue());
-      if (currentHeight < _MAX_HEIGHT) {
+      if (currentHeight < MAX_HEIGHT) {
         _elevatorMotor.SetControl(ctre::phoenix6::controls::VoltageOut(1_V));
       } else {
         _elevatorMotor.StopMotor();
@@ -152,7 +152,7 @@ frc2::CommandPtr SubElevator::ManualDown() {
   return frc2::cmd::RunEnd(
     [this] {
       auto currentHeight = HeightFromRotations(_elevatorMotor.GetPosition(true).GetValue());
-      if (currentHeight > _MIN_HEIGHT + 0.1_m) {
+      if (currentHeight > MIN_HEIGHT + 0.1_m) {
         _elevatorMotor.SetControl(ctre::phoenix6::controls::VoltageOut(-0.3_V));
       } else {
         _elevatorMotor.StopMotor();
@@ -167,11 +167,11 @@ frc2::CommandPtr SubElevator::ManualDown() {
 
 // Ptr cmd of Stop()
 frc2::CommandPtr SubElevator::ElevatorStop() {
-  return frc2::cmd::RunOnce([this] { SubElevator::GetInstance().Stop(); });
+  return frc2::cmd::RunOnce([] { SubElevator::GetInstance().Stop(); });
 }
 
 bool SubElevator::IsAboveSourceHeight() {
-  return (_targetHeight > _SOURCE_HEIGHT);
+  return (_targetHeight > SOURCE_HEIGHT);
 }
 
 bool SubElevator::IsAtTarget() {
@@ -187,7 +187,7 @@ void SubElevator::SetMotorVoltageLimits12V() {
 }
 
 void SubElevator::CheckAndChangeCurrentLimitIfReset() {
-  if (_hasReset == false) {
+  if (!_hasReset) {
     _motorConfig.Voltage.PeakForwardVoltage = 0_V;
     _motorConfig.Voltage.PeakReverseVoltage = 0_V;
     _elevatorMotor.GetConfigurator().Apply(_motorConfig);
@@ -205,10 +205,10 @@ frc2::CommandPtr SubElevator::Localise() {
   })
     .AndThen(frc2::cmd::WaitUntil([this] {
       return GetMotorCurrent() >
-             localiseCurrentLimit;  // stop moving down when current limit reached
+             LOCALISE_CURRENT_LIMIT;  // stop moving down when current limit reached
     }))
     .AndThen(RunOnce(
-      [this] { _elevatorMotor.SetPosition(RotationsFromHeight(_MIN_HEIGHT)); }))  // set localise
+      [this] { _elevatorMotor.SetPosition(RotationsFromHeight(MIN_HEIGHT)); }))  // set localise
     .AndThen([this] {
       Stop();  // stop motors
       _hasReset = true;
@@ -225,9 +225,9 @@ void SubElevator::Stop() {
 }
 
 void SubElevator::SetBrakeMode(bool mode) {
-  if (mode == true) {
+  if (mode) {
     _elevatorMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Brake);
-  } else if (mode == false) {
+  } else if (!mode) {
     _elevatorMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Coast);
   }
 }

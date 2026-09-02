@@ -29,9 +29,9 @@ class SubShooter : public frc2::SubsystemBase {
     return inst;
   }
 
-  void SimulationPeriodic();
+  void SimulationPeriodic() override;
 
-  frc2::CommandPtr SetShooterTarget(std::function<units::turns_per_second_t()> speed);
+  frc2::CommandPtr SetShooterTarget(const std::function<units::turns_per_second_t()>& speed);
   frc2::CommandPtr StopShooter();
 
   /**

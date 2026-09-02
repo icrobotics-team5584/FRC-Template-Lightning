@@ -31,7 +31,7 @@ class SubElevator : public frc2::SubsystemBase {
   frc2::CommandPtr ManualDown();
 
   frc2::CommandPtr CmdElevatorToPosition(units::meter_t height);
-  frc2::CommandPtr CmdElevatorToPosition(std::function<units::meter_t()> height);
+  frc2::CommandPtr CmdElevatorToPosition(const std::function<units::meter_t()>& height);
   // frc2::CommandPtr ElevatorJoystickDrive(frc2::CommandXboxController& _controller);
   units::turn_t RotationsFromHeight(units::meter_t height);
   units::meter_t HeightFromRotations(units::turn_t turns);
@@ -61,35 +61,35 @@ class SubElevator : public frc2::SubsystemBase {
   bool _hasReset = false;
 
   // Elevator target heights
-  static constexpr units::meter_t _SOURCE_HEIGHT = 0.01_m;
-  static constexpr units::meter_t _CLIMB_HEIGHT = 0.763_m;
-  static constexpr units::meter_t _CLEAR_LATCH_HEIGHT = 0.95_m;
+  static constexpr units::meter_t SOURCE_HEIGHT = 0.01_m;
+  static constexpr units::meter_t CLIMB_HEIGHT = 0.763_m;
+  static constexpr units::meter_t CLEAR_LATCH_HEIGHT = 0.95_m;
 
  private:
   ctre::phoenix6::configs::TalonFXConfiguration _motorConfig{};
   ctre::phoenix6::hardware::TalonFX _elevatorMotor{canid::ELEVATOR_MOTOR};
 
   // real world PID 30, 0, 0.2
-  static constexpr double _P = 30;  // 134.04;
-  static constexpr double _I = 0;
-  static constexpr double _D = 0.2;
+  static constexpr double P = 30;  // 134.04;
+  static constexpr double I = 0;
+  static constexpr double D = 0.2;
 
-  static constexpr double _V = 0;
-  static constexpr double _A = 0;
-  static constexpr double _G = 0.15;  // 8.6704096794128409086;
+  static constexpr double V = 0;
+  static constexpr double A = 0;
+  static constexpr double G = 0.15;  // 8.6704096794128409086;
   const double _GEAR_RATIO = 1;
-  static constexpr units::meter_t _DRUM_RADIUS =
+  static constexpr units::meter_t DRUM_RADIUS =
     1.84_cm * 2;  // effective radius - doubled as 2 stage elevator
-  static constexpr units::meter_t _DRUM_CIRCUMFERENCE = _DRUM_RADIUS * 2 * 3.14;
-  static constexpr units::meter_t _MAX_HEIGHT = 1.54_m;
-  static constexpr units::meter_t _MIN_HEIGHT = 0.0_m;  // reset setpoint
-  static constexpr units::meter_t _START_HEIGHT = 0_m;
-  static constexpr units::kilogram_t _CARRIAGE_MASS = 6_kg;
-  static constexpr units::meters_per_second_t _CRUISE_VELOCITY = 3.2_mps;
-  static constexpr units::meters_per_second_squared_t _ACCELERATION = 15_mps_sq;
-  static constexpr units::ampere_t localiseCurrentLimit = 40_A;
+  static constexpr units::meter_t DRUM_CIRCUMFERENCE = DRUM_RADIUS * 2 * 3.14;
+  static constexpr units::meter_t MAX_HEIGHT = 1.54_m;
+  static constexpr units::meter_t MIN_HEIGHT = 0.0_m;  // reset setpoint
+  static constexpr units::meter_t START_HEIGHT = 0_m;
+  static constexpr units::kilogram_t CARRIAGE_MASS = 6_kg;
+  static constexpr units::meters_per_second_t CRUISE_VELOCITY = 3.2_mps;
+  static constexpr units::meters_per_second_squared_t ACCELERATION = 15_mps_sq;
+  static constexpr units::ampere_t LOCALISE_CURRENT_LIMIT = 40_A;
   //   //Simulation stuff
-  frc::sim::ElevatorSim _motorSim{frc::DCMotor::Falcon500FOC(2), _GEAR_RATIO, _CARRIAGE_MASS,
-    _DRUM_RADIUS,  // sim elevator isnt 2 stage
-    _MIN_HEIGHT, _MAX_HEIGHT, true, _START_HEIGHT};
+  frc::sim::ElevatorSim _motorSim{frc::DCMotor::Falcon500FOC(2), _GEAR_RATIO, CARRIAGE_MASS,
+    DRUM_RADIUS,  // sim elevator isnt 2 stage
+    MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT};
 };

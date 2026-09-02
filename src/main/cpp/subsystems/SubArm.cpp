@@ -10,13 +10,13 @@ SubArm::SubArm() {
   // position control
   auto& slot0Configs = _motorConfig.Slot0;
   slot0Configs.GravityType = ctre::phoenix6::signals::GravityTypeValue::Arm_Cosine;
-  slot0Configs.kP = _P;
-  slot0Configs.kI = _I;
-  slot0Configs.kD = _D;
-  slot0Configs.kS = _S;
-  slot0Configs.kV = _V;
-  slot0Configs.kA = _A;
-  slot0Configs.kG = _G;
+  slot0Configs.kP = P;
+  slot0Configs.kI = I;
+  slot0Configs.kD = D;
+  slot0Configs.kS = S;
+  slot0Configs.kV = V;
+  slot0Configs.kA = A;
+  slot0Configs.kG = G;
 
   // limits: current, voltage, soft limit
   _motorConfig.Voltage.PeakForwardVoltage = 0_V;
@@ -38,12 +38,12 @@ SubArm::SubArm() {
   // motion profiling
   auto& motionMagicConfigs = _motorConfig.MotionMagic;
   motionMagicConfigs.MotionMagicCruiseVelocity =
-    _MOTIONMAGIC_VELOCITY;  // target cruise velocity in rps
+    MOTIONMAGIC_VELOCITY;  // target cruise velocity in rps
   motionMagicConfigs.MotionMagicAcceleration =
-    _MOTIONMAGIC_ACCELERATION;  // target acceleration in rps^2
+    MOTIONMAGIC_ACCELERATION;  // target acceleration in rps^2
 
   // encoder ratio
-  _motorConfig.Feedback.SensorToMechanismRatio = _GEARING;
+  _motorConfig.Feedback.SensorToMechanismRatio = GEARING;
 
   _armMotor.GetConfigurator().Apply(_motorConfig);
 
@@ -65,8 +65,8 @@ void SubArm::SimulationPeriodic() {
   auto& motorState = _armMotor.GetSimState();
   _armSim.SetInputVoltage(motorState.GetMotorVoltage());
   _armSim.Update(20_ms);
-  motorState.SetRawRotorPosition(_GEARING * _armSim.GetAngle());
-  motorState.SetRotorVelocity(_GEARING * _armSim.GetVelocity());
+  motorState.SetRawRotorPosition(GEARING * _armSim.GetAngle());
+  motorState.SetRotorVelocity(GEARING * _armSim.GetVelocity());
 
   logger::Log("Arm/IsAtTarget", IsAtTarget());
 }
@@ -75,7 +75,7 @@ frc2::CommandPtr SubArm::SetPosition(units::degree_t angle) {
   return RunOnce([this, angle] {
     if (_hasLocalised) {
       _currentTargetPosition = angle;
-      auto clampedTargetPosition = std::clamp(angle, _ARM_MIN_ANGLE, _ARM_MAX_ANGLE);
+      auto clampedTargetPosition = std::clamp(angle, ARM_MIN_ANGLE, ARM_MAX_ANGLE);
       _armMotor.SetControl(
         ctre::phoenix6::controls::MotionMagicVoltage(clampedTargetPosition).WithEnableFOC(true));
     }
@@ -86,8 +86,8 @@ frc2::CommandPtr SubArm::ManualForwards() {
   return frc2::cmd::RunEnd(
     [this] {
       units::degree_t currentPosition = _armMotor.GetPosition(true).GetValue();
-      units::volt_t gravityVoltage = units::math::cos(currentPosition) * _G * 1_V;
-      if (currentPosition < _ARM_MAX_ANGLE) {
+      units::volt_t gravityVoltage = units::math::cos(currentPosition) * G * 1_V;
+      if (currentPosition < ARM_MAX_ANGLE) {
         _armMotor.SetControl(ctre::phoenix6::controls::VoltageOut(gravityVoltage + 3_V));
       } else {
         _armMotor.StopMotor();
@@ -104,8 +104,8 @@ frc2::CommandPtr SubArm::ManualBackwards() {
   return frc2::cmd::RunEnd(
     [this] {
       units::degree_t currentPosition = _armMotor.GetPosition(true).GetValue();
-      units::volt_t gravityVoltage = units::math::cos(currentPosition) * _G * 1_V;
-      if (currentPosition > _ARM_MIN_ANGLE) {
+      units::volt_t gravityVoltage = units::math::cos(currentPosition) * G * 1_V;
+      if (currentPosition > ARM_MIN_ANGLE) {
         _armMotor.SetControl(ctre::phoenix6::controls::VoltageOut(gravityVoltage - 3_V));
       } else {
         _armMotor.StopMotor();
@@ -174,7 +174,7 @@ frc2::CommandPtr SubArm::Localise() {
   })
     .AndThen(frc2::cmd::WaitUntil([this] {
       return _armMotor.GetStatorCurrent().GetValue() >
-             _LOCALISE_CURRENT_LIMIT;  // stop moving down when current limit reached (i.e. arm hits
+             LOCALISE_CURRENT_LIMIT;  // stop moving down when current limit reached (i.e. arm hits
                                        // the ground)
     }))
     .AndThen([this] {
