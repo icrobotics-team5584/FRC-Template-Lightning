@@ -27,8 +27,8 @@ class SubElevator : public frc2::SubsystemBase {
   frc2::CommandPtr Localise();
 
   frc2::CommandPtr ElevatorStop();
-  frc2::CommandPtr ManualElevatorMovementUP();
-  frc2::CommandPtr ManualElevatorMovementDOWN();
+  frc2::CommandPtr ManualUp();
+  frc2::CommandPtr ManualDown();
 
   frc2::CommandPtr CmdElevatorToPosition(units::meter_t height);
   frc2::CommandPtr CmdElevatorToPosition(std::function<units::meter_t()> height);

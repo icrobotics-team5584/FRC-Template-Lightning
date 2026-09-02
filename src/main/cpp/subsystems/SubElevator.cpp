@@ -131,7 +131,7 @@ void SubElevator::EnableSoftLimit(bool enabled) {
   }
 }
 
-frc2::CommandPtr SubElevator::ManualElevatorMovementUP() {
+frc2::CommandPtr SubElevator::ManualUp() {
   return frc2::cmd::RunEnd(
     [this] {
       auto currentHeight = HeightFromRotations(_elevatorMotor.GetPosition(true).GetValue());
@@ -148,7 +148,7 @@ frc2::CommandPtr SubElevator::ManualElevatorMovementUP() {
     });
 }
 
-frc2::CommandPtr SubElevator::ManualElevatorMovementDOWN() {
+frc2::CommandPtr SubElevator::ManualDown() {
   return frc2::cmd::RunEnd(
     [this] {
       auto currentHeight = HeightFromRotations(_elevatorMotor.GetPosition(true).GetValue());

@@ -82,7 +82,7 @@ frc2::CommandPtr SubArm::SetPosition(units::degree_t angle) {
   });
 }
 
-frc2::CommandPtr SubArm::TurnForwardSlow() {
+frc2::CommandPtr SubArm::ManualForwards() {
   return frc2::cmd::RunEnd(
     [this] {
       units::degree_t currentPosition = _armMotor.GetPosition(true).GetValue();
@@ -100,7 +100,7 @@ frc2::CommandPtr SubArm::TurnForwardSlow() {
     });
 }
 
-frc2::CommandPtr SubArm::TurnBackwardSlow() {
+frc2::CommandPtr SubArm::ManualBackwards() {
   return frc2::cmd::RunEnd(
     [this] {
       units::degree_t currentPosition = _armMotor.GetPosition(true).GetValue();

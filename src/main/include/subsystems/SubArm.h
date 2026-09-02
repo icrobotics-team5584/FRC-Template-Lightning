@@ -28,8 +28,8 @@ class SubArm : public frc2::SubsystemBase {
   SubArm();
 
   frc2::CommandPtr SetPosition(units::degree_t angle);
-  frc2::CommandPtr TurnForwardSlow();
-  frc2::CommandPtr TurnBackwardSlow();
+  frc2::CommandPtr ManualForwards();
+  frc2::CommandPtr ManualBackwards();
   bool IsAtTarget();
   frc2::CommandPtr Localise();
 
