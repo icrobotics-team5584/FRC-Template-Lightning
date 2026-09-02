@@ -1,5 +1,5 @@
 # Listens for "/review" comments on pull requests and asks claude for a review.
-name: PR Command - Claude Review
+name: PR Command - /review
 
 on:
   issue_comment:
