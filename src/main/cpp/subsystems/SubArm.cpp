@@ -4,23 +4,24 @@
 
 #include "subsystems/SubArm.h"
 
+#include <algorithm>
 #include <units/math.h>
 
 SubArm::SubArm() {
   // position control
   auto& slot0Configs = _motorConfig.Slot0;
   slot0Configs.GravityType = ctre::phoenix6::signals::GravityTypeValue::Arm_Cosine;
-  slot0Configs.kP = P;
-  slot0Configs.kI = I;
-  slot0Configs.kD = D;
-  slot0Configs.kS = S;
-  slot0Configs.kV = V;
-  slot0Configs.kA = A;
-  slot0Configs.kG = G;
+  slot0Configs.kP = 5.0;
+  slot0Configs.kI = 0.0;
+  slot0Configs.kD = 0.0;
+  slot0Configs.kS = 0.0;
+  slot0Configs.kV = 44.3;
+  slot0Configs.kA = 0.0;
+  slot0Configs.kG = 0.1;
 
   // limits: current, voltage, soft limit
   _motorConfig.Voltage.PeakForwardVoltage = 0_V;
-  _motorConfig.Voltage.PeakReverseVoltage = -0_V;
+  _motorConfig.Voltage.PeakReverseVoltage = 0_V;
   _motorConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
   _motorConfig.CurrentLimits.SupplyCurrentLowerLimit = 20.0_A;
   _motorConfig.CurrentLimits.SupplyCurrentLimit = 80.0_A;
@@ -29,11 +30,11 @@ SubArm::SubArm() {
   _motorConfig.CurrentLimits.StatorCurrentLimit = 80.0_A;
   _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
   _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-  _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitThreshold = 180_deg;
-  _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitThreshold = 0_deg;
+  _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitThreshold = ARM_MAX_ANGLE;
+  _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitThreshold = ARM_MIN_ANGLE;
 
   // brake mode
-  _armMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Brake);
+  _motorConfig.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
 
   // motion profiling
   auto& motionMagicConfigs = _motorConfig.MotionMagic;
@@ -53,7 +54,6 @@ SubArm::SubArm() {
 // This method will be called once per scheduler run
 void SubArm::Periodic() {
   logger::LogFalcon("Arm/Motor 1", _armMotor);
-  logger::LogFalcon("Arm/Motor 2", _armMotor);
   logger::Log("Arm/Has Localized", _hasLocalised);
   logger::Log("Arm/Current Target Position", _currentTargetPosition);
 
@@ -74,10 +74,9 @@ void SubArm::SimulationPeriodic() {
 frc2::CommandPtr SubArm::SetPosition(units::degree_t angle) {
   return RunOnce([this, angle] {
     if (_hasLocalised) {
-      _currentTargetPosition = angle;
-      auto clampedTargetPosition = std::clamp(angle, ARM_MIN_ANGLE, ARM_MAX_ANGLE);
+      _currentTargetPosition = std::clamp(angle, ARM_MIN_ANGLE, ARM_MAX_ANGLE);
       _armMotor.SetControl(
-        ctre::phoenix6::controls::MotionMagicVoltage(clampedTargetPosition).WithEnableFOC(true));
+        ctre::phoenix6::controls::MotionMagicVoltage(_currentTargetPosition).WithEnableFOC(true));
     }
   });
 }
@@ -86,7 +85,8 @@ frc2::CommandPtr SubArm::ManualForwards() {
   return frc2::cmd::RunEnd(
     [this] {
       units::degree_t currentPosition = _armMotor.GetPosition(true).GetValue();
-      units::volt_t gravityVoltage = units::math::cos(currentPosition) * G * 1_V;
+      units::volt_t gravityVoltage =
+        units::math::cos(currentPosition) * _motorConfig.Slot0.kG * 1_V;
       if (currentPosition < ARM_MAX_ANGLE) {
         _armMotor.SetControl(ctre::phoenix6::controls::VoltageOut(gravityVoltage + 3_V));
       } else {
@@ -104,7 +104,8 @@ frc2::CommandPtr SubArm::ManualBackwards() {
   return frc2::cmd::RunEnd(
     [this] {
       units::degree_t currentPosition = _armMotor.GetPosition(true).GetValue();
-      units::volt_t gravityVoltage = units::math::cos(currentPosition) * G * 1_V;
+      units::volt_t gravityVoltage =
+        units::math::cos(currentPosition) * _motorConfig.Slot0.kG * 1_V;
       if (currentPosition > ARM_MIN_ANGLE) {
         _armMotor.SetControl(ctre::phoenix6::controls::VoltageOut(gravityVoltage - 3_V));
       } else {
@@ -125,31 +126,25 @@ bool SubArm::IsAtTarget() {
           currentPosition < _currentTargetPosition + tolerance);
 }
 
-void SubArm::ToggleSoftLimit(bool enabled) {
-  // Configure the forward soft limit for arm motors
-  if (!enabled) {
-    _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = false;
-    _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = false;
-    _armMotor.GetConfigurator().Apply(_motorConfig);
-    _armMotor.GetConfigurator().Apply(_motorConfig);
-  } else {
-    _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
-    _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-    _armMotor.GetConfigurator().Apply(_motorConfig);
-    _armMotor.GetConfigurator().Apply(_motorConfig);
-  }
+units::degree_t SubArm::GetTargetPosition() const {
+  return _currentTargetPosition;
 }
 
-void SubArm::SetBrakeMode(bool mode) {
-  if (mode) {
-    _armMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Brake);
-    _armMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Brake);
-    logger::Log("Arm/Brake Mode", true);
-  } else {
-    _armMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Coast);
-    _armMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Coast);
-    logger::Log("Arm/Brake Mode", false);
-  }
+bool SubArm::HasLocalised() const {
+  return _hasLocalised;
+}
+
+void SubArm::ToggleSoftLimit(bool enabled) {
+  _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = enabled;
+  _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = enabled;
+  _armMotor.GetConfigurator().Apply(_motorConfig.SoftwareLimitSwitch);
+}
+
+void SubArm::SetBrakeMode(bool brake) {
+  _motorConfig.MotorOutput.NeutralMode = brake ? ctre::phoenix6::signals::NeutralModeValue::Brake
+                                               : ctre::phoenix6::signals::NeutralModeValue::Coast;
+  _armMotor.SetNeutralMode(_motorConfig.MotorOutput.NeutralMode);
+  logger::Log("Arm/Brake Mode", brake);
 }
 
 void SubArm::ToggleVoltageLock(bool enabled) {
@@ -159,7 +154,7 @@ void SubArm::ToggleVoltageLock(bool enabled) {
     _armMotor.GetConfigurator().Apply(_motorConfig);
   } else {
     _motorConfig.Voltage.PeakForwardVoltage = 0_V;
-    _motorConfig.Voltage.PeakReverseVoltage = -0_V;
+    _motorConfig.Voltage.PeakReverseVoltage = 0_V;
     _armMotor.GetConfigurator().Apply(_motorConfig);
   }
 }
@@ -175,17 +170,17 @@ frc2::CommandPtr SubArm::Localise() {
     .AndThen(frc2::cmd::WaitUntil([this] {
       return _armMotor.GetStatorCurrent().GetValue() >
              LOCALISE_CURRENT_LIMIT;  // stop moving down when current limit reached (i.e. arm hits
-                                       // the ground)
+                                      // the ground)
     }))
     .AndThen([this] {
       _armMotor.StopMotor();  // stop motors
       _armMotor.SetPosition(0_tr);
       _hasLocalised = true;
-    })  // set both arm motors to localise at ground
+    })  // set the arm position at the lower stop
     .FinallyDo([this] {
       ToggleSoftLimit(true);  // re-enable soft limit
       if (!_hasLocalised) {
         ToggleVoltageLock(true);  // re-enable voltage lock if reset fails
       }
     });
-};
+}

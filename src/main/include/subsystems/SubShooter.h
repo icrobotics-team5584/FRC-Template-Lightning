@@ -4,12 +4,7 @@
 
 #pragma once
 
-#include "utilities/AlertController.h"
-
-#include <frc/Alert.h>
 #include <frc/simulation/FlywheelSim.h>
-#include <frc/smartdashboard/Mechanism2d.h>
-#include <frc/smartdashboard/MechanismLigament2d.h>
 #include <frc/system/plant/DCMotor.h>
 #include <frc/system/plant/LinearSystemId.h>
 #include <frc2/command/CommandPtr.h>
@@ -17,7 +12,7 @@
 #include <frc2/command/SubsystemBase.h>
 
 #include <ctre/phoenix6/TalonFX.hpp>
-#include <wpi/interpolating_map.h>
+#include <functional>
 
 #include "Constants.h"
 
@@ -45,15 +40,8 @@ class SubShooter : public frc2::SubsystemBase {
 
   static constexpr units::kilogram_square_meter_t MOI = 0.05_kg_sq_m;
   static constexpr frc::DCMotor MOTOR_MODEL = frc::DCMotor::KrakenX60FOC();
-  const double GEAR_RATIO = 1;
-  static constexpr units::turns_per_second_t DEFAULT_SHOOTER_OFFSET = 0_tps;
+  static constexpr double GEAR_RATIO = 1.0;
 
-  double P = 0.4;
-  double I = 0;
-  double D = 0;
-  double V = 0.2;
-
-  ctre::phoenix6::configs::TalonFXConfiguration _shooterMotorConfig;
   ctre::phoenix6::controls::VelocityVoltage _flywheelTargetVelocity{0_tps};
 
   // Sim

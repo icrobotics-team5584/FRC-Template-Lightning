@@ -6,36 +6,36 @@
 
 #include "utilities/Logger.h"
 
-#include <ctre/phoenix6/configs/Configuration.hpp>
-#include <ctre/phoenix6/controls/Follower.hpp>
+#include <frc/Timer.h>
 
-#include "frc/smartdashboard/SmartDashboard.h"
+#include <ctre/phoenix6/configs/Configuration.hpp>
 
 SubShooter::SubShooter() {
+  ctre::phoenix6::configs::TalonFXConfiguration motorConfig;
   // Coast Mode
-  _shooterMotorConfig.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Coast;
+  motorConfig.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Coast;
 
   // invert motors if needed
-  _shooterMotorConfig.MotorOutput.Inverted = false;
+  motorConfig.MotorOutput.Inverted = false;
 
   // Current limits
-  _shooterMotorConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
-  _shooterMotorConfig.CurrentLimits.SupplyCurrentLowerLimit = 20.0_A;
-  _shooterMotorConfig.CurrentLimits.SupplyCurrentLimit = 60.0_A;
-  _shooterMotorConfig.CurrentLimits.SupplyCurrentLowerTime = 0.5_s;
-  _shooterMotorConfig.CurrentLimits.StatorCurrentLimitEnable = true;
-  _shooterMotorConfig.CurrentLimits.StatorCurrentLimit = 80.0_A;
+  motorConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
+  motorConfig.CurrentLimits.SupplyCurrentLowerLimit = 20.0_A;
+  motorConfig.CurrentLimits.SupplyCurrentLimit = 60.0_A;
+  motorConfig.CurrentLimits.SupplyCurrentLowerTime = 0.5_s;
+  motorConfig.CurrentLimits.StatorCurrentLimitEnable = true;
+  motorConfig.CurrentLimits.StatorCurrentLimit = 80.0_A;
 
   // PIDs
-  _shooterMotorConfig.Slot0.kP = P;
-  _shooterMotorConfig.Slot0.kI = I;
-  _shooterMotorConfig.Slot0.kD = D;
-  _shooterMotorConfig.Slot0.kV = V;
+  motorConfig.Slot0.kP = 0.4;
+  motorConfig.Slot0.kI = 0.0;
+  motorConfig.Slot0.kD = 0.0;
+  motorConfig.Slot0.kV = 0.2;
 
   // Feedback Sensor Ratio
-  _shooterMotorConfig.Feedback.SensorToMechanismRatio = GEAR_RATIO;
+  motorConfig.Feedback.SensorToMechanismRatio = GEAR_RATIO;
 
-  _shooterMotor.GetConfigurator().Apply(_shooterMotorConfig);
+  _shooterMotor.GetConfigurator().Apply(motorConfig);
 
   _shooterMotor.GetClosedLoopReference().SetUpdateFrequency(100_Hz);
   _shooterMotor.GetStatorCurrent().SetUpdateFrequency(100_Hz);
@@ -62,7 +62,8 @@ void SubShooter::SimulationPeriodic() {
   simState.AddRotorPosition(_flywheelSim.GetAngularVelocity() * 20_ms);
 }
 
-frc2::CommandPtr SubShooter::SetShooterTarget(const std::function<units::turns_per_second_t()>& speed) {
+frc2::CommandPtr SubShooter::SetShooterTarget(
+  const std::function<units::turns_per_second_t()>& speed) {
   return Run(
     [this, speed] { _shooterMotor.SetControl(_flywheelTargetVelocity.WithVelocity(speed())); });
 }

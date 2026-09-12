@@ -4,13 +4,13 @@
 
 #pragma once
 
-#include "utilities/ICSparkEncoder.h"
-#include "utilities/ICSparkMax.h"
 #include "utilities/Logger.h"
 
 #include <frc/simulation/ElevatorSim.h>
+#include <frc2/command/CommandPtr.h>
 #include <frc2/command/SubsystemBase.h>
-#include <frc2/command/button/CommandXboxController.h>
+
+#include <functional>
 
 #include "Constants.h"
 #include "ctre/phoenix6/TalonFX.hpp"
@@ -32,19 +32,17 @@ class SubElevator : public frc2::SubsystemBase {
 
   frc2::CommandPtr CmdElevatorToPosition(units::meter_t height);
   frc2::CommandPtr CmdElevatorToPosition(const std::function<units::meter_t()>& height);
-  // frc2::CommandPtr ElevatorJoystickDrive(frc2::CommandXboxController& _controller);
   units::turn_t RotationsFromHeight(units::meter_t height);
   units::meter_t HeightFromRotations(units::turn_t turns);
   units::turns_per_second_t RotationsFromMetersPerSecond(units::meters_per_second_t meterspersec);
   units::ampere_t GetMotorCurrent();
-  units::meter_t GetTargetHeight();
-  units::length::meter_t GetPresetHeight();
+  units::meter_t GetTargetHeight() const;
 
   bool IsAtTarget();
-  bool IsAboveSourceHeight();
+  bool HasLocalised() const;
 
   void SetMotorVoltageLimits12V();
-  void CheckAndChangeCurrentLimitIfReset();
+  void LockVoltageIfNotLocalised();
   void SetBrakeMode(bool mode);
 
   void Stop();
@@ -53,31 +51,14 @@ class SubElevator : public frc2::SubsystemBase {
   void Periodic() override;
   void SimulationPeriodic() override;
 
-  units::length::meter_t _autoScoreHeight = 1.412_m;
-
-  units::meter_t _targetHeight = 0_m;
-
-  // reset
-  bool _hasReset = false;
-
-  // Elevator target heights
-  static constexpr units::meter_t SOURCE_HEIGHT = 0.01_m;
-  static constexpr units::meter_t CLIMB_HEIGHT = 0.763_m;
-  static constexpr units::meter_t CLEAR_LATCH_HEIGHT = 0.95_m;
-
  private:
+  units::meter_t _targetHeight = START_HEIGHT;
+  bool _hasLocalised = false;
+
   ctre::phoenix6::configs::TalonFXConfiguration _motorConfig{};
   ctre::phoenix6::hardware::TalonFX _elevatorMotor{canid::ELEVATOR_MOTOR};
 
-  // real world PID 30, 0, 0.2
-  static constexpr double P = 30;  // 134.04;
-  static constexpr double I = 0;
-  static constexpr double D = 0.2;
-
-  static constexpr double V = 0;
-  static constexpr double A = 0;
-  static constexpr double G = 0.15;  // 8.6704096794128409086;
-  const double _GEAR_RATIO = 1;
+  static constexpr double GEAR_RATIO = 1.0;
   static constexpr units::meter_t DRUM_RADIUS =
     1.84_cm * 2;  // effective radius - doubled as 2 stage elevator
   static constexpr units::meter_t DRUM_CIRCUMFERENCE = DRUM_RADIUS * 2 * 3.14;
@@ -88,8 +69,8 @@ class SubElevator : public frc2::SubsystemBase {
   static constexpr units::meters_per_second_t CRUISE_VELOCITY = 3.2_mps;
   static constexpr units::meters_per_second_squared_t ACCELERATION = 15_mps_sq;
   static constexpr units::ampere_t LOCALISE_CURRENT_LIMIT = 40_A;
-  //   //Simulation stuff
-  frc::sim::ElevatorSim _motorSim{frc::DCMotor::Falcon500FOC(2), _GEAR_RATIO, CARRIAGE_MASS,
+  // Simulation
+  frc::sim::ElevatorSim _motorSim{frc::DCMotor::Falcon500FOC(2), GEAR_RATIO, CARRIAGE_MASS,
     DRUM_RADIUS,  // sim elevator isnt 2 stage
     MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT};
 };

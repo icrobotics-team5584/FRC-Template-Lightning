@@ -17,7 +17,7 @@ constexpr int DRIVEBASE_BACK_LEFT_DRIVE = 10;
 constexpr int DRIVEBASE_BACK_LEFT_TURN = 11;
 constexpr int DRIVEBASE_BACK_LEFT_ENCODER = 12;
 
-constexpr int SHOOTER_MOTOR = 13;
+constexpr int SHOOTER_MOTOR = 14;
 
 constexpr int ELEVATOR_MOTOR = 15;
 
