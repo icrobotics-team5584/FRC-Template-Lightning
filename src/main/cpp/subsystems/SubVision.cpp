@@ -9,6 +9,7 @@
 #include "utilities/ICGeometry.h"
 #include "utilities/Logger.h"
 #include "utilities/PoseHandler.h"
+#include "utilities/CurrentController.h"
 
 #include <frc/DriverStation.h>
 #include <frc/MathUtil.h>
@@ -41,6 +42,29 @@ SubVision::SubVision() {
     logger::FieldDisplay::GetInstance().DisplayPose(
       fmt::format("tag{}", target.GetFiducialId()), target.GetPose().ToPose2d());
   }
+
+	curmgr::Rule ruleA = curmgr::Rule("A");
+	curmgr::Rule ruleB = curmgr::Rule("B");
+	curmgr::Rule ruleC = curmgr::Rule("C");
+	curmgr::Rule ruleChainA = ruleA.And(ruleB.Not()).SetName("A && !B");
+	curmgr::Rule ruleChainB = ruleChainA.Or(ruleC).SetName("InfiniteLoop").And(curmgr::Rule("InfiniteLoop"));
+
+	/* Test 1: Ideal Usage */
+	curmgr::Manager::GetInstance().SignalStartRegistering(curmgr::SUBID::VISION);
+	curmgr::Manager::GetInstance().RegisterRule(ruleA, []{ return true; });
+	curmgr::Manager::GetInstance().RegisterRule(ruleB, []{ return static_cast<long>(std::time(nullptr)) % 2 == 0; });
+	curmgr::Manager::GetInstance().RegisterRule(ruleC, []{ return static_cast<long>(std::time(nullptr)) % 5 == 0; });
+	curmgr::Manager::GetInstance().RegisterRuleChain(ruleChainA);
+	curmgr::Manager::GetInstance().RegisterConsequence(ruleA, []{ std::printf("RuleA Triggered!\n"); });
+	curmgr::Manager::GetInstance().RegisterConsequence(ruleA, []{ std::printf("RuleA Triggered (Version 2.0, Electric Boogaloo!)!\n"); });
+	curmgr::Manager::GetInstance().RegisterConsequence(ruleB, []{ std::printf("RuleB Triggered!\n"); });
+	curmgr::Manager::GetInstance().RegisterConsequence(ruleC, []{ std::printf("RuleC Triggered!\n"); });
+	curmgr::Manager::GetInstance().RegisterConsequence(ruleChainA, []{ std::printf("RuleChainA Triggered!\n"); });
+	curmgr::Manager::GetInstance().RegisterConsequence(ruleChainB, []{ std::printf("RuleChainB Triggered!\n"); });
+  curmgr::Manager::GetInstance().RegisterConsequence(curmgr::Rule("Intaking"), []{ std::printf("Lowering Power!!\n");  });
+
+  curmgr::Manager::GetInstance().SignalStartRegistering(curmgr::SUBID::DRIVEBASE);
+  curmgr::Manager::GetInstance().SignalEndRegistering(curmgr::SUBID::DRIVEBASE);
 }
 
 void SubVision::Periodic() {

@@ -1,5 +1,6 @@
 #include "utilities/CurrentController.h"
 #include <stdexcept>
+#include <iostream>
 
 namespace curmgr {
 
@@ -37,9 +38,12 @@ std::vector<std::pair<CONTYPE, std::string>> Rule::GetChain() {
 	return chain;
 }
 
-void Rule::SetName(std::string newName) {
+Rule Rule::SetName(std::string newName) {
 	name = newName;
+	return *this;
 }
+
+Manager::Manager() { ; }
 
 void Manager::RegisterRule(Rule rule, std::function<bool()> condition) {
 	if(rule.GetChain().size() != 1) {
@@ -68,14 +72,21 @@ void Manager::RegisterRuleChain(Rule ruleChain) {
 		}
 	}
 	
-	givenRuleChains.emplace(ruleChain.GetName(), ruleChain.GetChain());
+	givenRuleChains.emplace(ruleChain.GetName(), chain);
 }
 
 void Manager::RegisterConsequence(Rule rule, std::function<void()> consequence) {
-    givenRCPairs.emplace(rule.GetName(), consequence);
+	std::string ruleName = rule.GetName();
+
+	if(!givenRCPairs.contains(ruleName)) {
+		std::vector<Consequence> conseqVec = { consequence };
+		givenRCPairs.emplace(ruleName, conseqVec);
+	} else {
+		givenRCPairs[ruleName].emplace_back(consequence);
+	}
 }
 
-void Manager::TriggerRule(std::string name, bool ignoreOthers = true) {
+void Manager::TriggerRule(std::string name, bool ignoreOthers) {
 	; /* W.I.P! */
 }
 
@@ -99,10 +110,20 @@ void Manager::SignalEndRegistering(SUBID subid) {
 }
 
 void Manager::ResolveRules() {
-	std::unordered_map<std::string, std::vector<std::string>> dag;
-	
+	/* Resolve tier-1 rules, i.e. direct associations from a rule,
+	 * (truth condition) to a consequence(s), (void function pointer(s)). */
+	for(std::pair<std::string, Condition> rule : givenRules) {
+		resolvedRCmap.emplace(rule.first, std::make_pair(rule.second, givenRCPairs[rule.first]));
+	}
 
-	;
+	for(auto givenChain : givenRuleChains) {
+		std::cout << "Chain: " << givenChain.first << std::endl;
+
+		for(auto givenChainLink : givenChain.second) {
+			std::cout << "\\-> " << givenChainLink.second << std::endl;
+		}
+	}
+
 }
 
 }; /* namespace curmgr*/

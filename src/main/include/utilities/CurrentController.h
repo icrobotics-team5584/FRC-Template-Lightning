@@ -2,6 +2,7 @@
 #include <string>
 #include <map>
 
+
 namespace curmgr {
 
 enum class CONTYPE { IS, AND, OR, NOT };
@@ -9,6 +10,10 @@ enum SUBID {
 	DRIVEBASE = 0,
 	VISION = 1,
 };
+
+using Consequence = std::function<void()>;
+using Condition = std::function<bool()>;
+using ConditionChain = std::vector<std::pair<CONTYPE, std::function<bool()>>>;
 
 class Rule {
 	public:
@@ -21,7 +26,7 @@ class Rule {
 		std::string GetName();
 		std::vector<std::pair<CONTYPE, std::string>> GetChain();
 
-		void SetName(std::string newName);
+		Rule SetName(std::string newName);
 	private:
 		std::string name;
 		std::vector<std::pair<CONTYPE, std::string>> chain;
@@ -29,6 +34,12 @@ class Rule {
 
 class Manager {
 	public:
+		Manager();
+		static Manager& GetInstance() {
+			static Manager inst;
+			return inst;
+		}
+    	
 		void RegisterRule(Rule rule, std::function<bool()> condition);
 		void RegisterRuleChain(Rule ruleChain);
 		void RegisterConsequence(Rule rule, std::function<void()> consequence);
@@ -40,8 +51,7 @@ class Manager {
 		enum class SUBINIT { NOT_STARTED, OCCURING, FINISHED };
 
 		void ResolveRules();
-		std::function<bool()> RuleChainToFunction(std::vector<std::pair<CONTYPE, std::function<bool()>>> chain);
-		bool EvalRuleChain(std::vector<std::pair<CONTYPE, std::function<bool()>>> chain);
+		bool EvalCondintionChain(ConditionChain chain);
 
 		/* subsystem map must be matching the amount of subids*/
 		SUBINIT submap[2] = {
@@ -50,12 +60,12 @@ class Manager {
 		};
 
 		/* given things */
-		std::map<std::string, std::function<bool()>> givenRules;
-		std::map<std::string, std::vector<std::pair<CONTYPE, std::string>>> givenRuleChains;
-		std::multimap<std::string, std::function<void()>> givenRCPairs;
+		std::unordered_map<std::string, Condition> givenRules;
+		std::unordered_map<std::string, std::vector<std::pair<CONTYPE, std::string>>> givenRuleChains;
+		std::unordered_map<std::string, std::vector<Consequence>> givenRCPairs;
 
 		/* resolved things */
-		std::map<std::pair<std::string, std::function<bool()>>, std::vector<std::function<void()>>> resolvedRCmap;
+		std::unordered_map<std::string, std::pair<Condition, std::vector<Consequence>>> resolvedRCmap;
 };
 
 }; /* curmgr */
