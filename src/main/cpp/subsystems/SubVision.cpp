@@ -67,6 +67,10 @@ SubVision::SubVision() {
   curmgr::Manager::GetInstance().SignalEndRegistering(curmgr::SUBID::DRIVEBASE);
 }
 
+frc2::CommandPtr SubVision::TestingDefaultCommand() {
+  return frc2::cmd::Run([]{ ; });
+}
+
 void SubVision::Periodic() {
   units::second_t loopStart = frc::GetTime();
   UpdateVision();

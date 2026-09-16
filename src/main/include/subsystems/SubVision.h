@@ -26,6 +26,7 @@ class SubVision : public frc2::SubsystemBase {
     return inst;
   }
 
+  frc2::CommandPtr TestingDefaultCommand();
   void Periodic() override;
   void SimulationPeriodic() override;
   void UpdateVision();
