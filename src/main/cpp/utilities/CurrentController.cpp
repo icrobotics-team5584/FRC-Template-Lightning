@@ -64,7 +64,7 @@ void Manager::RegisterRuleChain(Rule ruleChain) {
 
 	for(std::pair<CONTYPE, std::string> rule : chain) {
 		if(rule.second == chainName) {
-    		throw std::invalid_argument("Parameter 'Rule ruleChain's name: '" + chainName + "' conflicts with a rule inside itself");
+			throw std::invalid_argument("Parameter 'Rule ruleChain's name: '" + chainName + "' conflicts with a rule inside itself");
 		}
 	}
 	
@@ -84,7 +84,7 @@ void Manager::SignalStartRegistering(SUBID subid) {
 }
 
 void Manager::SignalEndRegistering(SUBID subid) {
-	submap[subid] = SUBINIT::OCCURING;
+	submap[subid] = SUBINIT::FINISHED;
 
 	bool allSubsystemsInited = true;
 	for(SUBINIT sub : submap) {
@@ -94,8 +94,15 @@ void Manager::SignalEndRegistering(SUBID subid) {
 	}
 
 	if(allSubsystemsInited) {
-		ResolveRuleDescriptions();
+		ResolveRules();
 	}
+}
+
+void Manager::ResolveRules() {
+	std::unordered_map<std::string, std::vector<std::string>> dag;
+	
+
+	;
 }
 
 }; /* namespace curmgr*/

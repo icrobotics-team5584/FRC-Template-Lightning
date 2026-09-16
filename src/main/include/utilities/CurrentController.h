@@ -11,7 +11,7 @@ enum SUBID {
 };
 
 class Rule {
-	public :
+	public:
 		Rule(std::string ruleName);
 
 		Rule Not() const;
@@ -39,7 +39,7 @@ class Manager {
 	private:
 		enum class SUBINIT { NOT_STARTED, OCCURING, FINISHED };
 
-		void ResolveRuleDescriptions();`
+		void ResolveRules();
 		std::function<bool()> RuleChainToFunction(std::vector<std::pair<CONTYPE, std::function<bool()>>> chain);
 		bool EvalRuleChain(std::vector<std::pair<CONTYPE, std::function<bool()>>> chain);
 
@@ -55,7 +55,7 @@ class Manager {
 		std::multimap<std::string, std::function<void()>> givenRCPairs;
 
 		/* resolved things */
-		std::map<std::string, std::pair<std::function<bool()>, std::vector<std::function<void()>>>> resolvedRCmap;
+		std::map<std::pair<std::string, std::function<bool()>>, std::vector<std::function<void()>>> resolvedRCmap;
 };
 
 }; /* curmgr */
