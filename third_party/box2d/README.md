@@ -16,9 +16,3 @@ floating-point contraction on GCC/Clang, matching upstream. MSVC uses precise
 floating-point semantics. AVX2 is not required. The desktop robot executable and
 GoogleTest suite link this library; roboRIO binaries do not include or link it.
 No robot runtime behaviour is changed.
-
-Run `./gradlew build` with WPILib's bundled 2026 JDK. The desktop-only tests in
-`src/test/desktop/Box2DSmokeTest.cpp` check the linked version, an empty world,
-initial separation, collision events and resting height using fixed 1/60 s steps
-with four substeps. These tests integrate the engine only; they do not validate
-FRC arena geometry, robot dynamics or hardware.
