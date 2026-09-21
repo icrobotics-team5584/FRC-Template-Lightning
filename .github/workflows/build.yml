@@ -30,3 +30,19 @@ jobs:
     # Runs a single command using the runners shell
     - name: Compile and run tests on robot code
       run: ./gradlew build
+
+  windows:
+    name: Windows native build and collision tests
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install roboRIO cross compiler
+        shell: bash
+        run: ./gradlew installRoboRioToolchain
+      - name: Compile and run tests on robot code
+        shell: bash
+        run: ./gradlew build
