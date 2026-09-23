@@ -4,13 +4,13 @@
 
 #include <gtest/gtest.h>
 
+#include "SimTestSession.h"
 #include "simulation/SimArena.h"
 
 namespace simulation {
 
-// Constructed before derived fixture members, so ordinary subsystem constructors
-// may access Active(). GoogleTest calls TearDown before destroying those members,
-// allowing command End callbacks to safely reference them during cancellation.
+// HAL/session and world exist before derived members. TearDown cancels commands
+// before those members are destroyed. The arena outlives their destructors.
 class SimTest : public testing::Test {
  protected:
   SimTest() {
@@ -19,8 +19,22 @@ class SimTest : public testing::Test {
     frc::sim::DriverStationSim::NotifyNewData();
   }
 
-  void TearDown() final { arena.Shutdown(); }
+  void TearDown() final { session.Shutdown(); }
 
+  void Step() { session.Step(arena); }
+
+  void StepTicks(std::uint64_t ticks) {
+    for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+      Step();
+    }
+  }
+
+  void ResetSimulation() {
+    session.Reset();
+    arena.Reset();
+  }
+
+  SimTestSession session;
   SimArena arena;
 };
 

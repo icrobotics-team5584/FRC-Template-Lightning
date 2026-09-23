@@ -1,33 +1,136 @@
-# Simulation arena and tests
+# Simulation ownership and tests
 
-`simulation::SimArena` owns a desktop-only Box2D world, a fixed simulation clock,
-and an ordered event journal. Each scenario constructs its own arena and ordinary
-subsystem objects. `SimArena::Active()` is a checked, non-owning reference to that
-session, not a lazily created singleton. Missing access throws a `std::logic_error`
-explaining that the caller needs an arena or `SimTest`.
+WPILib owns the robot loop. `Robot::RobotPeriodic()` runs the command scheduler,
+then steps the desktop-only `SimArena` once. Subsystems and their IO classes own
+their mechanism models, simulated hardware values, and sensor readings. The arena
+owns the shared Box2D world, world time, and event journal.
 
-The world is planar: gravity is zero and Box2D runs on one thread. The public
-arena API uses WPILib time units and contains no Box2D handles. The
-`simulation/detail/ArenaAccess.h` bridge is exclusively for physics implementation
-code and engine-level tests. Typed body configuration, stable entity handles and
-domain-specific contact events belong to issue #4.
+```text
+WPILib TimedRobot (20 ms)
+  Robot::RobotPeriodic()
+    CommandScheduler::Run()
+      each subsystem: Periodic(), then SimulationPeriodic()
+        subsystem/IO updates its mechanism model and simulated sensors
+        subsystem can consume previous world state and supply world inputs
+      button bindings and scheduled commands
+    SimArena::Step()                         [desktop only]
+      advance shared Box2D world: 20 ms, five solver substeps
+      resolve contacts between bodies that have been added to the world
+```
 
-## Minimal GoogleTest
+`Robot` declares its arena before `RobotContainer`, so the arena exists during
+subsystem construction and outlives the container's subsystems. Both the include
+and arena member/call are guarded by `#ifndef __FRC_ROBORIO__`; the real robot
+continues to run its scheduler without compiling or linking the Box2D arena.
+There is no second arena step in `Robot::SimulationPeriodic()`.
 
-Place desktop simulation tests in `src/test/desktop`. The existing Gradle source
-set discovers them automatically. Include `SimTest.h` from that directory:
+## Bessie reference and subsystem ownership
+
+The reference is [FRC-2026-Bessie at fd2fa170](https://github.com/icrobotics-team5584/FRC-2026-Bessie/tree/fd2fa170f4ea96536e846a59ccf66b6abfefaa6e):
+
+- [SubDrivebase::SimulationPeriodic](https://github.com/icrobotics-team5584/FRC-2026-Bessie/blob/fd2fa170f4ea96536e846a59ccf66b6abfefaa6e/src/main/cpp/subsystems/SubDrivebase.cpp)
+  updates each swerve module and its gyro/odometry simulation.
+- [KrakenIO::UpdateSim](https://github.com/icrobotics-team5584/FRC-2026-Bessie/blob/fd2fa170f4ea96536e846a59ccf66b6abfefaa6e/src/main/cpp/utilities/KrakenIO.cpp)
+  reads motor voltage, advances its DCMotorSim, and writes simulated rotor
+  position/velocity in the IO class.
+- [SubIntake::SimulationPeriodic](https://github.com/icrobotics-team5584/FRC-2026-Bessie/blob/fd2fa170f4ea96536e846a59ccf66b6abfefaa6e/src/main/cpp/subsystems/SubIntake.cpp)
+  advances the intake's own model and updates its motor simulation.
+
+Lightning already has the corresponding drivebase/module/KrakenIO ownership.
+Those mechanism models remain in the subsystems/IO. `SimArena` never reads motor
+voltage or writes an encoder, gyro, vendor motor simulation state, or DS value.
+There are no arena callbacks for applying subsystem outputs or updating sensors.
+
+When planar robot bodies are connected in later issues, each subsystem will read
+the completed world result and publish the appropriate readings itself, alongside
+its existing mechanism simulation. It will provide the appropriate motion/force
+inputs to its world body. The shared arena then resolves movement and collisions.
+The distinction is between mechanism dynamics and shared world dynamics: do not
+simulate the same motion twice, and do not derive collision-aware chassis truth
+solely from unconstrained wheel odometry.
+
+The current runtime world is empty. This refactor wires its lifecycle and stepping
+into Robot; it does not add field bounds, game pieces, or a drivebase body. Those
+remain the planar-body/field/drivebase work in issues #4, #5 and #7. RobotContainer
+also remains the existing empty scaffold; subsystem construction/bindings are not
+invented by this arena change.
+
+## Tick and sensor timing
+
+`SimArena::Step()` only calls `b2World_Step(world, 0.020f, 5)`, increments its world
+tick counter, and measures physics execution time. Five 4 ms solver substeps do
+not mean five scheduler or subsystem calls. The world has zero gravity for a
+top-down planar simulation and uses single-threaded Box2D stepping.
+
+WPILib calls each subsystem's `Periodic()` then `SimulationPeriodic()` before it
+executes scheduled commands. A mechanism simulation consequently uses the outputs
+that were present before the current command execution. The arena resolves shared
+physics after that scheduler pass. A subsystem sees that new world result on its
+next `SimulationPeriodic()` and writes its sensors there. A command later in that
+scheduler pass can read those updated sensors; a `Periodic()` earlier in the pass
+has already run. This is an intentional timing boundary, not a second sensor pass
+invoked by the arena.
+
+For example, a command sets a requested speed in tick 1. A subsystem applies that
+speed in tick 2; the arena moves the body at the end of tick 2. In tick 3, that
+subsystem reads the resulting position and writes its simulated encoder. The
+sensor-ownership test checks this exact sequence with `frc::sim::EncoderSim`.
+
+WPILib does not guarantee order between separate subsystems or independent
+commands. Keep their updates independent. If a test needs a reproducible journal
+of events from multiple sources, emit them in an explicitly defined order.
+`RecordEvent()` preserves emission order; it does not impose a scheduler order.
+
+## Arena lifetime, events, and reset
+
+`SimArena::Active()` is a checked, non-owning lookup for the current world. It does
+not create an arena. A missing arena throws a diagnostic explaining how to create
+one, and a second concurrent arena is rejected. Use one simulation thread.
+
+`Tick()` counts completed physics steps; `Time()` is that count multiplied by
+20 ms. This world time is independent of HAL's timestamp and starts at zero when
+the world is created/reset. Events recorded before the first physics step are at
+world tick/time zero; events recorded after it are at tick 1 / 20 ms. A subsystem
+event during the scheduler pass is stamped with the last completed world tick.
+
+`RecordEvent(name)` copies the name and appends its sequence, world tick, and world
+time. Sequence numbers start at zero. `Events()` returns a read-only view; copy
+events if they must survive later appends, reset, or teardown. These are scenario
+annotations. Typed body handles and automatic domain contact events belong to
+the later physics layer. The internal `simulation/detail/ArenaAccess.h` bridge is
+for that layer and engine-level tests, not public subsystem code.
+
+`arena.Reset()` replaces only the world and clears its events/metrics. All old
+physics handles become invalid. It does not cancel commands, unregister
+subsystems, alter HAL timing, reset DS state, or reset arbitrary subsystem data.
+Rebind/recreate anything retaining old world handles before its next update.
+`Shutdown()` destroys the world and clears the active reference; it is idempotent
+and is also called by the arena destructor. It has no WPILib side effects.
+
+## Deterministic GoogleTests
+
+Only the test-only `SimTestSession` owns HAL timing and scheduler cleanup. It lives
+in `src/test/desktop`, so it is not part of the desktop robot executable or the
+roboRIO program. It initialises HAL, pauses/resets the clock, resets DS data,
+cancels commands, clears default button bindings, and unregisters subsystems.
+Scheduler cancellation occurs while scheduling is disabled, so `End(true)` cannot
+leave replacement commands behind. It restores the previous clock pause mode on
+shutdown. It cannot restore the previous timestamp or reset arbitrary globals.
+
+`SimTest` combines a session with an arena. Before derived fixture members are
+constructed, the arena exists and the simulated Driver Station is enabled. Its
+final `TearDown()` cancels commands while derived members are still alive. The
+arena remains alive while those members are destroyed, so subsystem destructors
+can release their world bodies. The arena destructor then destroys the remaining
+world, including after a fatal GoogleTest assertion.
 
 ```cpp
 #include "SimTest.h"
-
 #include <frc2/command/SubsystemBase.h>
 
 class ExampleSubsystem : public frc2::SubsystemBase {
  public:
-  void SimulationPeriodic() override {
-    simulation::SimArena::Active().RecordEvent("example-update");
-    ++updates;
-  }
+  void SimulationPeriodic() override { ++updates; }
   int updates = 0;
 };
 
@@ -36,138 +139,65 @@ class ExampleTest : public simulation::SimTest {
   ExampleSubsystem subsystem;
 };
 
-TEST_F(ExampleTest, RunsFiftyRobotTicks) {
-  arena.StepTicks(50);
+TEST_F(ExampleTest, RunsOneSecond) {
+  StepTicks(50);  // Test harness: HAL time, scheduler, then arena.
   EXPECT_EQ(subsystem.updates, 50);
   EXPECT_EQ(arena.Time(), units::second_t{1});
 }
 ```
 
-The base fixture constructs the arena before derived fixture members. HAL starts
-paused at zero, the Driver Station is attached and enabled, and subsystem
-constructors may use `Active()`. Its final `TearDown()` cancels commands while
-derived members are still alive, then destroys the world. This also runs after a
-fatal GoogleTest assertion. Keep commands that capture fixture members in fixture
-members too, or explicitly cancel local commands before their captured objects
-leave scope. Subsystem destructors must not access the arena after teardown.
+Use `Step()`/`StepTicks()` on the fixture for a complete test tick. Calling
+`arena.Step()` directly advances only physics, and deliberately leaves HAL time
+and sensors untouched. `ResetSimulation()` combines session reset with arena
+reset; recreate scenario objects and re-enable the DS as needed afterwards.
+The session rejects nested ticks and requires reset after a throwing callback.
 
-For a standalone scenario, construct `SimArena` first, enable the Driver Station
-if commands need to run, then construct subsystems. Call `Shutdown()` before
-destroying subsystems or other objects referenced by scheduled commands. It is
-idempotent; the arena destructor also calls it.
-
-## Tick contract
-
-Each `Step()` runs this sequence synchronously:
-
-1. Increment the integer tick counter and advance paused HAL time by exactly
-   **20 ms**, waiting for HAL notifiers. Publish Driver Station data.
-2. Call WPILib's command scheduler once. For each registered subsystem, WPILib
-   calls `Periodic()` and then `SimulationPeriodic()`. It then polls button
-   bindings, executes commands, finishes completed commands, and schedules default
-   commands for idle subsystems.
-3. Call the optional `beforePhysics` hook, for applying staged actuator outputs.
-4. Call `b2World_Step(world, 0.020f, 5)`: one robot tick with **five 4 ms solver
-   substeps**, not five scheduler calls.
-5. Call `updateSensors`, for reading the new world state and copying transient
-   Box2D events into owned application events before the next physics step.
-6. Call `log`, after sensors have been updated.
-
-This preserves WPILib's within-subsystem timing: `SimulationPeriodic()` sees
-outputs from before the current command execution. Sensor readings produced
-after physics are available to the next scheduler tick. Logging performed in an
-existing subsystem `Periodic()` also sees the previous tick's sensors; use the
-`log` hook when a scenario needs post-physics values.
-
-WPILib does **not** guarantee ordering between different subsystems or independent
-commands. The harness deliberately preserves that behaviour, including default
-commands. Keep subsystem updates independent; never depend on subsystem A running
-before subsystem B. If multiple subsystems produce events, collect and emit them
-in a defined order from `updateSensors` (or another explicitly ordered scenario
-hook). Events emitted directly by different `SimulationPeriodic()` methods inherit
-WPILib's unspecified order. The deterministic event-journal guarantee applies to
-scenarios with a defined emission order, not arbitrary scheduler callback order.
-
-Callbacks are passed per call and are never retained by the arena:
+A test of the actual Robot uses a session without constructing a second arena:
 
 ```cpp
-arena.Step({
-  .beforePhysics = [&] { /* apply this tick's staged outputs */ },
-  .updateSensors = [&] { /* publish sensor values and RecordEvent(...) */ },
-  .log = [&] { /* record the completed tick */ },
-});
+simulation::SimTestSession session;
+Robot robot;  // Owns the arena.
+session.Step([&] { robot.RobotPeriodic(); });
+session.Shutdown();  // Cancel commands while their captures are still alive.
 ```
 
-`RecordEvent(name)` copies the name and stamps it with the current integer tick,
-typed simulation time and a monotonically increasing sequence number. Sequence
-numbers start at zero; events recorded during setup have tick/time zero. The
-journal persists until reset/teardown. `Events()` is a read-only view; copy it
-before further appends, reset or teardown if it must outlive that operation.
-These are scenario annotations, not automatically translated collision records.
+Enable simulated DS data explicitly when a standalone session needs enabled
+commands. The harness uses `StepTimingAsync` because it invokes the periodic work
+itself: waiting for all HAL notifiers would block on a TimedRobot whose competition
+loop has not been started. Scenario work must therefore be synchronous; this
+harness does not wait for or support background notifier-driven mechanism updates.
+Keep command captures alive until cancellation. Tests using HAL/scheduler state run serially;
+do not run a TimedRobot competition loop at the same time as manually driven test
+ticks. Permanent scheduler observers capturing test-local state are unsupported
+because WPILib provides no API to remove them.
 
-## Reset and isolation
+## Verification
 
-`Reset()` cancels scheduled and default commands, blocks replacement scheduling
-from cancellation callbacks, clears default button bindings, unregisters all
-subsystems, resets Driver Station state to disabled, and restarts paused HAL time
-at zero. It destroys and recreates the Box2D world and clears events and metrics.
-All old engine handles become invalid. Destroy/recreate scenario subsystems and
-commands after reset, and re-enable the Driver Station if needed. Reset does not
-attempt to reset arbitrary C++ members or vendor device state for you.
+Use the WPILib 2026 bundled JDK and `./gradlew build`. The desktop suite verifies
+construction, five-substep physics, clock/command isolation, subsystem-owned
+EncoderSim feedback, the actual `Robot::RobotPeriodic()` call order, world-only
+versus full test reset, cancellation/teardown, and repeated 15-second collision
+scenarios in A/B and B/A order. Same-binary final states are compared within
+`1e-6`, with exact event-journal comparisons for explicitly ordered scenarios.
 
-`Shutdown()` performs the same cleanup without creating another world, removes
-the active reference, and restores the previous paused/running clock mode. The
-clock epoch is reset, not restored to its old timestamp. A shut-down arena cannot
-be restarted and cannot clear a subsequently constructed arena.
+`LastTickWallTime()` measures physics only. The determinism test records complete
+scenario runtime as `fifteen_second_scenario_wall_seconds` in GoogleTest XML.
+Neither measurement changes physics or imposes a runtime gate. Same-binary
+repeatability is not hardware calibration or cross-platform bitwise identity.
+Scenarios are authored in C++; there is no JSON/YAML scenario format.
 
-HAL timing and the WPILib scheduler are process-wide, so only one arena may be
-active at a time. Use serial tests and never run this harness concurrently with a
-`TimedRobot` loop or another simulation driver. Scenario-owned notifier threads
-must be stopped before reset/teardown. Do not install permanent scheduler observer
-callbacks capturing test-local objects: WPILib offers no API to remove those
-callbacks. Owned subsystems, default commands and default button bindings are
-cleaned up by this harness; arbitrary external globals are not.
+Recorded on 23 September 2026 with the bundled WPILib 2026 JDK on Windows:
 
-Resuming HAL wall-clock timing while an arena is active is an error. Recursive
-steps and reset/teardown inside a tick are rejected. If a tick callback throws,
-the tick may be partially applied; reset before stepping again.
+- `./gradlew build` passed, covering desktop and roboRIO debug/release builds.
+- All 22 GoogleTests passed in desktop debug and release.
+- Both test binaries passed 20 shuffled repetitions with seed 923: 880 test
+  executions, including the actual RobotPeriodic integration test.
+- The last shuffled run measured the 15-second scenario at 0.024303 seconds in
+  debug and 0.004491 seconds in release. These are measurements, not limits.
+- Clang-format and Git whitespace checks passed.
 
-## Validation and fidelity
-
-Use the bundled WPILib 2026 JDK and run `./gradlew build`. The GoogleTests cover:
-
-- Construction, zero gravity, active-arena diagnostics and exclusive ownership.
-- Exact HAL advancement, command timeouts and a physics comparison against a
-  direct five-substep world (including a one-substep negative control).
-- Scheduler/subsystem/command/physics/sensor/log ordering.
-- Reset, default commands, button bindings, stale handles, teardown lifetime and
-  replacement sessions.
-- Repeated 15-second collision scenarios in A/B and B/A order, comparing the full
-  event journals and final positions/velocities within `1e-6`.
-
-The determinism test records `fifteen_second_scenario_wall_seconds` as a GoogleTest
-XML property. `LastTickWallTime()` also measures each tick using a steady clock.
-Neither value affects simulation or enforces a runtime threshold. This validates
-same-binary repeatability, not cross-platform bitwise identity or hardware
-accuracy. There is no JSON/YAML scenario format; scenarios are typed C++.
-
-The arena is compiled out on the roboRIO. This change provides the test/session
-foundation; it does not attach an arena to `Robot` or change drivebase behaviour.
-
-### Recorded verification (23 September 2026)
-
-On Windows with WPILib 2026.2.1 and its bundled JDK:
-
-- `./gradlew build` passed, including roboRIO debug/release compilation and all
-  18 desktop GoogleTests in both debug and release.
-- Each desktop test binary passed 20 shuffled repetitions using
-  `--gtest_shuffle --gtest_repeat=20 --gtest_random_seed=923`: 720 test executions
-  total, with no failures or watchdog warnings.
-- The final shuffled run measured a 15-second scenario at 0.022857 seconds in
-  debug and 0.005353 seconds in release. These are observations, not limits.
-- Repository clang-format validation passed for all added C++ files.
-
-The full build log and shuffled XML/log reports are generated under `build/` as
-`issue-3-build.log` and `issue-3-{debug,release}-shuffle.{xml,log}`. They are local
-build artifacts, not committed files. Linux desktop execution and hardware
-behaviour were not tested in this run.
+Local evidence is under `build/arena-ownership-build.log` and
+`build/arena-ownership-{debug,release}-shuffle.{log,xml}`. These generated files
+are not committed. Linux desktop execution, a live TimedRobot competition loop,
+and hardware behaviour were not tested; the Robot integration test calls the
+actual `RobotPeriodic()` synchronously using the test clock.

@@ -3,7 +3,6 @@
 #ifndef __FRC_ROBORIO__
 
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -27,19 +26,14 @@ struct SimEvent {
   bool operator==(const SimEvent&) const = default;
 };
 
-// One arena owns the process-wide HAL clock and scheduler simulation session.
-// Construct it before subsystem objects; stop it while those objects are alive.
-// Use from one thread, without a concurrently running TimedRobot/Notifier loop.
+// Owns the shared planar world and events. RobotPeriodic calls Step after the
+// scheduler; subsystems own their mechanism models and simulated sensors.
+// Construct before subsystem objects so Active() is available throughout their
+// lifetime. Use from one thread; only one arena may be active at a time.
 class SimArena final {
  public:
   static constexpr units::second_t kRobotPeriod{0.020};
   static constexpr int kPhysicsSubsteps = 5;
-
-  struct TickCallbacks {
-    std::function<void()> beforePhysics;
-    std::function<void()> updateSensors;
-    std::function<void()> log;
-  };
 
   SimArena();
   ~SimArena();
@@ -52,11 +46,12 @@ class SimArena final {
   static SimArena& Active();
   static bool HasActive();
 
-  void Step(const TickCallbacks& callbacks = {});
-  void StepTicks(std::uint64_t ticks, const TickCallbacks& callbacks = {});
+  // Advances only Box2D and the world tick count. Never runs commands, changes
+  // HAL time, or writes hardware sensor values.
+  void Step();
 
-  // Cancels commands, unregisters subsystems, clears default button bindings,
-  // resets DS/time/events and replaces the world. Recreate scenario objects.
+  // Replaces the world and clears its events/metrics. Existing physics handles
+  // become invalid. Does not reset subsystems, scheduler, HAL or Driver Station.
   void Reset();
   // Idempotent; also called by the destructor. No further stepping is allowed.
   void Shutdown();
@@ -71,16 +66,11 @@ class SimArena final {
   friend class detail::ArenaAccess;
   struct World;
   void RequireRunning() const;
-  static void ResetScheduler();
-  static void ResetClockAndDriverStation();
 
   std::unique_ptr<World> _world;
   std::vector<SimEvent> _events;
   std::uint64_t _tick = 0;
   units::second_t _lastTickWallTime{0};
-  bool _wasTimingPaused = false;
-  bool _stepping = false;
-  bool _faulted = false;
   static SimArena* _active;
 };
 
