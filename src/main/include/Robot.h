@@ -11,14 +11,11 @@
 
 #include "RobotContainer.h"
 
-#ifndef __FRC_ROBORIO__
-#include "simulation/SimArena.h"
-#endif
-
 class Robot : public frc::TimedRobot {
  public:
   Robot();
   void RobotPeriodic() override;
+  void SimulationPeriodic() override;
   void DisabledInit() override;
   void DisabledPeriodic() override;
   void DisabledExit() override;
@@ -33,11 +30,6 @@ class Robot : public frc::TimedRobot {
   void TestExit() override;
 
  private:
-#ifndef __FRC_ROBORIO__
-  // Construct before, and destroy after, subsystem owners in RobotContainer.
-  simulation::SimArena m_arena;
-#endif
-
   std::optional<frc2::CommandPtr> m_autonomousCommand;
 
   RobotContainer m_container;

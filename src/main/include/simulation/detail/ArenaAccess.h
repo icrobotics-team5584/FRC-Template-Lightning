@@ -1,7 +1,5 @@
 #pragma once
 
-#ifndef __FRC_ROBORIO__
-
 #include <box2d/id.h>
 
 namespace simulation {
@@ -17,5 +15,3 @@ class ArenaAccess {
 };
 }  // namespace detail
 }  // namespace simulation
-
-#endif

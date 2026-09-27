@@ -6,15 +6,16 @@
 
 #include <frc2/command/CommandScheduler.h>
 
+#include "simulation/SimArena.h"
+
 Robot::Robot() {}
 
 void Robot::RobotPeriodic() {
   frc2::CommandScheduler::GetInstance().Run();
+}
 
-#ifndef __FRC_ROBORIO__
-  // Subsystems own mechanism/sensor simulation; the arena resolves shared physics.
-  m_arena.Step();
-#endif
+void Robot::SimulationPeriodic() {
+  simulation::SimArena::GetInstance().Step();
 }
 
 void Robot::DisabledInit() {}

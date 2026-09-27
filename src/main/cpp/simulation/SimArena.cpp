@@ -1,6 +1,7 @@
 #include "simulation/SimArena.h"
 
-#ifndef __FRC_ROBORIO__
+#include <frc/RobotBase.h>
+#include <frc/Timer.h>
 
 #include <box2d/box2d.h>
 #include <chrono>
@@ -36,11 +37,10 @@ SimArena::~SimArena() {
   Shutdown();
 }
 
-SimArena& SimArena::Active() {
+SimArena& SimArena::GetInstance() {
+  static std::unique_ptr<SimArena> instance;
   if (_active == nullptr) {
-    throw std::logic_error(
-      "SimArena::Active(): no active arena; construct a SimArena or use SimTest before "
-      "calling subsystem SimulationPeriodic()");
+    instance = std::make_unique<SimArena>();
   }
   return *_active;
 }
@@ -75,12 +75,19 @@ void SimArena::Shutdown() {
 }
 
 void SimArena::Step() {
+  if (frc::RobotBase::IsReal()) {
+    return;
+  }
   RequireRunning();
   const auto started = std::chrono::steady_clock::now();
   b2World_Step(_world->id, static_cast<float>(kRobotPeriod.value()), kPhysicsSubsteps);
   ++_tick;
   _lastTickWallTime = units::second_t{
     std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()};
+}
+
+units::second_t SimArena::Time() const {
+  return frc::Timer::GetFPGATimestamp();
 }
 
 void SimArena::RecordEvent(std::string_view name) {
@@ -97,5 +104,3 @@ b2WorldId detail::ArenaAccess::World(SimArena& arena) {
 }
 
 }  // namespace simulation
-
-#endif

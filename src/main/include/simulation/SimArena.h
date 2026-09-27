@@ -1,7 +1,5 @@
 #pragma once
 
-#ifndef __FRC_ROBORIO__
-
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -26,10 +24,10 @@ struct SimEvent {
   bool operator==(const SimEvent&) const = default;
 };
 
-// Owns the shared planar world and events. RobotPeriodic calls Step after the
+// Owns the shared planar world and events. SimulationPeriodic calls Step after the
 // scheduler; subsystems own their mechanism models and simulated sensors.
-// Construct before subsystem objects so Active() is available throughout their
-// lifetime. Use from one thread; only one arena may be active at a time.
+// GetInstance lazily creates the runtime arena. Tests may construct a scoped
+// arena instead. Use from one thread; only one arena may be active at a time.
 class SimArena final {
  public:
   static constexpr units::second_t kRobotPeriod{0.020};
@@ -42,8 +40,7 @@ class SimArena final {
   SimArena(SimArena&&) = delete;
   SimArena& operator=(SimArena&&) = delete;
 
-  // Throws a diagnostic instead of silently creating a global arena.
-  static SimArena& Active();
+  static SimArena& GetInstance();
   static bool HasActive();
 
   // Advances only Box2D and the world tick count. Never runs commands, changes
@@ -57,7 +54,8 @@ class SimArena final {
   void Shutdown();
 
   std::uint64_t Tick() const { return _tick; }
-  units::second_t Time() const { return kRobotPeriod * static_cast<double>(_tick); }
+  // WPILib FPGA timestamp, shared with commands and subsystem simulation.
+  units::second_t Time() const;
   units::second_t LastTickWallTime() const { return _lastTickWallTime; }
   void RecordEvent(std::string_view name);
   std::span<const SimEvent> Events() const { return _events; }
@@ -75,5 +73,3 @@ class SimArena final {
 };
 
 }  // namespace simulation
-
-#endif

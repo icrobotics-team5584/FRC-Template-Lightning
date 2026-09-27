@@ -12,34 +12,35 @@
 
 namespace simulation {
 
-// Test-only ownership of global WPILib state. Production SimArena has no HAL or
-// scheduler dependency. Shut down while command captures/subsystems are alive.
-class SimTestSession final {
+// Test-only ownership of global WPILib state. Shut down while command captures
+// and subsystems are alive. The arena only reads the clock; this session drives it.
+class SimulationTestSession final {
  public:
-  SimTestSession() {
+  SimulationTestSession() {
     if (_active) {
-      throw std::logic_error("SimTestSession: another test session is active");
+      throw std::logic_error("SimulationTestSession: another test session is active");
     }
     if (!HAL_Initialize(500, 0)) {
-      throw std::runtime_error("SimTestSession: HAL initialisation failed");
+      throw std::runtime_error("SimulationTestSession: HAL initialisation failed");
     }
     _wasTimingPaused = frc::sim::IsTimingPaused();
     Reset();
     _active = this;
   }
 
-  ~SimTestSession() { Shutdown(); }
-  SimTestSession(const SimTestSession&) = delete;
-  SimTestSession& operator=(const SimTestSession&) = delete;
-  SimTestSession(SimTestSession&&) = delete;
-  SimTestSession& operator=(SimTestSession&&) = delete;
+  ~SimulationTestSession() { Shutdown(); }
+  SimulationTestSession(const SimulationTestSession&) = delete;
+  SimulationTestSession& operator=(const SimulationTestSession&) = delete;
+  SimulationTestSession(SimulationTestSession&&) = delete;
+  SimulationTestSession& operator=(SimulationTestSession&&) = delete;
 
-  // For a real Robot instance pass [&] { robot.RobotPeriodic(); }. This drives
-  // its actual scheduler/arena sequence without running a second scheduler.
+  // For a Robot instance invoke RobotPeriodic then SimulationPeriodic in the
+  // callback, matching WPILib's loop without running a second scheduler.
   void Step(const std::function<void()>& robotPeriodic) {
     RequireIdle();
     if (_faulted || !frc::sim::IsTimingPaused()) {
-      throw std::logic_error("SimTestSession: reset after a failed tick or resumed HAL timing");
+      throw std::logic_error(
+        "SimulationTestSession: reset after a failed tick or resumed HAL timing");
     }
     _stepping = true;
     try {
@@ -57,7 +58,7 @@ class SimTestSession final {
     }
   }
 
-  // Subsystem-only tests use the same order as Robot::RobotPeriodic().
+  // Subsystem-only tests use the same scheduler/physics order as the robot loop.
   void Step(SimArena& arena) {
     Step([&] {
       frc2::CommandScheduler::GetInstance().Run();
@@ -89,7 +90,7 @@ class SimTestSession final {
  private:
   void RequireIdle() const {
     if (_closed || _stepping) {
-      throw std::logic_error("SimTestSession: session is closed or already inside a tick");
+      throw std::logic_error("SimulationTestSession: session is closed or already inside a tick");
     }
   }
 
@@ -110,7 +111,7 @@ class SimTestSession final {
     frc::sim::DriverStationSim::NotifyNewData();
   }
 
-  inline static SimTestSession* _active = nullptr;
+  inline static SimulationTestSession* _active = nullptr;
   bool _wasTimingPaused = false;
   bool _closed = false;
   bool _stepping = false;

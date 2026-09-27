@@ -51,9 +51,12 @@ wpi.sim.addDriverstation()
 
 model {
     components {
-        // Compile the pinned C17 engine only for the host, never for the roboRIO.
+        // Compile the pinned C17 engine for both robot and desktop targets.
         box2d(NativeLibrarySpec) {
-            targetPlatform wpi.platforms.desktop
+            targetPlatform wpi.platforms.roborio
+            if (includeDesktopSupport) {
+                targetPlatform wpi.platforms.desktop
+            }
             sources.c {
                 source {
                     srcDir 'third_party/box2d/src'
@@ -102,9 +105,7 @@ model {
             wpi.cpp.vendor.cpp(it)
             wpi.cpp.deps.wpilib(it)
             binaries.all {
-                if (targetPlatform.name == wpi.platforms.desktop) {
-                    lib library: 'box2d', linkage: 'static'
-                }
+                lib library: 'box2d', linkage: 'static'
             }
         }
     }

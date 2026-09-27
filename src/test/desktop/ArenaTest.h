@@ -4,16 +4,16 @@
 
 #include <gtest/gtest.h>
 
-#include "SimTestSession.h"
+#include "SimulationTestSession.h"
 #include "simulation/SimArena.h"
 
 namespace simulation {
 
 // HAL/session and world exist before derived members. TearDown cancels commands
 // before those members are destroyed. The arena outlives their destructors.
-class SimTest : public testing::Test {
+class ArenaTest : public testing::Test {
  protected:
-  SimTest() {
+  ArenaTest() {
     frc::sim::DriverStationSim::SetDsAttached(true);
     frc::sim::DriverStationSim::SetEnabled(true);
     frc::sim::DriverStationSim::NotifyNewData();
@@ -34,7 +34,7 @@ class SimTest : public testing::Test {
     arena.Reset();
   }
 
-  SimTestSession session;
+  SimulationTestSession session;
   SimArena arena;
 };
 
