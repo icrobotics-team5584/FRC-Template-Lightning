@@ -80,7 +80,7 @@ void SimArena::Step() {
   }
   RequireRunning();
   const auto started = std::chrono::steady_clock::now();
-  b2World_Step(_world->id, static_cast<float>(kRobotPeriod.value()), kPhysicsSubsteps);
+  b2World_Step(_world->id, static_cast<float>(K_ROBOT_PERIOD.value()), K_PHYSICS_SUBSTEPS);
   ++_tick;
   _lastTickWallTime = units::second_t{
     std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()};

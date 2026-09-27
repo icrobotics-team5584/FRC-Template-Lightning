@@ -30,8 +30,8 @@ struct SimEvent {
 // arena instead. Use from one thread; only one arena may be active at a time.
 class SimArena final {
  public:
-  static constexpr units::second_t kRobotPeriod{0.020};
-  static constexpr int kPhysicsSubsteps = 5;
+  static constexpr units::second_t K_ROBOT_PERIOD{0.020};
+  static constexpr int K_PHYSICS_SUBSTEPS = 5;
 
   SimArena();
   ~SimArena();

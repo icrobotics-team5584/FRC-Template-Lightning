@@ -8,7 +8,7 @@
 
 #include "simulation/SimArena.h"
 
-Robot::Robot() {}
+Robot::Robot() = default;
 
 void Robot::RobotPeriodic() {
   frc2::CommandScheduler::GetInstance().Run();
