@@ -1,6 +1,6 @@
 # Listens for "/format" comments on pull requests and automatically applies
 # clang-format fixes, then pushes a new commit back to the PR branch.
-name: PR Command — /format
+name: PR Command - /format
 
 on:
   issue_comment:

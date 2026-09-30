@@ -10,7 +10,7 @@
 # the WPILib build container (for Gradle / compile_commands.json), but
 # GitHub API calls (permissions, reactions, comments) require Node.js, which
 # that container does not provide.
-name: PR Command — /tidy
+name: PR Command - /tidy
 
 on:
   issue_comment:
