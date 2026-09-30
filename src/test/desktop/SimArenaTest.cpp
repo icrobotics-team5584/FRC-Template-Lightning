@@ -1,6 +1,7 @@
 #include <frc/Encoder.h>
 #include <frc/RobotController.h>
 #include <frc/RobotState.h>
+#include <frc/Timer.h>
 #include <frc/simulation/EncoderSim.h>
 #include <frc/simulation/SimHooks.h>
 #include <frc2/command/CommandScheduler.h>
@@ -65,7 +66,7 @@ class DrivebaseProbe : public frc2::SubsystemBase {
     _encoderSim.SetDistance(b2Body_GetPosition(_body).x);
     b2Body_SetLinearVelocity(_body, {requestedSpeed, 0.0f});
   }
-  double Distance() const { return _encoder.GetDistance(); }
+  double GetDistance() const { return _encoder.GetDistance(); }
   float requestedSpeed = 0.0f;
   int simulationCalls = 0;
 
@@ -79,42 +80,42 @@ TEST(SimArenaLifecycleTest, GetInstanceCreatesAndReusesArenaAfterShutdown) {
   SimulationTestSession session;
   ASSERT_FALSE(SimArena::HasActive());
   auto& first = SimArena::GetInstance();
-  const auto world = ArenaAccess::World(first);
+  const auto world = ArenaAccess::GetWorld(first);
   EXPECT_EQ(&first, &SimArena::GetInstance());
   first.Shutdown();
   EXPECT_FALSE(b2World_IsValid(world));
   auto& next = SimArena::GetInstance();
-  EXPECT_TRUE(b2World_IsValid(ArenaAccess::World(next)));
+  EXPECT_TRUE(b2World_IsValid(ArenaAccess::GetWorld(next)));
   next.Shutdown();
 }
 
 TEST_F(ArenaTest, ConstructsEmptyPlanarWorldAndRejectsSecondArena) {
-  EXPECT_EQ(&SimArena::GetInstance(), &arena);
+  EXPECT_EQ(&SimArena::GetInstance(), &_arena);
   EXPECT_TRUE(frc::sim::IsTimingPaused());
-  EXPECT_EQ(arena.Tick(), 0u);
-  EXPECT_EQ(arena.Time(), units::second_t{0});
+  EXPECT_EQ(_arena.GetCurrentTick(), 0u);
+  EXPECT_EQ(frc::Timer::GetFPGATimestamp(), units::second_t{0});
   EXPECT_EQ(frc::RobotController::GetFPGATime(), 0u);
-  EXPECT_TRUE(arena.Events().empty());
-  const auto world = ArenaAccess::World(arena);
+  EXPECT_TRUE(_arena.GetEvents().empty());
+  const auto world = ArenaAccess::GetWorld(_arena);
   ASSERT_TRUE(b2World_IsValid(world));
   EXPECT_EQ(b2World_GetCounters(world).bodyCount, 0);
   EXPECT_EQ(b2World_GetGravity(world).x, 0.0f);
   EXPECT_EQ(b2World_GetGravity(world).y, 0.0f);
   EXPECT_THROW(SimArena other, std::logic_error);
-  EXPECT_EQ(&SimArena::GetInstance(), &arena);
+  EXPECT_EQ(&SimArena::GetInstance(), &_arena);
 }
 
 TEST_F(ArenaTest, HarnessAdvancesHALAndPhysicsInTwentyMillisecondTicks) {
-  auto body = AddBox(ArenaAccess::World(arena), 0.0f);
+  auto body = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
   b2Body_SetLinearVelocity(body, {1.0f, 0.0f});
   StepTicks(0);
-  EXPECT_EQ(arena.Tick(), 0u);
+  EXPECT_EQ(_arena.GetCurrentTick(), 0u);
   StepTicks(50);
-  EXPECT_EQ(arena.Tick(), 50u);
-  EXPECT_EQ(arena.Time(), units::second_t{1});
+  EXPECT_EQ(_arena.GetCurrentTick(), 50u);
+  EXPECT_EQ(frc::Timer::GetFPGATimestamp(), units::second_t{1});
   EXPECT_EQ(frc::RobotController::GetFPGATime(), 1000000u);
   EXPECT_NEAR(b2Body_GetPosition(body).x, 1.0f, 1e-5f);
-  EXPECT_GE(arena.LastTickWallTime(), units::second_t{0});
+  EXPECT_GE(_arena.GetLastTickWallTime(), units::second_t{0});
 }
 
 TEST_F(ArenaTest, UsesFivePhysicsSubstepsPerRobotTick) {
@@ -122,13 +123,13 @@ TEST_F(ArenaTest, UsesFivePhysicsSubstepsPerRobotTick) {
   definition.gravity = {0.0f, 0.0f};
   const auto reference = b2CreateWorld(&definition);
   const auto coarse = b2CreateWorld(&definition);
-  const auto actualBody = AddBox(ArenaAccess::World(arena), 0.0f);
+  const auto actualBody = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
   const auto referenceBody = AddBox(reference, 0.0f);
   const auto coarseBody = AddBox(coarse, 0.0f);
   b2Body_ApplyForceToCenter(actualBody, {100.0f, 0.0f}, true);
   b2Body_ApplyForceToCenter(referenceBody, {100.0f, 0.0f}, true);
   b2Body_ApplyForceToCenter(coarseBody, {100.0f, 0.0f}, true);
-  arena.Step();
+  _arena.Step();
   b2World_Step(reference, 0.020f, 5);
   b2World_Step(coarse, 0.020f, 1);
   EXPECT_FLOAT_EQ(b2Body_GetPosition(actualBody).x, b2Body_GetPosition(referenceBody).x);
@@ -140,24 +141,24 @@ TEST_F(ArenaTest, UsesFivePhysicsSubstepsPerRobotTick) {
 }
 
 TEST_F(ArenaTest, ArenaStepDoesNotAdvanceHALRunCommandsOrWriteSensors) {
-  const auto body = AddBox(ArenaAccess::World(arena), 0.0f);
+  const auto body = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
   DrivebaseProbe subsystem{body};
   int executions = 0;
   auto command = frc2::cmd::Run([&] { ++executions; }, {&subsystem});
   command.Schedule();
   b2Body_SetLinearVelocity(body, {1.0f, 0.0f});
   const auto halTime = frc::RobotController::GetFPGATime();
-  arena.Step();
+  _arena.Step();
   EXPECT_EQ(frc::RobotController::GetFPGATime(), halTime);
   EXPECT_EQ(executions, 0);
   EXPECT_EQ(subsystem.simulationCalls, 0);
-  EXPECT_DOUBLE_EQ(subsystem.Distance(), 0.0);
+  EXPECT_DOUBLE_EQ(subsystem.GetDistance(), 0.0);
   EXPECT_NEAR(b2Body_GetPosition(body).x, 0.020f, 1e-6f);
   command.Cancel();
 }
 
 TEST_F(ArenaTest, SubsystemOwnsSensorFeedbackAndConsumesPreviousArenaState) {
-  const auto body = AddBox(ArenaAccess::World(arena), 0.0f);
+  const auto body = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
   DrivebaseProbe subsystem{body};
   auto command = frc2::cmd::Run([&] { subsystem.requestedSpeed = 1.0f; }, {&subsystem});
   command.Schedule();
@@ -166,9 +167,9 @@ TEST_F(ArenaTest, SubsystemOwnsSensorFeedbackAndConsumesPreviousArenaState) {
   EXPECT_FLOAT_EQ(b2Body_GetPosition(body).x, 0.0f);
   Step();  // Subsystem applies speed, then the arena moves the body.
   EXPECT_NEAR(b2Body_GetPosition(body).x, 0.020f, 1e-6f);
-  EXPECT_DOUBLE_EQ(subsystem.Distance(), 0.0);
+  EXPECT_DOUBLE_EQ(subsystem.GetDistance(), 0.0);
   Step();  // Subsystem alone publishes the previous physics step to its sensor.
-  EXPECT_NEAR(subsystem.Distance(), 0.020, 0.0001);
+  EXPECT_NEAR(subsystem.GetDistance(), 0.020, 0.0001);
   EXPECT_NEAR(b2Body_GetPosition(body).x, 0.040f, 1e-6f);
   EXPECT_EQ(subsystem.simulationCalls, 3);
   command.Cancel();
@@ -178,25 +179,25 @@ TEST_F(ArenaTest, ArenaResetOnlyReplacesWorldAndEvents) {
   ProbeSubsystem subsystem;
   auto command = frc2::cmd::Run([] {}, {&subsystem});
   command.Schedule();
-  const auto oldWorld = ArenaAccess::World(arena);
+  const auto oldWorld = ArenaAccess::GetWorld(_arena);
   const auto oldBody = AddBox(oldWorld, 0.0f);
   int polls = 0;
   frc2::CommandScheduler::GetInstance().GetDefaultButtonLoop()->Bind([&] { ++polls; });
   StepTicks(3);
-  arena.Reset();
+  _arena.Reset();
   EXPECT_TRUE(command.IsScheduled());
   EXPECT_TRUE(frc::RobotState::IsEnabled());
   EXPECT_EQ(frc::RobotController::GetFPGATime(), 60000u);
   EXPECT_FALSE(b2World_IsValid(oldWorld));
   EXPECT_FALSE(b2Body_IsValid(oldBody));
-  EXPECT_EQ(b2World_GetCounters(ArenaAccess::World(arena)).bodyCount, 0);
-  EXPECT_EQ(arena.Tick(), 0u);
-  EXPECT_TRUE(arena.Events().empty());
+  EXPECT_EQ(b2World_GetCounters(ArenaAccess::GetWorld(_arena)).bodyCount, 0);
+  EXPECT_EQ(_arena.GetCurrentTick(), 0u);
+  EXPECT_TRUE(_arena.GetEvents().empty());
   Step();
   EXPECT_EQ(subsystem.periodicCalls, 4);
   EXPECT_EQ(polls, 4);
-  EXPECT_EQ(arena.Events().front().sequence, 0u);
-  session.Reset();
+  EXPECT_EQ(_arena.GetEvents().front().sequence, 0u);
+  _session.Reset();
 }
 
 TEST_F(ArenaTest, HarnessResetRemovesWorldCommandsBindingsRegistrationsAndTime) {
@@ -204,7 +205,7 @@ TEST_F(ArenaTest, HarnessResetRemovesWorldCommandsBindingsRegistrationsAndTime) 
   bool interrupted = false;
   auto command = frc2::cmd::RunEnd([] {}, [&] { interrupted = true; }, {&subsystem});
   command.Schedule();
-  const auto oldBody = AddBox(ArenaAccess::World(arena), 0.0f);
+  const auto oldBody = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
   int polls = 0;
   frc2::CommandScheduler::GetInstance().GetDefaultButtonLoop()->Bind([&] { ++polls; });
   StepTicks(3);
@@ -212,9 +213,9 @@ TEST_F(ArenaTest, HarnessResetRemovesWorldCommandsBindingsRegistrationsAndTime) 
   EXPECT_TRUE(interrupted);
   EXPECT_FALSE(command.IsScheduled());
   EXPECT_FALSE(b2Body_IsValid(oldBody));
-  EXPECT_EQ(arena.Tick(), 0u);
+  EXPECT_EQ(_arena.GetCurrentTick(), 0u);
   EXPECT_EQ(frc::RobotController::GetFPGATime(), 0u);
-  EXPECT_TRUE(arena.Events().empty());
+  EXPECT_TRUE(_arena.GetEvents().empty());
   EXPECT_TRUE(frc::RobotState::IsDisabled());
   Step();
   EXPECT_EQ(polls, 3);
@@ -252,13 +253,13 @@ TEST_F(ArenaTest, CommandTimeoutsUseHarnessTime) {
 }
 
 TEST_F(ArenaTest, HarnessRequiresResetAfterRecursiveOrFailedTick) {
-  EXPECT_THROW(session.Step([&] { Step(); }), std::logic_error);
+  EXPECT_THROW(_session.Step([&] { Step(); }), std::logic_error);
   EXPECT_THROW(Step(), std::logic_error);
   ResetSimulation();
-  EXPECT_THROW(session.Step([&] { session.Reset(); }), std::logic_error);
+  EXPECT_THROW(_session.Step([&] { _session.Reset(); }), std::logic_error);
   ResetSimulation();
   EXPECT_THROW(
-    session.Step([] { throw std::runtime_error("subsystem failure"); }), std::runtime_error);
+    _session.Step([] { throw std::runtime_error("subsystem failure"); }), std::runtime_error);
   EXPECT_THROW(Step(), std::logic_error);
   ResetSimulation();
   EXPECT_NO_THROW(Step());
@@ -266,25 +267,25 @@ TEST_F(ArenaTest, HarnessRequiresResetAfterRecursiveOrFailedTick) {
 
 TEST_F(ArenaTest, OwnsEventTextAndUsesHALTimestampIndependentlyOfStepCount) {
   std::string name = "created";
-  arena.RecordEvent(name);
+  _arena.RecordEvent(name);
   name = "changed";
   frc::sim::StepTimingAsync(units::second_t{0.125});
-  arena.Step();
-  arena.RecordEvent("physics-complete");
-  EXPECT_EQ(arena.Events()[0].name, "created");
-  EXPECT_EQ(arena.Events()[0].time, units::second_t{0});
-  EXPECT_EQ(arena.Events()[1].sequence, 1u);
-  EXPECT_EQ(arena.Events()[1].tick, 1u);
-  EXPECT_EQ(arena.Events()[1].time, units::second_t{0.125});
-  arena.Reset();
-  EXPECT_EQ(arena.Tick(), 0u);
-  EXPECT_EQ(arena.Time(), units::second_t{0.125});
-  EXPECT_THROW(arena.RecordEvent(""), std::invalid_argument);
+  _arena.Step();
+  _arena.RecordEvent("physics-complete");
+  EXPECT_EQ(_arena.GetEvents()[0].name, "created");
+  EXPECT_EQ(_arena.GetEvents()[0].time, units::second_t{0});
+  EXPECT_EQ(_arena.GetEvents()[1].sequence, 1u);
+  EXPECT_EQ(_arena.GetEvents()[1].tick, 1u);
+  EXPECT_EQ(_arena.GetEvents()[1].time, units::second_t{0.125});
+  _arena.Reset();
+  EXPECT_EQ(_arena.GetCurrentTick(), 0u);
+  EXPECT_EQ(frc::Timer::GetFPGATimestamp(), units::second_t{0.125});
+  EXPECT_THROW(_arena.RecordEvent(""), std::invalid_argument);
 }
 
 TEST_F(ArenaTest, ArenaAllowsRunningHALClockButHarnessRequiresPausedClock) {
   frc::sim::ResumeTiming();
-  EXPECT_NO_THROW(arena.Step());
+  EXPECT_NO_THROW(_arena.Step());
   EXPECT_FALSE(frc::sim::IsTimingPaused());
   EXPECT_THROW(Step(), std::logic_error);
   ResetSimulation();
@@ -309,7 +310,7 @@ TEST(SimArenaLifecycleTest, ArenaLifecyclePreservesSchedulerDriverStationAndCloc
   b2BodyId body{};
   {
     SimArena arena;
-    world = ArenaAccess::World(arena);
+    world = ArenaAccess::GetWorld(arena);
     body = AddBox(world, 0.0f);
     arena.Step();
   }
@@ -355,12 +356,12 @@ TEST(SimArenaLifecycleTest, HarnessTeardownRestoresTimingModeAndCancelsCommands)
 }
 
 TEST_F(ArenaTest, ShutdownIsIdempotentAndOldArenaCannotDisturbNewSession) {
-  arena.Shutdown();
+  _arena.Shutdown();
   EXPECT_FALSE(SimArena::HasActive());
-  EXPECT_THROW(arena.Step(), std::logic_error);
-  EXPECT_THROW(arena.Reset(), std::logic_error);
+  EXPECT_THROW(_arena.Step(), std::logic_error);
+  EXPECT_THROW(_arena.Reset(), std::logic_error);
   SimArena next;
-  arena.Shutdown();
+  _arena.Shutdown();
   EXPECT_EQ(&SimArena::GetInstance(), &next);
   EXPECT_NO_THROW(next.Step());
 }
@@ -368,29 +369,29 @@ TEST_F(ArenaTest, ShutdownIsIdempotentAndOldArenaCannotDisturbNewSession) {
 class OwnedSubsystemTest : public ArenaTest {
  protected:
   ~OwnedSubsystemTest() override {
-    EXPECT_TRUE(interrupted);
-    EXPECT_EQ(&SimArena::GetInstance(), &arena);
-    EXPECT_FALSE(command->IsScheduled());
-    EXPECT_TRUE(b2Body_IsValid(body));
-    b2DestroyBody(body);
+    EXPECT_TRUE(_interrupted);
+    EXPECT_EQ(&SimArena::GetInstance(), &_arena);
+    EXPECT_FALSE(_command->IsScheduled());
+    EXPECT_TRUE(b2Body_IsValid(_body));
+    b2DestroyBody(_body);
   }
-  ProbeSubsystem subsystem;
-  b2BodyId body = AddBox(ArenaAccess::World(arena), 0.0f);
-  bool interrupted = false;
-  std::optional<frc2::CommandPtr> command;
+  ProbeSubsystem _subsystem;
+  b2BodyId _body = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
+  bool _interrupted = false;
+  std::optional<frc2::CommandPtr> _command;
 };
 
 TEST_F(OwnedSubsystemTest, FixtureCancelsBeforeDerivedMembersAreDestroyed) {
-  command.emplace(frc2::cmd::RunEnd([] {},
+  _command.emplace(frc2::cmd::RunEnd([] {},
     [&] {
-      EXPECT_EQ(&SimArena::GetInstance(), &arena);
-      subsystem.output = 0;
-      interrupted = true;
+      EXPECT_EQ(&SimArena::GetInstance(), &_arena);
+      _subsystem.output = 0;
+      _interrupted = true;
     },
-    {&subsystem}));
-  command->Schedule();
+    {&_subsystem}));
+  _command->Schedule();
   Step();
-  ASSERT_TRUE(command->IsScheduled());
+  ASSERT_TRUE(_command->IsScheduled());
 }
 
 TEST(RobotSimulationTest, SimulationPeriodicStepsArenaAfterRobotPeriodicScheduler) {
@@ -402,12 +403,12 @@ TEST(RobotSimulationTest, SimulationPeriodicStepsArenaAfterRobotPeriodicSchedule
   {
     Robot robot;
     ProbeSubsystem subsystem;
-    const auto body = AddBox(ArenaAccess::World(arena), 0.0f);
+    const auto body = AddBox(ArenaAccess::GetWorld(arena), 0.0f);
     int executions = 0;
     auto command = frc2::cmd::Run(
       [&] {
         ++executions;
-        EXPECT_EQ(arena.Tick(), static_cast<std::uint64_t>(executions - 1));
+        EXPECT_EQ(arena.GetCurrentTick(), static_cast<std::uint64_t>(executions - 1));
         EXPECT_EQ(subsystem.periodicCalls, executions);
         arena.RecordEvent("command");
         b2Body_SetLinearVelocity(body, {1.0f, 0.0f});
@@ -417,28 +418,28 @@ TEST(RobotSimulationTest, SimulationPeriodicStepsArenaAfterRobotPeriodicSchedule
     for (int tick = 1; tick <= 3; ++tick) {
       session.Step([&] {
         robot.RobotPeriodic();
-        EXPECT_EQ(arena.Tick(), static_cast<std::uint64_t>(tick - 1));
+        EXPECT_EQ(arena.GetCurrentTick(), static_cast<std::uint64_t>(tick - 1));
         robot.SimulationPeriodic();
       });
-      EXPECT_EQ(arena.Tick(), static_cast<std::uint64_t>(tick));
+      EXPECT_EQ(arena.GetCurrentTick(), static_cast<std::uint64_t>(tick));
       EXPECT_EQ(executions, tick);
       EXPECT_EQ(subsystem.periodicCalls, tick);
       EXPECT_EQ(frc::RobotController::GetFPGATime(), tick * 20000u);
       EXPECT_NEAR(b2Body_GetPosition(body).x, tick * 0.020f, 1e-6f);
     }
     const std::vector<std::string> expected{"periodic", "simulation", "command"};
-    ASSERT_EQ(arena.Events().size(), 9u);
-    for (std::size_t index = 0; index < arena.Events().size(); ++index) {
-      EXPECT_EQ(arena.Events()[index].name, expected[index % 3]);
-      EXPECT_EQ(arena.Events()[index].tick, index / 3);
+    ASSERT_EQ(arena.GetEvents().size(), 9u);
+    for (std::size_t index = 0; index < arena.GetEvents().size(); ++index) {
+      EXPECT_EQ(arena.GetEvents()[index].name, expected[index % 3]);
+      EXPECT_EQ(arena.GetEvents()[index].tick, index / 3);
     }
     command.Cancel();
     frc::sim::ResumeTiming();
     robot.RobotPeriodic();
-    EXPECT_EQ(arena.Tick(), 3u);
+    EXPECT_EQ(arena.GetCurrentTick(), 3u);
     robot.SimulationPeriodic();
     EXPECT_FALSE(frc::sim::IsTimingPaused());
-    EXPECT_EQ(arena.Tick(), 4u);
+    EXPECT_EQ(arena.GetCurrentTick(), 4u);
     session.Shutdown();
   }
   EXPECT_EQ(&SimArena::GetInstance(), &arena);
@@ -454,7 +455,7 @@ ScenarioResult RunScenario(float speed) {
   SimulationTestSession session;
   SimArena arena;
   ProbeSubsystem subsystem;
-  const auto world = ArenaAccess::World(arena);
+  const auto world = ArenaAccess::GetWorld(arena);
   AddBox(world, 3.0f, b2_staticBody);
   const auto moving = AddBox(world, 0.0f);
   b2Body_SetLinearVelocity(moving, {speed, 0.0f});
@@ -469,8 +470,8 @@ ScenarioResult RunScenario(float speed) {
     }
   }
   EXPECT_EQ(frc::RobotController::GetFPGATime(), 15000000u);
-  ScenarioResult result{{arena.Events().begin(), arena.Events().end()}, b2Body_GetPosition(moving),
-    b2Body_GetLinearVelocity(moving)};
+  ScenarioResult result{{arena.GetEvents().begin(), arena.GetEvents().end()},
+    b2Body_GetPosition(moving), b2Body_GetLinearVelocity(moving)};
   session.Shutdown();
   return result;
 }

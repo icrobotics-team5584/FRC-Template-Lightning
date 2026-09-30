@@ -6,12 +6,11 @@ namespace simulation {
 class SimArena;
 
 namespace detail {
-// Internal bridge for future physics implementations and engine-level tests.
-// Subsystems use SimArena and typed domain APIs, never this header. World IDs
-// and all objects in them become invalid on Reset() or Shutdown().
+// Internal access for physics code and tests; not for subsystems.
 class ArenaAccess {
  public:
-  static b2WorldId World(SimArena& arena);
+  // The world and its bodies become invalid after Reset() or Shutdown().
+  static b2WorldId GetWorld(SimArena& arena);
 };
 }  // namespace detail
 }  // namespace simulation

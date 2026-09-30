@@ -19,9 +19,9 @@ class ArenaTest : public testing::Test {
     frc::sim::DriverStationSim::NotifyNewData();
   }
 
-  void TearDown() final { session.Shutdown(); }
+  void TearDown() final { _session.Shutdown(); }
 
-  void Step() { session.Step(arena); }
+  void Step() { _session.Step(_arena); }
 
   void StepTicks(std::uint64_t ticks) {
     for (std::uint64_t tick = 0; tick < ticks; ++tick) {
@@ -30,12 +30,12 @@ class ArenaTest : public testing::Test {
   }
 
   void ResetSimulation() {
-    session.Reset();
-    arena.Reset();
+    _session.Reset();
+    _arena.Reset();
   }
 
-  SimulationTestSession session;
-  SimArena arena;
+  SimulationTestSession _session;
+  SimArena _arena;
 };
 
 }  // namespace simulation

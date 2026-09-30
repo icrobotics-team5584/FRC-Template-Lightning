@@ -80,14 +80,10 @@ void SimArena::Step() {
   }
   RequireRunning();
   const auto started = std::chrono::steady_clock::now();
-  b2World_Step(_world->id, static_cast<float>(K_ROBOT_PERIOD.value()), K_PHYSICS_SUBSTEPS);
+  b2World_Step(_world->id, static_cast<float>(ROBOT_PERIOD.value()), PHYSICS_SUBSTEPS);
   ++_tick;
   _lastTickWallTime = units::second_t{
     std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()};
-}
-
-units::second_t SimArena::Time() const {
-  return frc::Timer::GetFPGATimestamp();
 }
 
 void SimArena::RecordEvent(std::string_view name) {
@@ -95,10 +91,11 @@ void SimArena::RecordEvent(std::string_view name) {
   if (name.empty()) {
     throw std::invalid_argument("SimArena: event name must not be empty");
   }
-  _events.push_back({static_cast<std::uint64_t>(_events.size()), _tick, Time(), std::string{name}});
+  _events.push_back({static_cast<std::uint64_t>(_events.size()), _tick,
+    frc::Timer::GetFPGATimestamp(), std::string{name}});
 }
 
-b2WorldId detail::ArenaAccess::World(SimArena& arena) {
+b2WorldId detail::ArenaAccess::GetWorld(SimArena& arena) {
   arena.RequireRunning();
   return arena._world->id;
 }

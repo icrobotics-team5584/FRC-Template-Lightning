@@ -61,13 +61,14 @@ subsequent calls. Tests can instead construct a scoped `SimArena`; the accessor
 returns that instance while it is active. Only one arena may be active at once.
 Use the arena from one thread.
 
-WPILib owns time. `Time()` reads its FPGA timestamp, and `RecordEvent(name)` copies
-the event name with that timestamp, an emission sequence number, and the number
-of completed physics steps. `Tick()` is a step counter, not a separate clock.
-`Step()` never advances HAL time. `LastTickWallTime()` measures execution cost,
+WPILib owns time. Read it with `frc::Timer::GetFPGATimestamp()`.
+`RecordEvent(name)` copies the event name with that timestamp, an emission sequence
+number, and the number of completed physics steps. `GetCurrentTick()` is a step
+counter, not a separate clock.
+`Step()` never advances HAL time. `GetLastTickWallTime()` measures execution cost,
 not simulated time.
 
-`Events()` is a read-only view; copy entries that must survive appends or reset.
+`GetEvents()` is a read-only view; copy entries that must survive appends or reset.
 The journal stores explicit annotations, not automatic collision events.
 
 `Reset()` replaces the world and clears events and step metrics. It does not

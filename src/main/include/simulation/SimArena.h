@@ -30,8 +30,8 @@ struct SimEvent {
 // arena instead. Use from one thread; only one arena may be active at a time.
 class SimArena final {
  public:
-  static constexpr units::second_t K_ROBOT_PERIOD{0.020};
-  static constexpr int K_PHYSICS_SUBSTEPS = 5;
+  static constexpr units::second_t ROBOT_PERIOD{0.020};
+  static constexpr int PHYSICS_SUBSTEPS = 5;
 
   SimArena();
   ~SimArena();
@@ -53,12 +53,10 @@ class SimArena final {
   // Idempotent; also called by the destructor. No further stepping is allowed.
   void Shutdown();
 
-  std::uint64_t Tick() const { return _tick; }
-  // WPILib FPGA timestamp, shared with commands and subsystem simulation.
-  units::second_t Time() const;
-  units::second_t LastTickWallTime() const { return _lastTickWallTime; }
+  std::uint64_t GetCurrentTick() const { return _tick; }
+  units::second_t GetLastTickWallTime() const { return _lastTickWallTime; }
   void RecordEvent(std::string_view name);
-  std::span<const SimEvent> Events() const { return _events; }
+  std::span<const SimEvent> GetEvents() const { return _events; }
 
  private:
   friend class detail::ArenaAccess;

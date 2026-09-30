@@ -47,7 +47,7 @@ class SimulationTestSession final {
       // We invoke RobotPeriodic ourselves. Waiting for all HAL notifiers would
       // deadlock on a TimedRobot whose StartCompetition loop is not running.
       // Scenario logic here must be synchronous, not run by background notifiers.
-      frc::sim::StepTimingAsync(SimArena::K_ROBOT_PERIOD);
+      frc::sim::StepTimingAsync(SimArena::ROBOT_PERIOD);
       frc::sim::DriverStationSim::NotifyNewData();
       robotPeriodic();
       _stepping = false;

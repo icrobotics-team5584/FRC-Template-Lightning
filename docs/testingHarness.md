@@ -8,29 +8,30 @@ The desktop GoogleTest helpers run simulation without a real-time robot loop.
 
 ```cpp
 #include "ArenaTest.h"
+#include <frc/Timer.h>
 #include <frc2/command/SubsystemBase.h>
 
 class ExampleSubsystem : public frc2::SubsystemBase {
  public:
-  void SimulationPeriodic() override { ++updates; }
-  int updates = 0;
+  void SimulationPeriodic() override { ++_updates; }
+  int _updates = 0;
 };
 
 class ExampleTest : public simulation::ArenaTest {
  protected:
-  ExampleSubsystem subsystem;
+  ExampleSubsystem _subsystem;
 };
 
 TEST_F(ExampleTest, RunsOneSecond) {
   StepTicks(50);
-  EXPECT_EQ(subsystem.updates, 50);
-  EXPECT_EQ(arena.Time(), units::second_t{1});
+  EXPECT_EQ(_subsystem._updates, 50);
+  EXPECT_EQ(frc::Timer::GetFPGATimestamp(), units::second_t{1});
 }
 ```
 
 `Step()` advances the paused HAL clock by 20 ms, delivers Driver Station data,
 runs the scheduler, then steps the arena. `StepTicks(n)` repeats that sequence.
-Calling `arena.Step()` alone advances only physics, leaving HAL time and sensor
+Calling `_arena.Step()` alone advances only physics, leaving HAL time and sensor
 publication untouched.
 
 The fixture creates its session and arena before derived members and enables the
