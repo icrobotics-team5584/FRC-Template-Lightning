@@ -52,13 +52,13 @@ class ProbeSubsystem : public frc2::SubsystemBase {
   int observedOutput = -1;
 };
 
-// A synthetic drivebase bridge for testing scheduler/world ordering only.
-// Other mechanisms use independent models and do not own arena bodies.
+// A test drivebase that connects a world body to an encoder.
+// Used to check when the scheduler, physics, and sensor updates happen.
 class DrivebaseProbe : public frc2::SubsystemBase {
  public:
   explicit DrivebaseProbe(b2BodyId body) : _body(body) {
     _encoder.SetDistancePerPulse(0.0001);
-    // HAL simulation data can survive channel reuse; the owner sets its baseline.
+    // A reused encoder channel can retain data from an earlier test.
     _encoderSim.SetDistance(0.0);
   }
   void SimulationPeriodic() override {
@@ -168,7 +168,7 @@ TEST_F(ArenaTest, SubsystemOwnsSensorFeedbackAndConsumesPreviousArenaState) {
   Step();  // Subsystem applies speed, then the arena moves the body.
   EXPECT_NEAR(b2Body_GetPosition(body).x, 0.020f, 1e-6f);
   EXPECT_DOUBLE_EQ(subsystem.GetDistance(), 0.0);
-  Step();  // Subsystem alone publishes the previous physics step to its sensor.
+  Step();  // The subsystem copies the previous world position into its encoder.
   EXPECT_NEAR(subsystem.GetDistance(), 0.020, 0.0001);
   EXPECT_NEAR(b2Body_GetPosition(body).x, 0.040f, 1e-6f);
   EXPECT_EQ(subsystem.simulationCalls, 3);

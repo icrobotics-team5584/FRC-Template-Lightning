@@ -13,8 +13,7 @@ namespace detail {
 class ArenaAccess;
 }
 
-// An owned event journal. Domain-specific physics events can be added by the
-// planar-body layer without exposing Box2D identifiers to subsystem code.
+// A named event with its order, completed step count, and WPILib timestamp.
 struct SimEvent {
   std::uint64_t sequence;
   std::uint64_t tick;
@@ -24,15 +23,13 @@ struct SimEvent {
   bool operator==(const SimEvent&) const = default;
 };
 
-// Owns the shared planar world and events. SimulationPeriodic calls Step after the
-// scheduler; subsystems own their mechanism models and simulated sensors.
-// GetInstance lazily creates the runtime arena. Tests may construct a scoped
-// arena instead. Use from one thread; only one arena may be active at a time.
+// The shared 2D simulation world. Use from one thread; only one arena can be active.
 class SimArena final {
  public:
   static constexpr units::second_t ROBOT_PERIOD{0.020};
   static constexpr int PHYSICS_SUBSTEPS = 5;
 
+  // Creates an empty world. Throws if another arena is active.
   SimArena();
   ~SimArena();
   SimArena(const SimArena&) = delete;
@@ -40,22 +37,27 @@ class SimArena final {
   SimArena(SimArena&&) = delete;
   SimArena& operator=(SimArena&&) = delete;
 
+  // Returns the active arena, creating one if needed.
   static SimArena& GetInstance();
   static bool HasActive();
 
-  // Advances only Box2D and the world tick count. Never runs commands, changes
-  // HAL time, or writes hardware sensor values.
+  // Advances the world by 20 ms; call once from Robot::SimulationPeriodic().
+  // Does nothing on a real robot. Throws after Shutdown() in simulation.
   void Step();
 
-  // Replaces the world and clears its events/metrics. Existing physics handles
-  // become invalid. Does not reset subsystems, scheduler, HAL or Driver Station.
+  // Clears the world, events, and step metrics. Old body handles become invalid.
+  // Leaves WPILib state and subsystem models unchanged. Throws after Shutdown().
   void Reset();
-  // Idempotent; also called by the destructor. No further stepping is allowed.
+  // Releases the world. Safe to call again; this arena cannot be restarted.
   void Shutdown();
 
   std::uint64_t GetCurrentTick() const { return _tick; }
+  // Wall-clock duration of the last physics step, not simulated time.
   units::second_t GetLastTickWallTime() const { return _lastTickWallTime; }
+  // Records the name with WPILib time and the completed step count.
+  // Copies the name. Throws if it is empty or the arena has been shut down.
   void RecordEvent(std::string_view name);
+  // Copy entries you need to keep after recording more events, Reset(), or Shutdown().
   std::span<const SimEvent> GetEvents() const { return _events; }
 
  private:

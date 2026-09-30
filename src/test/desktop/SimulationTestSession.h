@@ -12,8 +12,8 @@
 
 namespace simulation {
 
-// Test-only ownership of global WPILib state. Shut down while command captures
-// and subsystems are alive. The arena only reads the clock; this session drives it.
+// Controls WPILib's clock, Driver Station, and scheduler for tests.
+// Only one session can be active. Shut down before objects used by commands are destroyed.
 class SimulationTestSession final {
  public:
   SimulationTestSession() {
@@ -34,8 +34,9 @@ class SimulationTestSession final {
   SimulationTestSession(SimulationTestSession&&) = delete;
   SimulationTestSession& operator=(SimulationTestSession&&) = delete;
 
-  // For a Robot instance invoke RobotPeriodic then SimulationPeriodic in the
-  // callback, matching WPILib's loop without running a second scheduler.
+  // Advances test time by 20 ms and runs the callback. Keep its work synchronous.
+  // For a Robot, call RobotPeriodic() then SimulationPeriodic() in the callback.
+  // Reset before retrying a failed tick; nested ticks and a running clock are rejected.
   void Step(const std::function<void()>& robotPeriodic) {
     RequireIdle();
     if (_faulted || !frc::sim::IsTimingPaused()) {
@@ -44,9 +45,8 @@ class SimulationTestSession final {
     }
     _stepping = true;
     try {
-      // We invoke RobotPeriodic ourselves. Waiting for all HAL notifiers would
-      // deadlock on a TimedRobot whose StartCompetition loop is not running.
-      // Scenario logic here must be synchronous, not run by background notifiers.
+      // Don't wait for background timers: a TimedRobot without a running robot
+      // loop would never finish that wait. The callback does the periodic work.
       frc::sim::StepTimingAsync(SimArena::ROBOT_PERIOD);
       frc::sim::DriverStationSim::NotifyNewData();
       robotPeriodic();
@@ -58,7 +58,7 @@ class SimulationTestSession final {
     }
   }
 
-  // Subsystem-only tests use the same scheduler/physics order as the robot loop.
+  // Advances test time, runs the scheduler, then steps the arena.
   void Step(SimArena& arena) {
     Step([&] {
       frc2::CommandScheduler::GetInstance().Run();
@@ -66,6 +66,8 @@ class SimulationTestSession final {
     });
   }
 
+  // Clears commands, subsystem registrations, button bindings, and Driver Station data.
+  // Resets test time to zero. Cannot run inside a tick or after Shutdown().
   void Reset() {
     RequireIdle();
     ResetScheduler();
@@ -73,6 +75,8 @@ class SimulationTestSession final {
     _faulted = false;
   }
 
+  // Clears test state and restores the previous clock pause mode, not its timestamp.
+  // Safe to call again. Call while objects used by commands are still alive.
   void Shutdown() {
     if (_closed) {
       return;
@@ -96,6 +100,7 @@ class SimulationTestSession final {
 
   static void ResetScheduler() {
     auto& scheduler = frc2::CommandScheduler::GetInstance();
+    // Command cleanup must not schedule replacement commands.
     scheduler.Disable();
     scheduler.CancelAll();
     scheduler.SetActiveButtonLoop(scheduler.GetDefaultButtonLoop());

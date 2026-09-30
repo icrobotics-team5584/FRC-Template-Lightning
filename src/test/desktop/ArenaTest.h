@@ -9,8 +9,8 @@
 
 namespace simulation {
 
-// HAL/session and world exist before derived members. TearDown cancels commands
-// before those members are destroyed. The arena outlives their destructors.
+// An arena test fixture. Commands are cancelled before test members are destroyed;
+// the world stays alive until those members have finished cleaning up.
 class ArenaTest : public testing::Test {
  protected:
   ArenaTest() {

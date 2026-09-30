@@ -47,14 +47,14 @@ TEST_F(Box2DSmokeTest, FallingBoxCollidesAndRestsOnGround) {
   const b2Polygon fallingBox = b2MakeBox(0.5f, 0.5f);
   const b2ShapeId fallingShape = b2CreatePolygonShape(falling, &shapeDef, &fallingBox);
 
-  // Separated shapes must not produce a false-positive collision.
+  // The box has not reached the ground yet, so there should be no collision.
   constexpr float TIME_STEP = 1.0f / 60.0f;
   constexpr int SUBSTEPS = 4;
   b2World_Step(_world, TIME_STEP, SUBSTEPS);
   EXPECT_EQ(b2World_GetContactEvents(_world).beginCount, 0);
   EXPECT_LT(b2Body_GetPosition(falling).y, 4.0f);
 
-  // Read transient events after every fixed step; do not depend on wall-clock timing.
+  // Collision events only describe the latest step, so check after each step.
   bool observedCollision = false;
   for (int step = 0; step < 180; ++step) {
     b2World_Step(_world, TIME_STEP, SUBSTEPS);

@@ -16,7 +16,7 @@ SimArena* SimArena::_active = nullptr;
 struct SimArena::World {
   World() {
     auto definition = b2DefaultWorldDef();
-    // Planar, top-down arena. No worker callbacks: stable single-thread stepping.
+    // A top-down world has no downward gravity. One thread keeps stepping repeatable.
     definition.gravity = {0.0f, 0.0f};
     definition.workerCount = 0;
     id = b2CreateWorld(&definition);
