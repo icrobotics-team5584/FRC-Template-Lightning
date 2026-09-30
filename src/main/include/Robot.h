@@ -4,10 +4,10 @@
 
 #pragma once
 
-#include <optional>
-
 #include <frc/TimedRobot.h>
 #include <frc2/command/CommandPtr.h>
+
+#include <optional>
 
 #include "RobotContainer.h"
 
@@ -15,6 +15,7 @@ class Robot : public frc::TimedRobot {
  public:
   Robot();
   void RobotPeriodic() override;
+  void SimulationPeriodic() override;
   void DisabledInit() override;
   void DisabledPeriodic() override;
   void DisabledExit() override;

@@ -6,10 +6,16 @@
 
 #include <frc2/command/CommandScheduler.h>
 
-Robot::Robot() {}
+#include "simulation/SimArena.h"
+
+Robot::Robot() = default;
 
 void Robot::RobotPeriodic() {
   frc2::CommandScheduler::GetInstance().Run();
+}
+
+void Robot::SimulationPeriodic() {
+  simulation::SimArena::GetInstance().Step();
 }
 
 void Robot::DisabledInit() {}
