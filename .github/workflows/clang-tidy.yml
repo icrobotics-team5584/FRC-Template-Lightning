@@ -26,7 +26,9 @@ jobs:
     # We use our build server here because clang-tidy is slow as it needs to
     # resolve all the #includes in our code (WPILib, CTRE, REV, etc.).
     runs-on: self-hosted
-    container: wpilib/systemcore-cross-ubuntu:2027-24.04
+    # The 2027 Ubuntu image still ships the old 2025 compiler. GradleRIO 2027 needs
+    # the SystemCore GCC 14.3.0 one, which only the Debian trixie image has.
+    container: wpilib/systemcore-cross-debian:trixie
     permissions:
       contents: read
 

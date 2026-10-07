@@ -105,7 +105,9 @@ jobs:
       group: pr-tidy-${{ github.event.issue.number }}
       cancel-in-progress: true
     runs-on: self-hosted
-    container: wpilib/systemcore-cross-ubuntu:2027-24.04
+    # The 2027 Ubuntu image still ships the old 2025 compiler. GradleRIO 2027 needs
+    # the SystemCore GCC 14.3.0 one, which only the Debian trixie image has.
+    container: wpilib/systemcore-cross-debian:trixie
     permissions:
       contents: write  # push the fix commit
     outputs:
