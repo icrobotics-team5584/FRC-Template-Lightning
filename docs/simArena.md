@@ -79,3 +79,60 @@ the world and releases the active reference; repeated shutdown is safe. The next
 bridge is reserved for physics implementation and engine tests.
 
 See [the testing harness](testingHarness.md) for isolated, repeatable tests.
+
+## Planar bodies and boundaries
+
+Use `simulation/PlanarBody.h` and the arena's body methods from simulation IO.
+The arena owns each body; a `BodyHandle` is an opaque identity, not a Box2D ID.
+Copying a handle does not copy its body. `RemoveBody`, `Reset`, and `Shutdown`
+invalidate old handles permanently, including when a new arena is created.
+`IsBodyValid` returns false for invalid handles; other body methods throw with a
+diagnostic. Methods called after shutdown throw `std::logic_error`.
+
+```cpp
+using namespace units::literals;
+auto& arena = simulation::SimArena::GetInstance();
+// Configure once before adding bodies. Coordinates describe the wall interiors.
+arena.ConfigureBounds({{0_m, 0_m}, {16_m, 8_m}});
+simulation::PlanarBodyType pieceType{
+  simulation::CapsuleFootprint{0.3_m, 0.1_m}, 0.2_m, 0.5_kg,
+  {0.5, 0.2}, simulation::CollisionLayer::GroundedPiece};
+auto piece = arena.CreateBody(pieceType, frc::Pose2d{2_m, 3_m, frc::Rotation2d{0_deg}});
+arena.SetBodyVelocity(piece, frc::ChassisSpeeds{1_mps, 0_mps, 0_rad_per_s});
+auto state = arena.GetBodyState(piece);
+```
+
+Types are copied on creation and can be reused for many bodies. Circle radius,
+capsule centre length/radius, and box full length/width are in metres. Capsules
+extend along local X; their total length includes both round ends. Box dimensions
+also follow the body's local axes. The pose is the footprint centre; velocity is
+field-relative, with positive angular velocity counterclockwise. The requested
+mass sets density from footprint area, so it also determines rotational inertia.
+
+| Layer | Moves | Collides with |
+| --- | --- | --- |
+| `StaticElement` | No | Robots and grounded pieces |
+| `Robot` | Yes | Walls, static elements, robots, grounded pieces |
+| `GroundedPiece` | Yes | Walls, static elements, robots, grounded pieces |
+
+`ConfigureBounds` adds four static walls. Spawns must fit entirely inside the
+rectangle, including rotation; touching an edge is allowed. Without configured
+bounds the world is open. Reset removes both boundaries and bodies. Overlapping
+in-bounds spawns are allowed and the solver separates them on subsequent steps.
+
+Invalid configuration throws `std::invalid_argument` before creating a body.
+All values must be finite. Supported dimensions (including height) are 0.001 to
+1,000 m, mass is 0.001 to 100,000 kg, and field/spawn coordinates are within
+±10,000 m. Each boundary span is 0.001 to 1,000 m. Capsule centre length must be
+positive; use a circle for zero length. Friction is 0 to 100 and restitution is
+0 to 1. Each linear velocity component is within ±400 m/s and angular velocity
+within ±1,000 rad/s; Box2D also limits speed and per-step rotation internally.
+Static elements require valid mass metadata but have no simulated moving mass.
+
+This is top-down rigid-body physics: height is stored metadata and does not
+disable collisions. Friction acts at contacts, not as floor rolling resistance.
+Box2D mixes contact friction geometrically and restitution by taking the greater
+value; bounce only applies above its restitution speed threshold. Bodies can
+rotate and sleep. Swept collision detection helps prevent wall tunnelling, but
+very fast dynamic contacts and extreme size/mass ratios still have solver limits.
+There are no airborne pieces, arbitrary concave meshes, or full 3D contacts.

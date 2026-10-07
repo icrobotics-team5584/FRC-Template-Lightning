@@ -8,6 +8,8 @@
 #include <units/time.h>
 #include <vector>
 
+#include "simulation/PlanarBody.h"
+
 namespace simulation {
 namespace detail {
 class ArenaAccess;
@@ -50,6 +52,22 @@ class SimArena final {
   void Reset();
   // Releases the world. Safe to call again; this arena cannot be restarted.
   void Shutdown();
+
+  // Adds four enclosing walls. Call once before creating bodies, or after Reset().
+  // Throws invalid_argument for invalid bounds/material, logic_error if already configured.
+  void ConfigureBounds(const FieldBounds& bounds);
+  // Copies the type and creates a body at pose. Throws invalid_argument for invalid
+  // values or a footprint extending outside configured bounds. Overlaps are allowed.
+  BodyHandle CreateBody(const PlanarBodyType& type, const frc::Pose2d& pose);
+  // Returns false for removed, foreign, default, or reset handles, including after shutdown.
+  bool IsBodyValid(BodyHandle handle) const;
+  // Removes a body. Throws invalid_argument for an invalid handle.
+  void RemoveBody(BodyHandle handle);
+  // Returns completed physics state or the copied type. Invalid handles throw invalid_argument.
+  PlanarBodyState GetBodyState(BodyHandle handle) const;
+  PlanarBodyType GetBodyType(BodyHandle handle) const;
+  // Sets field-relative velocity. Throws for non-finite values or static elements.
+  void SetBodyVelocity(BodyHandle handle, const frc::ChassisSpeeds& velocity);
 
   std::uint64_t GetCurrentTick() const { return _tick; }
   // Wall-clock duration of the last physics step, not simulated time.
