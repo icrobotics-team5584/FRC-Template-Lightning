@@ -466,6 +466,7 @@ ScenarioResult RunScenario(float speed) {
   SimulationTestSession session;
   SimArena arena;
   ProbeSubsystem subsystem;
+  const auto startTime = wpi::Timer::GetTimestamp();
   const auto world = ArenaAccess::GetWorld(arena);
   AddBox(world, 3.0f, b2_staticBody);
   const auto moving = AddBox(world, 0.0f);
@@ -483,6 +484,13 @@ ScenarioResult RunScenario(float speed) {
   CHECK(session.GetElapsedNanoseconds() == 15'000'000'000);
   ScenarioResult result{{arena.GetEvents().begin(), arena.GetEvents().end()},
     b2Body_GetPosition(moving), b2Body_GetLinearVelocity(moving)};
+  // WPILib's simulated clock keeps counting between sessions, so make event
+  // times relative to this run's start before comparing runs. Round to whole
+  // microseconds (the clock's resolution) to remove tiny subtraction errors.
+  for (auto& event : result.events) {
+    const double microseconds = std::round((event.time - startTime).value() * 1e6);
+    event.time = wpi::units::second_t{microseconds / 1e6};
+  }
   session.Shutdown();
   return result;
 }
