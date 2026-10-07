@@ -6,10 +6,16 @@
 
 #include <wpi/commands2/CommandScheduler.hpp>
 
-Robot::Robot() {}
+#include "simulation/SimArena.h"
+
+Robot::Robot() = default;
 
 void Robot::RobotPeriodic() {
   wpi::cmd::CommandScheduler::GetInstance().Run();
+}
+
+void Robot::SimulationPeriodic() {
+  simulation::SimArena::GetInstance().Step();
 }
 
 void Robot::DisabledInit() {}

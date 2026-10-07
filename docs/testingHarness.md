@@ -1,0 +1,87 @@
+# Simulation testing harness
+
+The desktop GoogleTest helpers run simulation without a real-time robot loop.
+`SimulationTestSession` controls WPILib test state. `ArenaTest` adds a scoped
+[simulation arena](simArena.md) for tests that need shared-world physics.
+
+## Arena tests
+
+```cpp
+#include "ArenaTest.h"
+#include <frc/Timer.h>
+#include <frc2/command/SubsystemBase.h>
+
+class ExampleSubsystem : public frc2::SubsystemBase {
+ public:
+  void SimulationPeriodic() override { ++_updates; }
+  int _updates = 0;
+};
+
+class ExampleTest : public simulation::ArenaTest {
+ protected:
+  ExampleSubsystem _subsystem;
+};
+
+TEST_F(ExampleTest, RunsOneSecond) {
+  StepTicks(50);
+  EXPECT_EQ(_subsystem._updates, 50);
+  EXPECT_EQ(frc::Timer::GetFPGATimestamp(), units::second_t{1});
+}
+```
+
+`Step()` advances the paused HAL clock by 20 ms, delivers Driver Station data,
+runs the scheduler, then steps the arena. `StepTicks(n)` repeats that sequence.
+Calling `_arena.Step()` alone advances only physics, leaving HAL time and sensor
+publication untouched.
+
+The fixture creates its session and arena before derived members and enables the
+simulated Driver Station. Its final `TearDown()` cancels commands while those
+members are alive. The arena outlives them, allowing scenario objects to release
+physics handles safely. Keep command captures alive until cancellation.
+
+`ResetSimulation()` resets session state and replaces the world. Recreate objects
+holding old physics handles, register subsystems again, and re-enable the Driver
+Station as needed. It cannot reset arbitrary mechanism state or application globals.
+
+## Tests without the arena fixture
+
+Use `SimulationTestSession` directly for independent mechanism tests, supplying
+the periodic work to run as a callback. For the actual robot class, invoke both
+WPILib callbacks in their normal order:
+
+```cpp
+simulation::SimulationTestSession session;
+simulation::SimArena arena;  // Scoped world returned by GetInstance().
+Robot robot;
+session.Step([&] {
+  robot.RobotPeriodic();
+  robot.SimulationPeriodic();
+});
+session.Shutdown();  // Cancel commands while their captures are still alive.
+```
+
+A standalone session resets Driver Station data to disabled. Enable it explicitly
+when testing enabled commands.
+
+The session initialises HAL, pauses/resets its clock, clears Driver Station data,
+cancels commands, clears default button bindings, and unregisters subsystems.
+Cancellation occurs with scheduling disabled so command cleanup cannot leave a
+replacement command behind. Shutdown restores the previous clock pause mode,
+but cannot restore the previous timestamp. A failed or nested tick requires reset.
+
+## Running and interpreting tests
+
+Use the project's WPILib JDK and run `./gradlew build` from the repository root
+in the WPILib terminal. Tests live in `src/test/desktop`.
+
+The harness invokes periodic work synchronously and uses `StepTimingAsync` so it
+does not wait for a dormant `TimedRobot` notifier. Do not run a robot competition
+loop concurrently, or rely on background notifier-driven mechanism updates.
+Tests sharing HAL and scheduler state must run serially. Permanent scheduler
+observers capturing test-local state are unsupported because WPILib has no removal
+API for them.
+
+For repeatable scenarios, control initial state and input/event order. Compare
+positions with a suitable numeric tolerance and event order explicitly. Repeatable
+results in one binary do not establish hardware accuracy or bitwise equality
+across platforms.

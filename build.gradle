@@ -1,4 +1,5 @@
 plugins {
+    id "c"
     id "cpp"
     id "google-test-test-suite"
     id "org.wpilib.GradleRIO" version "2027.0.0-alpha-7"
@@ -71,6 +72,32 @@ wpi.sim.addDriverstation()
 
 model {
     components {
+        // Compile the pinned C17 engine for both robot and desktop targets.
+        box2d(NativeLibrarySpec) {
+            targetPlatform wpi.platforms.systemcore
+            if (includeDesktopSupport) {
+                targetPlatform wpi.platforms.desktop
+            }
+            sources.c {
+                source {
+                    srcDir 'third_party/box2d/src'
+                    include '*.c'
+                }
+                exportedHeaders {
+                    srcDir 'third_party/box2d/include'
+                }
+            }
+            binaries.all {
+                if (it instanceof SharedLibraryBinarySpec) {
+                    buildable = false
+                }
+                if (toolChain instanceof VisualCpp) {
+                    cCompiler.args '/std:c17', '/fp:precise'
+                } else {
+                    cCompiler.args '-std=gnu17', '-ffp-contract=off'
+                }
+            }
+        }
         wpilibUserProgram(NativeExecutableSpec) {
             targetPlatform wpi.platforms.systemcore
             if (includeDesktopSupport) {
@@ -98,6 +125,9 @@ model {
             // Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
             wpi.cpp.vendor.cpp(it)
             wpi.cpp.deps.wpilib(it)
+            binaries.all {
+                lib library: 'box2d', linkage: 'static'
+            }
         }
     }
     testSuites {
@@ -117,6 +147,19 @@ model {
             wpi.cpp.vendor.cpp(it)
             wpi.cpp.deps.wpilib(it)
             wpi.cpp.deps.catch2(it)
+            binaries.all {
+                if (targetPlatform.name == wpi.platforms.desktop) {
+                    lib library: 'box2d', linkage: 'static'
+                    sources {
+                        desktop(CppSourceSet) {
+                            source {
+                                srcDir 'src/test/desktop'
+                                include '**/*.cpp'
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
