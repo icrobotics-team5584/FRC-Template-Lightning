@@ -86,7 +86,7 @@ jobs:
         run: |
           echo "Cannot push fixes to a fork PR."
           echo "Please apply clang-tidy --fix locally and push:"
-          echo "  DB=build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands"
+          echo "  DB=build/BinaryCompileCommands/compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands"
           echo "  git diff --name-only origin/main...HEAD | grep -E '^src/main/cpp/.*\\.cpp$' | xargs clang-tidy -p \"\$DB\" --fix"
           exit 1
 
@@ -151,10 +151,11 @@ jobs:
           fi
 
       # Generate a compile_commands.json so clang-tidy knows how each file is
-      # compiled (include paths, flags, defines, etc.).
+      # compiled (include paths, flags, defines, etc.). We use the desktop build
+      # because the robot build pulls in ARM-only GCC headers clang can't read.
       - name: Generate compile_commands.json
         if: steps.changed-files.outputs.had_files == 'true'
-        run: ./gradlew compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands
+        run: ./gradlew compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands
 
       # Run clang-tidy --fix sequentially (not parallel) to avoid conflicting
       # edits when two files share a header that both need patching.
@@ -167,7 +168,7 @@ jobs:
         env:
           FILES: ${{ steps.changed-files.outputs.files }}
         run: |
-          COMPILE_DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands"
+          COMPILE_DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands"
           while IFS= read -r FILE; do
             [ -z "$FILE" ] && continue
             echo "Running clang-tidy --fix on $FILE"
@@ -231,7 +232,7 @@ jobs:
                   '⚠️ `/tidy` cannot push to fork PRs.\n\n' +
                   'Please apply the fixes locally and push:\n' +
                   '```bash\n' +
-                  'DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands"\n' +
+                  'DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands"\n' +
                   "git diff --name-only origin/main...HEAD | grep -E '^src/main/cpp/.*\\.cpp$' | xargs clang-tidy -p \"$DB\" --fix\n" +
                   '```';
               } else {
