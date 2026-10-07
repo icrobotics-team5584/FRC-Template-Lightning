@@ -3,11 +3,11 @@
 namespace autonHelper {
 AutonPtr MakePathPlannerAuto(pathplanner::PathPlannerAuto auton) {
   /* An AutonPtr is just a shared_ptr to a CommandPtr*/
-  return std::make_shared<frc2::CommandPtr>(std::move(auton).ToPtr());
+  return std::make_shared<wpi::cmd::CommandPtr>(std::move(auton).ToPtr());
 }
 
-AutonPtr MakeCommandPtrAuto(frc2::CommandPtr auton) {
-  return std::make_shared<frc2::CommandPtr>(std::move(auton));
+AutonPtr MakeCommandPtrAuto(wpi::cmd::CommandPtr auton) {
+  return std::make_shared<wpi::cmd::CommandPtr>(std::move(auton));
 }
 
 void AutonManager::AddAuton(const std::string& autoname, AutonPtr autonptr) {

@@ -2,25 +2,24 @@
 
 #include "utilities/ICSparkEncoder.h"
 
-#include <frc/Alert.h>
-#include <frc/Timer.h>
-#include <frc/controller/PIDController.h>
-#include <frc/trajectory/TrapezoidProfile.h>
-
 #include <rev/SparkBase.h>
 #include <rev/SparkSim.h>
 #include <rev/config/SparkBaseConfigAccessor.h>
-#include <units/acceleration.h>
-#include <units/angle.h>
-#include <units/angular_acceleration.h>
-#include <units/angular_velocity.h>
-#include <units/current.h>
-#include <units/length.h>
-#include <units/temperature.h>
-#include <units/time.h>
-#include <units/velocity.h>
-#include <wpi/sendable/Sendable.h>
-#include <wpi/sendable/SendableBuilder.h>
+#include <wpi/math/controller/PIDController.hpp>
+#include <wpi/math/trajectory/TrapezoidProfile.hpp>
+#include <wpi/system/Timer.hpp>
+#include <wpi/telemetry/TelemetryLoggable.hpp>
+#include <wpi/telemetry/TelemetryTable.hpp>
+#include <wpi/units/acceleration.hpp>
+#include <wpi/units/angle.hpp>
+#include <wpi/units/angular_acceleration.hpp>
+#include <wpi/units/angular_velocity.hpp>
+#include <wpi/units/current.hpp>
+#include <wpi/units/length.hpp>
+#include <wpi/units/temperature.hpp>
+#include <wpi/units/time.hpp>
+#include <wpi/units/velocity.hpp>
+#include <wpi/util/Alert.hpp>
 
 /**
  * Wrapper around the Rev CANSparkBase class with some convenience features.
@@ -28,7 +27,7 @@
  * - Uses C++ units
  * - Encoder and pid functions are built in
  */
-class ICSpark : public wpi::Sendable {
+class ICSpark : public wpi::telemetry::TelemetryLoggable {
  public:
   enum class ControlType {
     DUTY_CYCLE = (int)rev::spark::SparkLowLevel::ControlType::kDutyCycle,
@@ -40,10 +39,10 @@ class ICSpark : public wpi::Sendable {
     MOTION_PROFILE = 10
   };
 
-  using VoltsPerRpm = units::unit_t<
-    units::compound_unit<units::volts, units::inverse<units::revolutions_per_minute>>>;
-  using VoltsPerRpmPerS = units::unit_t<
-    units::compound_unit<units::volts, units::inverse<units::revolutions_per_minute_per_second>>>;
+  using VoltsPerRpm = wpi::units::unit_t<wpi::units::compound_unit<wpi::units::volts,
+    wpi::units::inverse<wpi::units::revolutions_per_minute>>>;
+  using VoltsPerRpmPerS = wpi::units::unit_t<wpi::units::compound_unit<wpi::units::volts,
+    wpi::units::inverse<wpi::units::revolutions_per_minute_per_second>>>;
 
   /**
    * Create a new object to control a SPARK motor controller.
@@ -59,7 +58,7 @@ class ICSpark : public wpi::Sendable {
    *
    * @param position What to set the position to
    */
-  void SetPosition(units::turn_t position);
+  void SetPosition(wpi::units::turn_t position);
 
   /**
    * Sets a closed loop position target (aka reference or goal) for the motor to drive to.
@@ -72,7 +71,7 @@ class ICSpark : public wpi::Sendable {
    *
    * @param slot The closed loop configuration slot to use for this control action
    */
-  void SetPositionTarget(units::turn_t target, units::volt_t arbFeedForward = 0.0_V,
+  void SetPositionTarget(wpi::units::turn_t target, wpi::units::volt_t arbFeedForward = 0.0_V,
     rev::spark::ClosedLoopSlot slot = rev::spark::ClosedLoopSlot::kSlot0);
 
   /**
@@ -90,7 +89,7 @@ class ICSpark : public wpi::Sendable {
    *
    * @param slot The closed loop configuration slot to use for this control action
    */
-  void SetMaxMotionTarget(units::turn_t target, units::volt_t arbFeedForward = 0.0_V,
+  void SetMaxMotionTarget(wpi::units::turn_t target, wpi::units::volt_t arbFeedForward = 0.0_V,
     rev::spark::ClosedLoopSlot slot = rev::spark::ClosedLoopSlot::kSlot0);
 
   /**
@@ -111,7 +110,7 @@ class ICSpark : public wpi::Sendable {
    *
    * @param slot The closed loop configuration slot to use for this control action
    */
-  void SetMotionProfileTarget(units::turn_t target, units::volt_t arbFeedForward = 0.0_V,
+  void SetMotionProfileTarget(wpi::units::turn_t target, wpi::units::volt_t arbFeedForward = 0.0_V,
     rev::spark::ClosedLoopSlot slot = rev::spark::ClosedLoopSlot::kSlot0);
 
   /**
@@ -125,8 +124,8 @@ class ICSpark : public wpi::Sendable {
    *
    * @param slot The closed loop configuration slot to use for this control action
    */
-  void SetVelocityTarget(units::revolutions_per_minute_t target,
-    units::volt_t arbFeedForward = 0.0_V,
+  void SetVelocityTarget(wpi::units::revolutions_per_minute_t target,
+    wpi::units::volt_t arbFeedForward = 0.0_V,
     rev::spark::ClosedLoopSlot slot = rev::spark::ClosedLoopSlot::kSlot0);
 
   /**
@@ -136,7 +135,7 @@ class ICSpark : public wpi::Sendable {
    * @param loopTime The frequency at which this is being called. 20ms is the default loop time for
    * WPILib periodic functions.
    */
-  void UpdateMotionProfile(units::second_t loopTime = 20_ms);
+  void UpdateMotionProfile(wpi::units::second_t loopTime = 20_ms);
 
   /**
    * Calculate how many volts to send to the motor from the confgured feedforward model.
@@ -145,30 +144,31 @@ class ICSpark : public wpi::Sendable {
    * @param vel The velocity target
    * @param accel The acceleration target
    */
-  units::volt_t CalculateFeedforward(units::turn_t pos, units::revolutions_per_minute_t vel,
-    units::revolutions_per_minute_per_second_t accel = 0_tr_per_s_sq);
+  wpi::units::volt_t CalculateFeedforward(wpi::units::turn_t pos,
+    wpi::units::revolutions_per_minute_t vel,
+    wpi::units::revolutions_per_minute_per_second_t accel = 0_tr_per_s_sq);
 
   /**
    * Gets the current closed loop position target if there is one. Zero otherwise.
    */
-  units::turn_t GetPositionTarget() { return _positionTarget; };
+  wpi::units::turn_t GetPositionTarget() { return _positionTarget; };
 
   /**
    * Gets the current closed loop velocity target if there is one. Zero otherwise
    */
-  units::revolutions_per_minute_t GetVelocityTarget() { return _velocityTarget; };
+  wpi::units::revolutions_per_minute_t GetVelocityTarget() { return _velocityTarget; };
 
   /**
    * Get the closed loop position error (current position - target position) if there is one.
    * Zero otherwise.
    */
-  units::turn_t GetPosError() { return GetPosition() - _positionTarget; }
+  wpi::units::turn_t GetPosError() { return GetPosition() - _positionTarget; }
 
   /**
    * Get the closed loop velocity error (current velocity - target velocity) if there is one.
    * Zero otherwise.
    */
-  units::revolutions_per_minute_t GetVelError() { return GetVelocity() - _velocityTarget; }
+  wpi::units::revolutions_per_minute_t GetVelError() { return GetVelocity() - _velocityTarget; }
 
   /**
    * Calculates how much voltage the spark would be giving to the attached motor given its
@@ -176,7 +176,7 @@ class ICSpark : public wpi::Sendable {
    * physics simulation classes.
    * (https://docs.wpilib.org/en/stable/docs/software/wpilib-tools/robot-simulation/physics-sim.html)
    */
-  units::volt_t CalcSimVoltage();
+  wpi::units::volt_t CalcSimVoltage() const;
 
   /**
    * Run internal calculations and set internal state.
@@ -206,8 +206,8 @@ class ICSpark : public wpi::Sendable {
    * not provided, it will be calculated from the velocity over time (this may fall out of sync with
    * a WPI physics simulation).
    */
-  void IterateSim(
-    units::revolutions_per_minute_t velocity, std::optional<units::turn_t> position = std::nullopt);
+  void IterateSim(wpi::units::revolutions_per_minute_t velocity,
+    std::optional<wpi::units::turn_t> position = std::nullopt);
 
   /**
    * Gets the current closed loop control type.
@@ -217,12 +217,12 @@ class ICSpark : public wpi::Sendable {
   /**
    * Get the velocity of the motor.
    */
-  units::revolutions_per_minute_t GetVelocity();
+  wpi::units::revolutions_per_minute_t GetVelocity() const;
 
   /**
    * Get the position of the motor.
    */
-  units::turn_t GetPosition();
+  wpi::units::turn_t GetPosition() const;
 
   /**
    * Get the duty cycle (-1 to 1) of the motor.
@@ -232,17 +232,17 @@ class ICSpark : public wpi::Sendable {
   /**
    * Get the voltage applied to the motor.
    */
-  units::volt_t GetMotorVoltage();
+  wpi::units::volt_t GetMotorVoltage() const;
 
   /**
    * Get the current draw of the motor stator.
    */
-  units::ampere_t GetStatorCurrent();
+  wpi::units::ampere_t GetStatorCurrent() const;
 
   /**
    * Get the temperature of the motor.
    */
-  units::celsius_t GetTemperature();
+  wpi::units::celsius_t GetTemperature() const;
 
   /**
    * Common interface to stop the motor until Set is called again or closed loop control is started.
@@ -261,22 +261,24 @@ class ICSpark : public wpi::Sendable {
    *
    * @param output The voltage to set.
    */
-  void SetVoltage(units::volt_t output);
+  void SetVoltage(wpi::units::volt_t output);
 
   /**
    * Check whether the motor is on its position target, within a given tolerance.
    *
    * @param tolerance The tolerance to be considered on target
    */
-  bool OnPosTarget(units::turn_t tolerance) { return units::math::abs(GetPosError()) < tolerance; }
+  bool OnPosTarget(wpi::units::turn_t tolerance) {
+    return wpi::units::math::abs(GetPosError()) < tolerance;
+  }
 
   /**
    * Check whether the motor is on its velocity target, within a given tolerance.
    *
    * @param tolerance The tolerance to be considered on target
    */
-  bool OnVelTarget(units::revolutions_per_minute_t tolerance) {
-    return units::math::abs(GetVelError()) < tolerance;
+  bool OnVelTarget(wpi::units::revolutions_per_minute_t tolerance) {
+    return wpi::units::math::abs(GetVelError()) < tolerance;
   }
 
   /**
@@ -320,8 +322,8 @@ class ICSpark : public wpi::Sendable {
    */
   rev::REVLibError OverwriteConfig(rev::spark::SparkBaseConfig& config);
 
-  // Sendable setup, called automatically when this is passed into smartDashbaord::PutData()
-  void InitSendable(wpi::SendableBuilder& builder) override;
+  // Read-only telemetry snapshot; publish from the subsystem periodic loop.
+  void LogTo(wpi::telemetry::TelemetryTable& table) const override;
 
   // Check for temperature, voltage and current alerts. This should be called periodically
   void CheckAlerts();
@@ -346,7 +348,7 @@ class ICSpark : public wpi::Sendable {
    *
    * @param maxVelocity The maxmimum velocity for the motion profile.
    */
-  void TuneMotionMaxVel(units::revolutions_per_minute_t maxVelocity);
+  void TuneMotionMaxVel(wpi::units::revolutions_per_minute_t maxVelocity);
 
   /**
    * Configure the maximum acceleration constraint for motion profiles. This includes the
@@ -355,7 +357,7 @@ class ICSpark : public wpi::Sendable {
    *
    * @param maxAcceleration The maxmimum acceleration for the motion profile.
    */
-  void TuneMotionMaxAccel(units::revolutions_per_minute_per_second_t maxAcceleration);
+  void TuneMotionMaxAccel(wpi::units::revolutions_per_minute_per_second_t maxAcceleration);
 
   /**
    * Set the Proportional gain for PID feedback control. This uses the Set Parameter API and should
@@ -386,7 +388,7 @@ class ICSpark : public wpi::Sendable {
    *
    * @param S Constant voltage to overcome static friction in the system.
    */
-  void TuneFeedforwardStaticFriction(units::volt_t S);
+  void TuneFeedforwardStaticFriction(wpi::units::volt_t S);
 
   /**
    * Set the Linear Gravity gain constant of the feed forward model. linearG is a constant voltage
@@ -394,7 +396,7 @@ class ICSpark : public wpi::Sendable {
    *
    * @param linearG Voltage to overcome linear gravity in the system.
    */
-  void TuneFeedforwardLinearGravity(units::volt_t linearG);
+  void TuneFeedforwardLinearGravity(wpi::units::volt_t linearG);
 
   /**
    * Set the Rotational Gravity gain constant of the feed forward model. Gravity compensation
@@ -403,7 +405,7 @@ class ICSpark : public wpi::Sendable {
    *
    * @param rotationalG Voltage to overcome rotational gravity in the system.
    */
-  void TuneFeedforwardRotationalGravity(units::volt_t rotationalG);
+  void TuneFeedforwardRotationalGravity(wpi::units::volt_t rotationalG);
 
   /**
    * Set the Velocity gain constant of the feed forward model.
@@ -435,27 +437,27 @@ class ICSpark : public wpi::Sendable {
   double _cacheFeedbackP = 0.0;
   double _cacheFeedbackI = 0.0;
   double _cacheFeedbackD = 0.0;
-  units::volt_t _cacheFeedforwardStaticFriction = 0_V;
-  units::volt_t _cacheFeedforwardLinearGravity = 0_V;
-  units::volt_t _cacheFeedforwardRotationalGravity = 0_V;
+  wpi::units::volt_t _cacheFeedforwardStaticFriction = 0_V;
+  wpi::units::volt_t _cacheFeedforwardLinearGravity = 0_V;
+  wpi::units::volt_t _cacheFeedforwardRotationalGravity = 0_V;
   VoltsPerRpm _cacheFeedforwardVelocity = 0_V / 1_rpm;
   VoltsPerRpmPerS _cacheFeedforwardAcceleration = 0_V / 1_rev_per_m_per_s;
   double _cacheFeedforwardCosineRatio = 0.0;
-  units::revolutions_per_minute_t _cacheMotionMaxVelocity = 0_rpm;
-  units::revolutions_per_minute_per_second_t _cacheMotionMaxAcceleration = 0_rev_per_m_per_s;
+  wpi::units::revolutions_per_minute_t _cacheMotionMaxVelocity = 0_rpm;
+  wpi::units::revolutions_per_minute_per_second_t _cacheMotionMaxAcceleration = 0_rev_per_m_per_s;
 
   // Feedback control objects
   rev::spark::SparkClosedLoopController _sparkPidController{_spark->GetClosedLoopController()};
   ICSparkEncoder _encoder;
-  units::volt_t _arbFeedForward = 0.0_V;
+  wpi::units::volt_t _arbFeedForward = 0.0_V;
 
   // Control References (Targets)
-  using MPState = frc::TrapezoidProfile<units::turns>::State;
-  units::turn_t _positionTarget{0};
-  units::revolutions_per_minute_t _velocityTarget{0};
-  frc::TrapezoidProfile<units::turns> _motionProfile{{0_rpm, 0_rev_per_m_per_s}};
+  using MPState = wpi::math::TrapezoidProfile<wpi::units::turns>::State;
+  wpi::units::turn_t _positionTarget{0};
+  wpi::units::revolutions_per_minute_t _velocityTarget{0};
+  wpi::math::TrapezoidProfile<wpi::units::turns> _motionProfile{{0_rpm, 0_rev_per_m_per_s}};
   MPState CalcNextMotionTarget(
-    MPState current, units::turn_t goalPosition, units::second_t lookahead = 20_ms);
+    MPState current, wpi::units::turn_t goalPosition, wpi::units::second_t lookahead = 20_ms);
   MPState _latestMotionTarget;
 
   // Control Type management
@@ -463,16 +465,18 @@ class ICSpark : public wpi::Sendable {
   rev::spark::SparkLowLevel::ControlType GetREVControlType();
   bool InMotionMode();
 
-  // Alerts - Text added later
-  /* Please Note: Enabling []All Exceptions will cause VScode to breakpoint on a
-   * exception that purposefully thrown and caught by WPIlib. The exception is
-   * thrown when adding an alert for the first time. */
-  frc::Alert _configErrorAlert{"", frc::Alert::AlertType::kError};
-  frc::Alert _temperatureAlert{"", frc::Alert::AlertType::kWarning};
-  frc::Alert _currentAlert{"", frc::Alert::AlertType::kWarning};
-  frc::Timer _currentAlertTimer;
+  // Alerts - stable identifiers are unique per controller.
+  wpi::util::Alert _configErrorAlert{
+    "spark/" + std::to_string(_spark->GetDeviceId()) + "/" + "configuration", "",
+    wpi::util::Alert::Level::HIGH};
+  wpi::util::Alert _temperatureAlert{
+    "spark/" + std::to_string(_spark->GetDeviceId()) + "/" + "temperature", "",
+    wpi::util::Alert::Level::MEDIUM};
+  wpi::util::Alert _currentAlert{"spark/" + std::to_string(_spark->GetDeviceId()) + "/" + "current",
+    "", wpi::util::Alert::Level::MEDIUM};
+  wpi::Timer _currentAlertTimer;
 
   // Simulation objects
-  frc::DCMotor _vortexModel = frc::DCMotor::NeoVortex();
+  wpi::math::DCMotor _vortexModel = wpi::math::DCMotor::NeoVortex();
   rev::spark::SparkSim _simSpark;
 };

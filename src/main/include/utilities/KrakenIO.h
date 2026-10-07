@@ -1,46 +1,46 @@
 #pragma once
 
-#include <frc/system/plant/LinearSystemId.h>
-
 #include <ctre/phoenix6/CANcoder.hpp>
 #include <ctre/phoenix6/TalonFX.hpp>
 #include <memory>
 #include <numbers>
-#include <units/angle.h>
-#include <units/angular_velocity.h>
-#include <units/length.h>
-#include <units/time.h>
-#include <units/velocity.h>
-#include <units/voltage.h>
 #include <utilities/IOSwerve.h>
+#include <wpi/math/system/Models.hpp>
+#include <wpi/units/angle.hpp>
+#include <wpi/units/angular_velocity.hpp>
+#include <wpi/units/length.hpp>
+#include <wpi/units/time.hpp>
+#include <wpi/units/velocity.hpp>
+#include <wpi/units/voltage.hpp>
 
 class KrakenIO : public SwerveIO {
  public:
-  KrakenIO(int turnCanID, int driveCanID, int encoderCanID, units::turn_t cancoderMagOffset);
+  KrakenIO(int turnCanID, int driveCanID, int encoderCanID, wpi::units::turn_t cancoderMagOffset);
   void ConfigTurnMotor() override;
-  void SetDesiredAngle(units::degree_t angle) override;
-  void SetAngle(units::turn_t angle) override;
+  void SetDesiredAngle(wpi::units::degree_t angle) override;
+  void SetAngle(wpi::units::turn_t angle) override;
   void SendSensorsToDash() override;
-  void SetDesiredVelocity(units::meters_per_second_t velocity, units::newton_t forceFF) override;
-  void DriveStraightVolts(units::volt_t volts) override;
+  void SetDesiredVelocity(
+    wpi::units::meters_per_second_t velocity, wpi::units::newton_t forceFF) override;
+  void DriveStraightVolts(wpi::units::volt_t volts) override;
   void StopMotors() override;
-  void UpdateSim(units::second_t deltaTime) override;
+  void UpdateSim(wpi::units::second_t deltaTime) override;
   void SetNeutralMode(bool brakeModeToggle) override;
   void ConfigDriveMotor() override;
-  frc::SwerveModulePosition GetPosition() override;
-  frc::Rotation2d GetAngle() override;
-  frc::Rotation2d GetDesiredAngle() override;
-  units::meters_per_second_t GetSpeed() override;
-  units::meters_per_second_t GetDesiredSpeed() override;
-  units::volt_t GetDriveVoltage() override;
-  frc::SwerveModuleState GetState() override;
-  frc::SwerveModuleState GetDesiredState() override;
-  units::radian_t GetDrivenRotations() override;
+  wpi::math::SwerveModulePosition GetPosition() override;
+  wpi::math::Rotation2d GetAngle() override;
+  wpi::math::Rotation2d GetDesiredAngle() override;
+  wpi::units::meters_per_second_t GetSpeed() override;
+  wpi::units::meters_per_second_t GetDesiredSpeed() override;
+  wpi::units::volt_t GetDriveVoltage() override;
+  wpi::math::SwerveModuleVelocity GetState() override;
+  wpi::math::SwerveModuleVelocity GetDesiredState() override;
+  wpi::units::radian_t GetDrivenRotations() override;
 
   static constexpr double TURNING_GEAR_RATIO = 150.0 / 7.0;
   static constexpr double DRIVE_GEAR_RATIO = 6.75;  // L2 - Fast kit
-  static constexpr units::meter_t WHEEL_RADIUS = 0.0502044712_m;
-  static constexpr units::meter_t WHEEL_CIRCUMFERENCE = 2 * std::numbers::pi * WHEEL_RADIUS;
+  static constexpr wpi::units::meter_t WHEEL_RADIUS = 0.0502044712_m;
+  static constexpr wpi::units::meter_t WHEEL_CIRCUMFERENCE = 2 * std::numbers::pi * WHEEL_RADIUS;
 
   static constexpr double TURN_P = 60.0;
   static constexpr double TURN_I = 0.0;
@@ -54,8 +54,8 @@ class KrakenIO : public SwerveIO {
   static constexpr double DRIVE_A = 0.079385;  // Units is V/1m/s^2 0.34324; left
 
  private:
-  units::degree_t _desiredAngle;
-  units::meters_per_second_t _desiredSpeed;
+  wpi::units::degree_t _desiredAngle;
+  wpi::units::meters_per_second_t _desiredSpeed;
 
   ctre::phoenix6::hardware::TalonFX _canTurnMotor;
   ctre::phoenix6::configs::TalonFXConfiguration _configTurnMotor{};
@@ -63,15 +63,18 @@ class KrakenIO : public SwerveIO {
   ctre::phoenix6::hardware::TalonFX _canDriveMotor;
   ctre::phoenix6::configs::TalonFXConfiguration _configDriveMotor{};
 
-  frc::DCMotor _driveMotorModel = frc::DCMotor::KrakenX60FOC().WithReduction(DRIVE_GEAR_RATIO);
-  frc::DCMotor _turnMotorModel = frc::DCMotor::Falcon500().WithReduction(TURNING_GEAR_RATIO);
+  wpi::math::DCMotor _driveMotorModel =
+    wpi::math::DCMotor::KrakenX60FOC().WithReduction(DRIVE_GEAR_RATIO);
+  wpi::math::DCMotor _turnMotorModel =
+    wpi::math::DCMotor::Falcon500().WithReduction(TURNING_GEAR_RATIO);
 
-  frc::sim::DCMotorSim _turnMotorSim{frc::LinearSystemId::DCMotorSystem(frc::DCMotor::Falcon500(),
-                                       0.000000001_kg_sq_m, TURNING_GEAR_RATIO),
+  wpi::sim::DCMotorSim _turnMotorSim{
+    wpi::math::Models::SingleJointedArmFromPhysicalConstants(
+      wpi::math::DCMotor::Falcon500(), 0.000000001_kg_sq_m, TURNING_GEAR_RATIO),
     _turnMotorModel};
 
-  frc::sim::DCMotorSim _driveMotorSim{
-    frc::LinearSystemId::DCMotorSystem(
-      frc::DCMotor::KrakenX60FOC(), 0.01_kg_sq_m, DRIVE_GEAR_RATIO),
+  wpi::sim::DCMotorSim _driveMotorSim{
+    wpi::math::Models::SingleJointedArmFromPhysicalConstants(
+      wpi::math::DCMotor::KrakenX60FOC(), 0.01_kg_sq_m, DRIVE_GEAR_RATIO),
     _driveMotorModel};
 };

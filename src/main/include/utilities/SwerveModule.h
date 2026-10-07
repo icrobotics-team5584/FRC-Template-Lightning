@@ -1,53 +1,52 @@
 #pragma once
 
-#include <frc/controller/PIDController.h>
-#include <frc/controller/ProfiledPIDController.h>
-#include <frc/controller/SimpleMotorFeedforward.h>
-#include <frc/geometry/Rotation2d.h>
-#include <frc/kinematics/SwerveModulePosition.h>
-#include <frc/kinematics/SwerveModuleState.h>
-#include <frc/simulation/DCMotorSim.h>
-#include <frc/system/plant/LinearSystemId.h>
-
 #include <ctre/phoenix6/CANcoder.hpp>
 #include <ctre/phoenix6/TalonFX.hpp>
 #include <memory>
 #include <numbers>
-#include <units/angular_velocity.h>
-#include <units/length.h>
-#include <units/time.h>
-#include <units/velocity.h>
-#include <units/voltage.h>
 #include <utilities/ICSparkMax.h>
 #include <utilities/IOSwerve.h>
+#include <wpi/math/controller/PIDController.hpp>
+#include <wpi/math/controller/ProfiledPIDController.hpp>
+#include <wpi/math/controller/SimpleMotorFeedforward.hpp>
+#include <wpi/math/geometry/Rotation2d.hpp>
+#include <wpi/math/kinematics/SwerveModulePosition.hpp>
+#include <wpi/math/kinematics/SwerveModuleVelocity.hpp>
+#include <wpi/math/system/Models.hpp>
+#include <wpi/simulation/DCMotorSim.hpp>
+#include <wpi/units/angular_velocity.hpp>
+#include <wpi/units/length.hpp>
+#include <wpi/units/time.hpp>
+#include <wpi/units/velocity.hpp>
+#include <wpi/units/voltage.hpp>
 
 class SwerveModule {
  public:
-  SwerveModule(
-    int canDriveMotorID, int canTurnMotorID, int canTurnEncoderID, units::turn_t cancoderMagOffset);
-  void SetDesiredState(
-    frc::SwerveModuleState& state, units::newton_t xForceFF = 0_N, units::newton_t yForceFF = 0_N);
+  SwerveModule(int canDriveMotorID, int canTurnMotorID, int canTurnEncoderID,
+    wpi::units::turn_t cancoderMagOffset);
+  void SetDesiredState(wpi::math::SwerveModuleVelocity& state, wpi::units::newton_t xForceFF = 0_N,
+    wpi::units::newton_t yForceFF = 0_N);
   void SyncSensors();
   void SendSensorsToDash();
-  void SetDesiredAngle(units::degree_t angle);
-  void SetDesiredVelocity(units::meters_per_second_t velocity, units::newton_t forceFF);
-  void DriveStraightVolts(units::volt_t volts);
+  void SetDesiredAngle(wpi::units::degree_t angle);
+  void SetDesiredVelocity(wpi::units::meters_per_second_t velocity, wpi::units::newton_t forceFF);
+  void DriveStraightVolts(wpi::units::volt_t volts);
   void StopMotors();
-  void UpdateSim(units::second_t deltaTime);
+  void UpdateSim(wpi::units::second_t deltaTime);
   void SetBreakMode(bool enableBreakMode);
   void ConfigTurnMotor();
   void ConfigDriveMotor();
-  frc::SwerveModulePosition GetPosition();
-  frc::Rotation2d GetAngle();
-  frc::Rotation2d GetDesiredAngle();
-  frc::Rotation2d GetCanCoderAngle();
-  units::meters_per_second_t GetSpeed();
-  units::meters_per_second_t GetDesiredSpeed();
-  units::volt_t GetDriveVoltage();
-  frc::SwerveModuleState GetState();
-  frc::SwerveModuleState GetDesiredState();
-  frc::SwerveModuleState GetCANCoderState();
-  units::radian_t GetDrivenRotations();
+  wpi::math::SwerveModulePosition GetPosition();
+  wpi::math::Rotation2d GetAngle();
+  wpi::math::Rotation2d GetDesiredAngle();
+  wpi::math::Rotation2d GetCanCoderAngle();
+  wpi::units::meters_per_second_t GetSpeed();
+  wpi::units::meters_per_second_t GetDesiredSpeed();
+  wpi::units::volt_t GetDriveVoltage();
+  wpi::math::SwerveModuleVelocity GetState();
+  wpi::math::SwerveModuleVelocity GetDesiredState();
+  wpi::math::SwerveModuleVelocity GetCANCoderState();
+  wpi::units::radian_t GetDrivenRotations();
 
  private:
   std::unique_ptr<SwerveIO> _io;

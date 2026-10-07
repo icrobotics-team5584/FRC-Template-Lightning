@@ -1,49 +1,51 @@
 #include "utilities/NeoIO.h"
 
-#include <frc/smartdashboard/SmartDashboard.h>
+#include "utilities/Dashboard.h"
 
 #include <rev/SparkMax.h>
 #include <string>
+#include <wpi/math/util/MathUtil.hpp>
 
-NeoIO::NeoIO(int turnCanID, int driveCanID, int encoderCanID, units::turn_t cancoderMagOffset)
-  : _canTurnMotor(turnCanID), _canDriveMotor(driveCanID), _canEncoder(encoderCanID) {
-  frc::SmartDashboard::PutData(
-    "swerve/DriveMotor" + std::to_string(driveCanID), (wpi::Sendable*)&_canDriveMotor);
-  frc::SmartDashboard::PutData(
-    "swerve/TurnMotor" + std::to_string(turnCanID), (wpi::Sendable*)&_canTurnMotor);
+#include "Constants.h"
+
+NeoIO::NeoIO(int turnCanID, int driveCanID, int encoderCanID, wpi::units::turn_t cancoderMagOffset)
+  : _canTurnMotor(turnCanID), _canDriveMotor(driveCanID), _canEncoder(encoderCanID, canbus::DRIVE) {
+  dashboard::PutData("swerve/DriveMotor" + std::to_string(driveCanID), &_canDriveMotor);
+  dashboard::PutData("swerve/TurnMotor" + std::to_string(turnCanID), &_canTurnMotor);
 }
 
 void NeoIO::ConfigTurnMotor() {
   rev::spark::SparkBaseConfig canTurnConfig;
 
   canTurnConfig.SmartCurrentLimit(40);
-  canTurnConfig.encoder.PositionConversionFactor(1.0 / TURNING_GEAR_RATIO)
-    .VelocityConversionFactor(TURNING_GEAR_RATIO);
-  canTurnConfig.closedLoop.Pid(TURN_P, TURN_I, TURN_D);
-  canTurnConfig.closedLoop.PositionWrappingEnabled(true)
-    .PositionWrappingMinInput(0)
-    .PositionWrappingMaxInput(1);
+  // REV 2027 reports rotor units; scale gains instead of encoder conversion factors.
+  canTurnConfig.closedLoop.Pid(
+    TURN_P / TURNING_GEAR_RATIO, TURN_I / TURNING_GEAR_RATIO, TURN_D / TURNING_GEAR_RATIO);
+  // Wrap in mechanism space before converting the target to rotor rotations.
+  canTurnConfig.closedLoop.PositionWrappingEnabled(false);
   canTurnConfig.Inverted(true).SetIdleMode(rev::spark::SparkBaseConfig::IdleMode::kBrake);
 
   _canTurnMotor.OverwriteConfig(canTurnConfig);
 }
 
-void NeoIO::SetDesiredAngle(units::degree_t angle) {
-  _canTurnMotor.SetPositionTarget(angle);
+void NeoIO::SetDesiredAngle(wpi::units::degree_t angle) {
+  const auto delta = wpi::math::AngleModulus(angle - GetAngle().Radians());
+  _canTurnMotor.SetPositionTarget(_canTurnMotor.GetPosition() + delta * TURNING_GEAR_RATIO);
   _desiredAngle = angle;
 }
 
-void NeoIO::SetAngle(units::turn_t angle) {
+void NeoIO::SetAngle(wpi::units::turn_t angle) {
   /*
     @param angle: angle of encoder
   */
   _canTurnMotor.SetCANTimeout(500);
   int maxAttempts = 15;
   int currentAttempts = 0;
-  units::turn_t tolerance = 0.01_tr;
-  while (units::math::abs(_canTurnMotor.GetPosition() - angle) > tolerance &&
-         currentAttempts < maxAttempts) {
-    _canTurnMotor.SetPosition(angle);
+  wpi::units::turn_t tolerance = 0.01_tr;
+  while (
+    wpi::units::math::abs(_canTurnMotor.GetPosition() / TURNING_GEAR_RATIO - angle) > tolerance &&
+    currentAttempts < maxAttempts) {
+    _canTurnMotor.SetPosition(angle * TURNING_GEAR_RATIO);
     currentAttempts++;
   }
 
@@ -52,16 +54,21 @@ void NeoIO::SetAngle(units::turn_t angle) {
 }
 
 void NeoIO::SendSensorsToDash() {
-  // no-op, spark logging handled by ICSpark
+  dashboard::PutData(
+    "swerve/DriveMotor" + std::to_string(_canDriveMotor.GetDeviceId()), &_canDriveMotor);
+  dashboard::PutData(
+    "swerve/TurnMotor" + std::to_string(_canTurnMotor.GetDeviceId()), &_canTurnMotor);
 }
 
-void NeoIO::SetDesiredVelocity(units::meters_per_second_t velocity, units::newton_t forceFF) {
-  units::turns_per_second_t turnsPerSec = (velocity.value() / WHEEL_CIRCUMFERENCE.value()) * 1_tps;
-  _canDriveMotor.SetVelocityTarget(turnsPerSec);
+void NeoIO::SetDesiredVelocity(
+  wpi::units::meters_per_second_t velocity, wpi::units::newton_t forceFF) {
+  wpi::units::turns_per_second_t turnsPerSec =
+    (velocity.value() / WHEEL_CIRCUMFERENCE.value()) * 1_tps;
+  _canDriveMotor.SetVelocityTarget(turnsPerSec * DRIVE_GEAR_RATIO);
   _desiredSpeed = velocity;
 }
 
-void NeoIO::DriveStraightVolts(units::volt_t volts) {
+void NeoIO::DriveStraightVolts(wpi::units::volt_t volts) {
   SetDesiredAngle(0_deg);
   _canDriveMotor.SetVoltage(volts);
 }
@@ -71,7 +78,7 @@ void NeoIO::StopMotors() {
   _canTurnMotor.Set(0);
 }
 
-void NeoIO::UpdateSim(units::second_t deltaTime) {}
+void NeoIO::UpdateSim(wpi::units::second_t deltaTime) {}
 
 void NeoIO::SetNeutralMode(bool brakeModeToggle) {
   rev::spark::SparkBaseConfig neutralModeConfig;
@@ -91,51 +98,51 @@ void NeoIO::ConfigDriveMotor() {
   rev::spark::SparkBaseConfig canDriveConfig;
 
   canDriveConfig.SmartCurrentLimit(40);
-  canDriveConfig.closedLoop.Pid(DRIVE_P, DRIVE_I, DRIVE_D);
-  canDriveConfig.closedLoop.feedForward.kV(DRIVE_FF);
-  canDriveConfig.encoder.PositionConversionFactor(1.0 / DRIVE_GEAR_RATIO)
-    .VelocityConversionFactor(1.0 / DRIVE_GEAR_RATIO);
+  canDriveConfig.closedLoop.Pid(
+    DRIVE_P / DRIVE_GEAR_RATIO, DRIVE_I / DRIVE_GEAR_RATIO, DRIVE_D / DRIVE_GEAR_RATIO);
+  canDriveConfig.closedLoop.feedForward.kV(DRIVE_FF / DRIVE_GEAR_RATIO);
   canDriveConfig.SetIdleMode(rev::spark::SparkBaseConfig::IdleMode::kBrake);
 
   _canDriveMotor.OverwriteConfig(canDriveConfig);
 }
 
-frc::SwerveModulePosition NeoIO::GetPosition() {
-  units::meter_t distance = _canDriveMotor.GetPosition().value() * WHEEL_CIRCUMFERENCE;
+wpi::math::SwerveModulePosition NeoIO::GetPosition() {
+  wpi::units::meter_t distance =
+    _canDriveMotor.GetPosition().value() / DRIVE_GEAR_RATIO * WHEEL_CIRCUMFERENCE;
   return {distance, GetAngle()};
 }
 
-frc::Rotation2d NeoIO::GetAngle() {
-  units::radian_t turnAngle = _canTurnMotor.GetPosition();
+wpi::math::Rotation2d NeoIO::GetAngle() {
+  wpi::units::radian_t turnAngle = _canTurnMotor.GetPosition() / TURNING_GEAR_RATIO;
   return turnAngle;
 }
 
-frc::Rotation2d NeoIO::GetDesiredAngle() {
+wpi::math::Rotation2d NeoIO::GetDesiredAngle() {
   return _desiredAngle;
 }
 
-units::meters_per_second_t NeoIO::GetSpeed() {
-  return (_canDriveMotor.GetVelocity().convert<units::turns_per_second>().value() *
-           WHEEL_CIRCUMFERENCE.value()) *
+wpi::units::meters_per_second_t NeoIO::GetSpeed() {
+  return (_canDriveMotor.GetVelocity().convert<wpi::units::turns_per_second>().value() *
+           WHEEL_CIRCUMFERENCE.value() / DRIVE_GEAR_RATIO) *
          1_mps;
 }
 
-units::meters_per_second_t NeoIO::GetDesiredSpeed() {
+wpi::units::meters_per_second_t NeoIO::GetDesiredSpeed() {
   return _desiredSpeed;
 }
 
-units::volt_t NeoIO::GetDriveVoltage() {
-  return _canDriveMotor.GetAppliedOutput() * _canDriveMotor.GetBusVoltage() * 1_V;
+wpi::units::volt_t NeoIO::GetDriveVoltage() {
+  return _canDriveMotor.GetAppliedOutput().Get() * _canDriveMotor.GetBusVoltage().Get() * 1_V;
 }
 
-frc::SwerveModuleState NeoIO::GetState() {
+wpi::math::SwerveModuleVelocity NeoIO::GetState() {
   return {GetSpeed(), GetAngle()};
 }
 
-frc::SwerveModuleState NeoIO::GetDesiredState() {
+wpi::math::SwerveModuleVelocity NeoIO::GetDesiredState() {
   return {GetDesiredSpeed(), GetDesiredAngle()};
 }
 
-units::radian_t NeoIO::GetDrivenRotations() {
-  return _canDriveMotor.GetPosition();
+wpi::units::radian_t NeoIO::GetDrivenRotations() {
+  return _canDriveMotor.GetPosition() / DRIVE_GEAR_RATIO;
 }

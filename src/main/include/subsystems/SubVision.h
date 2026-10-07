@@ -6,19 +6,18 @@
 
 #include "utilities/ICCamera.h"
 
-#include <frc/Filesystem.h>
-#include <frc/apriltag/AprilTagFieldLayout.h>
-#include <frc/apriltag/AprilTagFields.h>
-#include <frc/geometry/Pose3d.h>
-#include <frc/geometry/Transform3d.h>
-#include <frc2/command/SubsystemBase.h>
-
 #include <photon/PhotonCamera.h>
 #include <photon/PhotonPoseEstimator.h>
 #include <photon/simulation/VisionSystemSim.h>
-#include <wpi/interpolating_map.h>
+#include <wpi/commands2/SubsystemBase.hpp>
+#include <wpi/fields/Field.hpp>
+#include <wpi/fields/fields.hpp>
+#include <wpi/math/geometry/Pose3d.hpp>
+#include <wpi/math/geometry/Transform3d.hpp>
+#include <wpi/system/Filesystem.hpp>
+#include <wpi/util/interpolating_map.hpp>
 
-class SubVision : public frc2::SubsystemBase {
+class SubVision : public wpi::cmd::SubsystemBase {
  public:
   SubVision();
   static SubVision& GetInstance() {
@@ -31,18 +30,19 @@ class SubVision : public frc2::SubsystemBase {
   void UpdateVision();
 
   std::map<std::string, std::optional<photon::EstimatedRobotPose>> GetPose();
-  std::optional<units::meter_t> GetAvgDistanceFromCamera(const photon::EstimatedRobotPose& est);
-  std::optional<int> GetClosestTag(frc::Pose2d currentPose);
-  std::optional<frc::Pose2d> GetAprilTagPose(int id);
+  std::optional<wpi::units::meter_t> GetAvgDistanceFromCamera(
+    const photon::EstimatedRobotPose& est);
+  std::optional<int> GetClosestTag(wpi::math::Pose2d currentPose);
+  std::optional<wpi::math::Pose2d> GetAprilTagPose(int id);
 
-  double GetDev(units::meter_t distance);
+  double GetDev(wpi::units::meter_t distance);
   bool IsEstimateUsable(const photon::EstimatedRobotPose& est,
-    std::optional<units::meter_t> precomputedDistance = std::nullopt);
+    std::optional<wpi::units::meter_t> precomputedDistance = std::nullopt);
 
  private:
   // Create field layout
-  std::string _tagMapFilePath = frc::filesystem::GetDeployDirectory() + "/2026-rebuilt.json";
-  frc::AprilTagFieldLayout _tagMap{_tagMapFilePath};
+  std::string _tagMapFilePath = wpi::filesystem::GetDeployDirectory() + "/2026-rebuilt.json";
+  wpi::fields::Field _tagMap{_tagMapFilePath};
 
   std::vector<ICCamera*> _camList{
     // Add ICCamera objects here
@@ -51,5 +51,5 @@ class SubVision : public frc2::SubsystemBase {
   photon::VisionSystemSim _visionSim{"VisionSim"};
 
   // Deviation table for further distances from tag
-  wpi::interpolating_map<units::meter_t, double> _devTable;
+  wpi::util::interpolating_map<wpi::units::meter_t, double> _devTable;
 };

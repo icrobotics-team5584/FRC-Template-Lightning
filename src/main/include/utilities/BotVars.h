@@ -1,6 +1,6 @@
 #pragma once
 
-#include <frc/smartdashboard/SmartDashboard.h>
+#include "utilities/Dashboard.h"
 
 #include <filesystem>
 #include <fstream>

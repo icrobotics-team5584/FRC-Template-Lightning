@@ -5,19 +5,20 @@
 #include "utilities/SwerveModule.h"
 
 #include "utilities/BotVars.h"
+#include "utilities/Dashboard.h"
 #include "utilities/KrakenIO.h"
 #include "utilities/NeoIO.h"
 
-#include <frc/MathUtil.h>
-#include <frc/RobotBase.h>
-#include <frc/smartdashboard/SmartDashboard.h>
-
 #include <iostream>
 #include <utilities/IOSwerve.h>
+#include <wpi/framework/RobotBase.hpp>
+#include <wpi/math/util/MathUtil.hpp>
 
-SwerveModule::SwerveModule(
-  int canDriveMotorID, int canTurnMotorID, int canTurnEncoderID, units::turn_t cancoderMagOffset)
-  : _cancoder(canTurnEncoderID) {
+#include "Constants.h"
+
+SwerveModule::SwerveModule(int canDriveMotorID, int canTurnMotorID, int canTurnEncoderID,
+  wpi::units::turn_t cancoderMagOffset)
+  : _cancoder(canTurnEncoderID, canbus::DRIVE) {
   using namespace ctre::phoenix6::signals;
   using namespace ctre::phoenix6::configs;
 
@@ -35,8 +36,7 @@ SwerveModule::SwerveModule(
   _cancoderConfig.MagnetSensor.SensorDirection = SensorDirectionValue::CounterClockwise_Positive;
   _cancoderConfig.MagnetSensor.MagnetOffset = cancoderMagOffset;
   _cancoder.GetConfigurator().Apply(_cancoderConfig);
-  frc::SmartDashboard::PutNumber(
-    "swerve/cancoder " + std::to_string(canTurnEncoderID) + " mag offset",
+  dashboard::PutNumber("swerve/cancoder " + std::to_string(canTurnEncoderID) + " mag offset",
     cancoderMagOffset.value());
 
   // Config Motors, dont change order of function calls. Or configs will not be applied before
@@ -54,98 +54,98 @@ void SwerveModule::ConfigDriveMotor() {
   _io->ConfigDriveMotor();
 }
 
-void SwerveModule::SetDesiredState(
-  frc::SwerveModuleState& referenceState, units::newton_t xForceFF, units::newton_t yForceFF) {
+void SwerveModule::SetDesiredState(wpi::math::SwerveModuleVelocity& referenceState,
+  wpi::units::newton_t xForceFF, wpi::units::newton_t yForceFF) {
   // Optimize the reference state to avoid spinning further than 90 degrees
   auto curAngle = GetAngle();
-  referenceState.Optimize(curAngle);
+  referenceState = referenceState.Optimize(curAngle);
 
   // finds force required for FF, scaled by distance to correct angle
-  namespace math = units::math;
-  units::turn_t forceFFAngle = math::atan(yForceFF / xForceFF);
-  units::turn_t angleError = forceFFAngle - curAngle.Radians();
-  units::newton_t forceFFNorm = math::sqrt(math::pow<2>(xForceFF) + math::pow<2>(yForceFF));
-  units::newton_t scaledForceFF = forceFFNorm * math::cos(angleError);  // scale down force by error
+  namespace math = wpi::units::math;
+  wpi::units::turn_t forceFFAngle = math::atan(yForceFF / xForceFF);
+  wpi::units::turn_t angleError = forceFFAngle - curAngle.Radians();
+  wpi::units::newton_t forceFFNorm = math::sqrt(math::pow<2>(xForceFF) + math::pow<2>(yForceFF));
+  wpi::units::newton_t scaledForceFF =
+    forceFFNorm * math::cos(angleError);  // scale down force by error
 
   // matches velocity's sign and the FF force
-  scaledForceFF = math::copysign(scaledForceFF, referenceState.speed);
+  scaledForceFF = math::copysign(scaledForceFF, referenceState.velocity);
 
   // Slow down drive speed when not pointing the right way. This results in smoother driving.
-  referenceState.CosineScale(curAngle);
+  referenceState = referenceState.CosineScale(curAngle);
 
   // Drive! These functions do some conversions and send targets to falcons
   SetDesiredAngle(referenceState.angle.Degrees());
-  SetDesiredVelocity(referenceState.speed, scaledForceFF);
+  SetDesiredVelocity(referenceState.velocity, scaledForceFF);
 }
 
-frc::SwerveModulePosition SwerveModule::GetPosition() {
+wpi::math::SwerveModulePosition SwerveModule::GetPosition() {
   return _io->GetPosition();
 }
 
 void SwerveModule::SendSensorsToDash() {
   _io->SendSensorsToDash();
   std::string turnEncoderName = "swerve/turn encoder/" + std::to_string(_cancoder.GetDeviceID());
-  frc::SmartDashboard::PutNumber(
+  dashboard::PutNumber(
     turnEncoderName + "Abs position", _cancoder.GetAbsolutePosition().GetValue().value());
-  frc::SmartDashboard::PutNumber(
+  dashboard::PutNumber(
     turnEncoderName + "Supply Voltage", _cancoder.GetSupplyVoltage().GetValue().value());
-  frc::SmartDashboard::PutString(
+  dashboard::PutString(
     turnEncoderName + "Magnet Health", _cancoder.GetMagnetHealth().GetValue().ToString());
-  frc::SmartDashboard::PutNumber(
-    turnEncoderName + "Velocity", _cancoder.GetVelocity().GetValue().value());
+  dashboard::PutNumber(turnEncoderName + "Velocity", _cancoder.GetVelocity().GetValue().value());
 }
 
-frc::Rotation2d SwerveModule::GetAngle() {
+wpi::math::Rotation2d SwerveModule::GetAngle() {
   return _io->GetAngle();
 }
 
-frc::Rotation2d SwerveModule::GetDesiredAngle() {
+wpi::math::Rotation2d SwerveModule::GetDesiredAngle() {
   return _io->GetDesiredAngle();
 }
 
-frc::Rotation2d SwerveModule::GetCanCoderAngle() {
-  units::radian_t angle = _cancoder.GetAbsolutePosition().GetValue();
+wpi::math::Rotation2d SwerveModule::GetCanCoderAngle() {
+  wpi::units::radian_t angle = _cancoder.GetAbsolutePosition().GetValue();
   return angle;
 }
 
-units::meters_per_second_t SwerveModule::GetSpeed() {
+wpi::units::meters_per_second_t SwerveModule::GetSpeed() {
   return _io->GetSpeed();
 }
 
-units::meters_per_second_t SwerveModule::GetDesiredSpeed() {
+wpi::units::meters_per_second_t SwerveModule::GetDesiredSpeed() {
   return _io->GetDesiredSpeed();
 }
 
-frc::SwerveModuleState SwerveModule::GetState() {
+wpi::math::SwerveModuleVelocity SwerveModule::GetState() {
   return {GetSpeed(), GetAngle()};
 }
 
-frc::SwerveModuleState SwerveModule::GetDesiredState() {
+wpi::math::SwerveModuleVelocity SwerveModule::GetDesiredState() {
   return _io->GetDesiredState();
 }
 
-frc::SwerveModuleState SwerveModule::GetCANCoderState() {
+wpi::math::SwerveModuleVelocity SwerveModule::GetCANCoderState() {
   return {GetSpeed(), GetCanCoderAngle()};
 }
 
-units::volt_t SwerveModule::GetDriveVoltage() {
+wpi::units::volt_t SwerveModule::GetDriveVoltage() {
   return _io->GetDriveVoltage();
 }
 
-units::radian_t SwerveModule::GetDrivenRotations() {
+wpi::units::radian_t SwerveModule::GetDrivenRotations() {
   return _io->GetDrivenRotations();
 }
 
-void SwerveModule::SetDesiredAngle(units::degree_t angle) {
+void SwerveModule::SetDesiredAngle(wpi::units::degree_t angle) {
   _io->SetDesiredAngle(angle);
 }
 
 void SwerveModule::SetDesiredVelocity(
-  units::meters_per_second_t velocity, units::newton_t forceFF) {
+  wpi::units::meters_per_second_t velocity, wpi::units::newton_t forceFF) {
   _io->SetDesiredVelocity(velocity, forceFF);
 }
 
-void SwerveModule::DriveStraightVolts(units::volt_t volts) {
+void SwerveModule::DriveStraightVolts(wpi::units::volt_t volts) {
   _io->DriveStraightVolts(volts);
 }
 
@@ -161,6 +161,6 @@ void SwerveModule::SyncSensors() {
   _io->SetAngle(_cancoder.GetAbsolutePosition().GetValue());
 }
 
-void SwerveModule::UpdateSim(units::second_t deltaTime) {
+void SwerveModule::UpdateSim(wpi::units::second_t deltaTime) {
   _io->UpdateSim(deltaTime);
 }

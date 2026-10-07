@@ -1,15 +1,15 @@
 #pragma once
 
-#include <frc/smartdashboard/SendableChooser.h>
-#include <frc2/command/CommandPtr.h>
+#include <wpi/smartdashboard/SendableChooser.hpp>
+#include <wpi/commands2/CommandPtr.hpp>
 
 #include <pathplanner/lib/commands/PathPlannerAuto.h>
 
 namespace autonHelper {
-using AutonPtr = std::shared_ptr<frc2::CommandPtr>;
-using AutonChooser = frc::SendableChooser<AutonPtr>;
+using AutonPtr = std::shared_ptr<wpi::cmd::CommandPtr>;
+using AutonChooser = wpi::SendableChooser<AutonPtr>;
 AutonPtr MakePathPlannerAuto(pathplanner::PathPlannerAuto auton);
-AutonPtr MakeCommandPtrAuto(frc2::CommandPtr auton);
+AutonPtr MakeCommandPtrAuto(wpi::cmd::CommandPtr auton);
 
 class AutonManager {
  public:

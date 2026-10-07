@@ -86,7 +86,7 @@ jobs:
         run: |
           echo "Cannot push fixes to a fork PR."
           echo "Please apply clang-tidy --fix locally and push:"
-          echo "  DB=build/BinaryCompileCommands/compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands"
+          echo "  DB=build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands"
           echo "  git diff --name-only origin/main...HEAD | grep -E '^src/main/cpp/.*\\.cpp$' | xargs clang-tidy -p \"\$DB\" --fix"
           exit 1
 
@@ -105,7 +105,7 @@ jobs:
       group: pr-tidy-${{ github.event.issue.number }}
       cancel-in-progress: true
     runs-on: self-hosted
-    container: wpilib/roborio-cross-ubuntu:2025-24.04
+    container: wpilib/systemcore-cross-ubuntu:2027-24.04
     permissions:
       contents: write  # push the fix commit
     outputs:
@@ -152,7 +152,7 @@ jobs:
       # compiled (include paths, flags, defines, etc.).
       - name: Generate compile_commands.json
         if: steps.changed-files.outputs.had_files == 'true'
-        run: ./gradlew compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands
+        run: ./gradlew compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands
 
       # Run clang-tidy --fix sequentially (not parallel) to avoid conflicting
       # edits when two files share a header that both need patching.
@@ -165,7 +165,7 @@ jobs:
         env:
           FILES: ${{ steps.changed-files.outputs.files }}
         run: |
-          COMPILE_DB="build/BinaryCompileCommands/compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands"
+          COMPILE_DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands"
           while IFS= read -r FILE; do
             [ -z "$FILE" ] && continue
             echo "Running clang-tidy --fix on $FILE"
@@ -229,7 +229,7 @@ jobs:
                   '⚠️ `/tidy` cannot push to fork PRs.\n\n' +
                   'Please apply the fixes locally and push:\n' +
                   '```bash\n' +
-                  'DB="build/BinaryCompileCommands/compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands"\n' +
+                  'DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands"\n' +
                   "git diff --name-only origin/main...HEAD | grep -E '^src/main/cpp/.*\\.cpp$' | xargs clang-tidy -p \"$DB\" --fix\n" +
                   '```';
               } else {

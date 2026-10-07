@@ -1,5 +1,13 @@
 #pragma once
 
+#include <ctre/phoenix6/CANBus.hpp>
+#include <wpi/hardware/bus/CANPort.hpp>
+
+namespace canbus {
+constexpr wpi::CANPort PORT = wpi::CANPort::CAN_S0;
+inline const ctre::phoenix6::CANBus DRIVE{PORT};
+}  // namespace canbus
+
 namespace canid {
 constexpr int DRIVEBASE_FRONT_RIGHT_DRIVE = 1;
 constexpr int DRIVEBASE_FRONT_RIGHT_TURN = 2;

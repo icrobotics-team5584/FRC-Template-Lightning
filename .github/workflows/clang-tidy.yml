@@ -3,30 +3,30 @@
 #
 # If this check fails on your PR, run clang-tidy --fix locally to auto fix some of the issues.
 # First, generate the compile database (only needed once per build):
-#   ./gradlew compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands
+#   ./gradlew compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands
 # Then check a single file:
-#   clang-tidy -p build/BinaryCompileCommands/compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands <file/to/check>
+#   clang-tidy -p build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands <file/to/check>
 # Or to check all changed files at once in PowerShell:
-#   $db = "build/BinaryCompileCommands/compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands"
+#   $db = "build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands"
 #   $files = git diff --name-only origin/main...HEAD | Where-Object { $_ -match '^src/main/cpp/.*\.cpp$' }
 #   if ($files) { $files | ForEach-Object { clang-tidy -p $db --fix $_ } }
 # Or in bash:
-#   DB="build/BinaryCompileCommands/compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands"
+#   DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands"
 #   git diff --name-only origin/main...HEAD | grep -E '^src/main/cpp/.*\.cpp$' | xargs clang-tidy -p "$DB" --fix
 name: clang-tidy
 
 on:
-  # Only runs on pull requests targeting main.
+  # Runs on pull requests targeting main or the migration branch.
   pull_request:
-    branches: [main]
+    branches: [main, 2027WPILib]
 
 jobs:
   clang-tidy:
     name: Check clang-tidy
-    # We use our build server here because clang-tidy is slow as it needs to 
+    # We use our build server here because clang-tidy is slow as it needs to
     # resolve all the #includes in our code (WPILib, CTRE, REV, etc.).
     runs-on: self-hosted
-    container: wpilib/roborio-cross-ubuntu:2025-24.04
+    container: wpilib/systemcore-cross-ubuntu:2027-24.04
     permissions:
       contents: read
 
@@ -54,7 +54,7 @@ jobs:
       # unrelated PRs.
       # Only src/main/cpp is checked. Gradle emits a separate compile database
       # per source set, and the one generated below covers src/main/cpp alone,
-      # so the platform-specific sets (src/athena/cpp, src/desktop/cpp) would
+      # so the platform-specific sets (src/systemcore/cpp, src/desktop/cpp) would
       # fail with "not found in compilation database". Covering them needs their
       # own databases - see issue #71.
       - name: Get changed .cpp files
@@ -72,15 +72,15 @@ jobs:
         if: steps.changed-files.outputs.files != ''
         run: apt-get update -qq && apt-get install -y clang-tidy
 
-      # Generate a compile_commands.json file, which tells clang-tidy 
+      # Generate a compile_commands.json file, which tells clang-tidy
       # how each source file is compiled (include paths, flags, defines, etc.).
-      # We use the linuxathena debug variant because:
+      # We use the linuxsystemcore debug variant because:
       #   - It targets the actual robot hardware used at comp.
       #   - Debug is faster to generate because it doesn't run optimization.
       # The output lands in build/BinaryCompileCommands/<taskname>/.
       - name: Generate compile_commands.json
         if: steps.changed-files.outputs.files != ''
-        run: ./gradlew compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands
+        run: ./gradlew compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands
 
       # Run clang-tidy on each changed .cpp file in parallel (one process per
       # CPU core) to keep the total runtime reasonable.
@@ -92,7 +92,7 @@ jobs:
       - name: Run clang-tidy
         if: steps.changed-files.outputs.files != ''
         run: |
-          COMPILE_DB="build/BinaryCompileCommands/compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands"
+          COMPILE_DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands"
           if ! echo "${{ steps.changed-files.outputs.files }}" \
             | grep -v '^$' \
             | xargs -P"$(nproc)" -I{} \
@@ -107,15 +107,15 @@ jobs:
             echo "potential logic errors that need manual review."
             echo ""
             echo "First, generate the compile database (only needed once per build):"
-            echo "  ./gradlew compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands"
+            echo "  ./gradlew compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands"
             echo "Then check a single file:"
-            echo "  clang-tidy -p build/BinaryCompileCommands/compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands <file/to/check>"
+            echo "  clang-tidy -p build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands <file/to/check>"
             echo "Or to check all changed files at once in PowerShell:"
-            echo "  $db = "build/BinaryCompileCommands/compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands""
+            echo "  $db = "build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands""
             echo "  $files = git diff --name-only origin/main...HEAD | Where-Object { $_ -match '^src/main/cpp/.*\.cpp$' }"
             echo "  if ($files) { $files | ForEach-Object { clang-tidy -p $db --fix $_ } }"
             echo "Or in bash:"
-            echo "  DB="build/BinaryCompileCommands/compileFrcUserProgramLinuxathenaDebugExecutableFrcUserProgramCppCompileCommands""
+            echo "  DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxsystemcoreDebugExecutableWpilibUserProgramCppCompileCommands""
             echo "  git diff --name-only origin/main...HEAD | grep -E '^src/main/cpp/.*\.cpp$' | xargs clang-tidy -p "$DB" --fix"
             exit 1
           fi
