@@ -1,37 +1,40 @@
 #include <box2d/box2d.h>
-#include <gtest/gtest.h>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 namespace {
 
+using Catch::Matchers::WithinAbs;
+
 // Always release the world, including when a fatal assertion ends a test early.
-class Box2DSmokeTest : public testing::Test {
+class Box2DSmokeTest {
  protected:
-  void SetUp() override {
+  Box2DSmokeTest() {
     b2WorldDef worldDef = b2DefaultWorldDef();
     _world = b2CreateWorld(&worldDef);
   }
 
-  void TearDown() override { b2DestroyWorld(_world); }
+  ~Box2DSmokeTest() { b2DestroyWorld(_world); }
 
   b2WorldId _world{};
 };
 
-TEST_F(Box2DSmokeTest, UsesPinnedVersion) {
+TEST_CASE_METHOD(Box2DSmokeTest, "Box2D is the pinned version", "[Box2D]") {
   const b2Version version = b2GetVersion();
-  EXPECT_EQ(version.major, 3);
-  EXPECT_EQ(version.minor, 1);
-  EXPECT_EQ(version.revision, 1);
+  CHECK(version.major == 3);
+  CHECK(version.minor == 1);
+  CHECK(version.revision == 1);
 }
 
-TEST_F(Box2DSmokeTest, EmptyWorldStepsWithoutContacts) {
-  ASSERT_TRUE(b2World_IsValid(_world));
+TEST_CASE_METHOD(Box2DSmokeTest, "Box2D steps an empty world without contacts", "[Box2D]") {
+  REQUIRE(b2World_IsValid(_world));
   constexpr float TIME_STEP = 1.0f / 60.0f;
   b2World_Step(_world, TIME_STEP, 4);
-  EXPECT_EQ(b2World_GetContactEvents(_world).beginCount, 0);
+  CHECK(b2World_GetContactEvents(_world).beginCount == 0);
 }
 
-TEST_F(Box2DSmokeTest, FallingBoxCollidesAndRestsOnGround) {
-  ASSERT_TRUE(b2World_IsValid(_world));
+TEST_CASE_METHOD(Box2DSmokeTest, "Box2D falling box collides and rests on the ground", "[Box2D]") {
+  REQUIRE(b2World_IsValid(_world));
   b2BodyDef groundDef = b2DefaultBodyDef();
   groundDef.position = {0.0f, -0.5f};
   const b2BodyId ground = b2CreateBody(_world, &groundDef);
@@ -51,8 +54,8 @@ TEST_F(Box2DSmokeTest, FallingBoxCollidesAndRestsOnGround) {
   constexpr float TIME_STEP = 1.0f / 60.0f;
   constexpr int SUBSTEPS = 4;
   b2World_Step(_world, TIME_STEP, SUBSTEPS);
-  EXPECT_EQ(b2World_GetContactEvents(_world).beginCount, 0);
-  EXPECT_LT(b2Body_GetPosition(falling).y, 4.0f);
+  CHECK(b2World_GetContactEvents(_world).beginCount == 0);
+  CHECK(b2Body_GetPosition(falling).y < 4.0f);
 
   // Collision events only describe the latest step, so check after each step.
   bool observedCollision = false;
@@ -69,9 +72,9 @@ TEST_F(Box2DSmokeTest, FallingBoxCollidesAndRestsOnGround) {
       }
     }
   }
-  EXPECT_TRUE(observedCollision);
-  EXPECT_NEAR(b2Body_GetPosition(falling).y, 0.5f, 0.05f);
-  EXPECT_NEAR(b2Body_GetLinearVelocity(falling).y, 0.0f, 0.05f);
+  CHECK(observedCollision);
+  CHECK_THAT(b2Body_GetPosition(falling).y, WithinAbs(0.5f, 0.05f));
+  CHECK_THAT(b2Body_GetLinearVelocity(falling).y, WithinAbs(0.0f, 0.05f));
 }
 
 }  // namespace

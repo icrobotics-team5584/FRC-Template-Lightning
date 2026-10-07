@@ -14,7 +14,7 @@ export JAVA_HOME="$HOME/wpilib/<year>/jdk"
 export PATH="$JAVA_HOME/bin:$PATH"
 ```
 
-Use `./gradlew checkFrcUserProgramTestWindowsx86-64DebugGoogleTestExe` (or not windows if you are on a different platform) to run tests in just that binary for the fastest iteration.
+Use `./gradlew checkWpilibUserProgramCatch2TestWindowsx86-64DebugGoogleTestExe` (or not windows if you are on a different platform) to run tests in just that binary for the fastest iteration.
 Then after everything looks good, `./gradlew build` builds and runs the tests on all binaries. Do this sparingly.
 
 ## Testing

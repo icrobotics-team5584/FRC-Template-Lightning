@@ -2,16 +2,16 @@
 
 #include <wpi/simulation/DriverStationSim.hpp>
 
-#include <gtest/gtest.h>
-
 #include "SimulationTestSession.h"
 #include "simulation/SimArena.h"
 
 namespace simulation {
 
-// An arena test fixture. Commands are cancelled before test members are destroyed;
-// the world stays alive until those members have finished cleaning up.
-class ArenaTest : public testing::Test {
+// An arena test fixture for TEST_CASE_METHOD. Commands are cancelled after the test
+// body ends. A derived fixture whose members are used by commands must call
+// _session.Shutdown() first in its own destructor, as its members are destroyed
+// before this one. The world stays alive until those members have finished cleaning up.
+class ArenaTest {
  protected:
   ArenaTest() {
     wpi::sim::DriverStationSim::SetDsAttached(true);
@@ -19,7 +19,7 @@ class ArenaTest : public testing::Test {
     wpi::sim::DriverStationSim::NotifyNewData();
   }
 
-  void TearDown() final { _session.Shutdown(); }
+  ~ArenaTest() { _session.Shutdown(); }
 
   void Step() { _session.Step(_arena); }
 

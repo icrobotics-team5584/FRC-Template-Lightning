@@ -1,12 +1,13 @@
 #pragma once
 
+#include <cstdint>
+#include <functional>
+#include <stdexcept>
+#include <wpi/commands2/CommandScheduler.hpp>
+#include <wpi/hal/HAL.h>
 #include <wpi/simulation/DriverStationSim.hpp>
 #include <wpi/simulation/SimHooks.hpp>
-#include <wpi/commands2/CommandScheduler.hpp>
-
-#include <functional>
-#include <wpi/hal/HAL.h>
-#include <stdexcept>
+#include <wpi/system/RobotController.hpp>
 
 #include "simulation/SimArena.h"
 
@@ -67,12 +68,18 @@ class SimulationTestSession final {
   }
 
   // Clears commands, subsystem registrations, button bindings, and Driver Station data.
-  // Resets test time to zero. Cannot run inside a tick or after Shutdown().
+  // Restarts GetElapsedNanoseconds() from zero. Cannot run inside a tick or after Shutdown().
   void Reset() {
     RequireIdle();
     ResetScheduler();
     ResetClockAndDriverStation();
     _faulted = false;
+  }
+
+  // Simulated time since the session was created or last reset.
+  // WPILib's simulated clock keeps counting through resets, so tests check time with this.
+  std::int64_t GetElapsedNanoseconds() const {
+    return wpi::RobotController::GetTime() - _startTime;
   }
 
   // Clears test state and restores the previous clock pause mode, not its timestamp.
@@ -109,14 +116,16 @@ class SimulationTestSession final {
     scheduler.Enable();
   }
 
-  static void ResetClockAndDriverStation() {
+  void ResetClockAndDriverStation() {
     wpi::sim::PauseTiming();
     wpi::sim::RestartTiming();
+    _startTime = wpi::RobotController::GetTime();
     wpi::sim::DriverStationSim::ResetData();
     wpi::sim::DriverStationSim::NotifyNewData();
   }
 
   inline static SimulationTestSession* _active = nullptr;
+  std::int64_t _startTime = 0;
   bool _wasTimingPaused = false;
   bool _closed = false;
   bool _stepping = false;
