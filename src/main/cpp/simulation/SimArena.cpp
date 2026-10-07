@@ -1,11 +1,10 @@
 #include "simulation/SimArena.h"
 
-#include <wpi/framework/RobotBase.hpp>
-#include <wpi/system/Timer.hpp>
-
 #include <box2d/box2d.h>
 #include <chrono>
 #include <stdexcept>
+#include <wpi/framework/RobotBase.hpp>
+#include <wpi/system/Timer.hpp>
 
 #include "simulation/detail/ArenaAccess.h"
 
@@ -91,8 +90,8 @@ void SimArena::RecordEvent(std::string_view name) {
   if (name.empty()) {
     throw std::invalid_argument("SimArena: event name must not be empty");
   }
-  _events.push_back({static_cast<std::uint64_t>(_events.size()), _tick,
-    wpi::Timer::GetTimestamp(), std::string{name}});
+  _events.push_back({static_cast<std::uint64_t>(_events.size()), _tick, wpi::Timer::GetTimestamp(),
+    std::string{name}});
 }
 
 b2WorldId detail::ArenaAccess::GetWorld(SimArena& arena) {

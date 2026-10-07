@@ -5,8 +5,8 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <wpi/units/time.hpp>
 #include <vector>
+#include <wpi/units/time.hpp>
 
 namespace simulation {
 namespace detail {
