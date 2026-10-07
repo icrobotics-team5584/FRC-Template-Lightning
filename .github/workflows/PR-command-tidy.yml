@@ -85,9 +85,8 @@ jobs:
         if: steps.pr.outputs.is_fork == 'true'
         run: |
           echo "Cannot push fixes to a fork PR."
-          echo "Please apply clang-tidy --fix locally and push:"
-          echo "  DB=build/BinaryCompileCommands/compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands"
-          echo "  git diff --name-only origin/main...HEAD | grep -E '^src/main/cpp/.*\\.cpp$' | xargs clang-tidy -p \"\$DB\" --fix"
+          echo "Please apply clang-tidy --fix locally and push."
+          echo "The commands are at the top of .github/workflows/clang-tidy.yml."
           exit 1
 
   # ─── Job 2: Fix ────────────────────────────────────────────────────────────
@@ -128,8 +127,9 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # clang is only used to find clang's built-in header folder (see below).
       - name: Install clang-tidy
-        run: apt-get update -qq && apt-get install -y clang-tidy
+        run: apt-get update -qq && apt-get install -y clang-tidy clang
 
       # Find .cpp files that were added or modified in this PR relative to the
       # base branch. Matching the same filter as the clang-tidy check workflow.
@@ -151,11 +151,16 @@ jobs:
           fi
 
       # Generate a compile_commands.json so clang-tidy knows how each file is
-      # compiled (include paths, flags, defines, etc.). We use the desktop build
-      # because the robot build pulls in ARM-only GCC headers clang can't read.
+      # compiled (include paths, flags, defines, etc.). Same desktop build as the
+      # clang-tidy check. Gradle points at GCC's built-in headers, which clang
+      # can't read, so the script swaps them for clang's.
       - name: Generate compile_commands.json
         if: steps.changed-files.outputs.had_files == 'true'
-        run: ./gradlew compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands
+        run: |
+          ./gradlew compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands
+          python3 .github/scripts/use_clang_headers.py \
+            build/BinaryCompileCommands/compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands/compile_commands.json \
+            "$(clang -print-resource-dir)/include"
 
       # Run clang-tidy --fix sequentially (not parallel) to avoid conflicting
       # edits when two files share a header that both need patching.
@@ -230,11 +235,8 @@ jobs:
               if (isFork) {
                 body =
                   '⚠️ `/tidy` cannot push to fork PRs.\n\n' +
-                  'Please apply the fixes locally and push:\n' +
-                  '```bash\n' +
-                  'DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands"\n' +
-                  "git diff --name-only origin/main...HEAD | grep -E '^src/main/cpp/.*\\.cpp$' | xargs clang-tidy -p \"$DB\" --fix\n" +
-                  '```';
+                  'Please apply the fixes locally and push. ' +
+                  'The commands are at the top of `.github/workflows/clang-tidy.yml`.';
               } else {
                 body = `❌ \`/tidy\` failed at the authorization step. [View run](${runUrl})`;
               }

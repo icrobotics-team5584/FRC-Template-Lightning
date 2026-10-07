@@ -9,9 +9,10 @@
 #   $files = git diff --name-only origin/main...HEAD | Where-Object { $_ -match '^src/main/cpp/.*\.cpp$' }
 #   if ($files) { $files | ForEach-Object { clang-tidy -p $db --extra-arg=-Wno-unused-command-line-argument --fix $_ } }
 # (The extra arg hides warnings about Visual Studio compiler flags clang doesn't use.)
-# On Linux, in bash:
+# On Linux, in bash (the script swaps GCC's built-in headers for clang's):
 #   ./gradlew compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands
 #   DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands"
+#   python3 .github/scripts/use_clang_headers.py "$DB/compile_commands.json" "$(clang -print-resource-dir)/include"
 #   git diff --name-only origin/main...HEAD | grep -E '^src/main/cpp/.*\.cpp$' | xargs clang-tidy -p "$DB" --fix
 name: clang-tidy
 
@@ -70,20 +71,26 @@ jobs:
           echo "EOF" >> "$GITHUB_OUTPUT"
 
       # clang-tidy is not pre-installed in the WPILib container. Install it.
+      # clang is only used to find clang's built-in header folder (see below).
       - name: Install clang-tidy
         if: steps.changed-files.outputs.files != ''
-        run: apt-get update -qq && apt-get install -y clang-tidy
+        run: apt-get update -qq && apt-get install -y clang-tidy clang
 
       # Generate a compile_commands.json file, which tells clang-tidy
       # how each source file is compiled (include paths, flags, defines, etc.).
       # We use the linuxx86-64 (desktop) debug variant because:
-      #   - The robot (linuxsystemcore) build pulls in GCC's ARM-only headers,
-      #     like arm_neon.h, which clang can't read. The source files are the same.
+      #   - It matches what students can lint locally on their own computers.
       #   - Debug is faster to generate because it doesn't run optimization.
       # The output lands in build/BinaryCompileCommands/<taskname>/.
+      # Gradle points at GCC's built-in headers, which clang can't read, so the
+      # script swaps them for clang's.
       - name: Generate compile_commands.json
         if: steps.changed-files.outputs.files != ''
-        run: ./gradlew compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands
+        run: |
+          ./gradlew compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands
+          python3 .github/scripts/use_clang_headers.py \
+            build/BinaryCompileCommands/compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands/compile_commands.json \
+            "$(clang -print-resource-dir)/include"
 
       # Run clang-tidy on each changed .cpp file in parallel (one process per
       # CPU core) to keep the total runtime reasonable.
