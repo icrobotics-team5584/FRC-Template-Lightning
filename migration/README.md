@@ -44,8 +44,10 @@ $env:JAVA_HOME = 'C:/Users/Public/wpilib/2026/jdk'
 
 The C++ dependencies remain WPILib 2027 in both cases. The build resolves
 missing desktop architectures from the official alpha Maven repository.
-CI uses `wpilib/systemcore-cross-ubuntu:2027-24.04`; its clang-tidy task names
-now reference the Systemcore/WPILib program.
+CI uses `wpilib/systemcore-cross-debian:trixie`, the image with the Systemcore
+GCC 14.3.0 compiler that GradleRIO 2027 requires. clang-tidy lints against the
+Linux desktop compile database, after `.github/scripts/use_clang_headers.py`
+swaps GCC's built-in headers for clang's.
 
 ## Robot configuration and remaining hardware checks
 
@@ -79,7 +81,7 @@ No robot deployment or hardware validation is performed by the migration.
   They exercise the deployed field parser, swerve odometry, command scheduling,
   scalar dashboard values, and telemetry snapshot updates.
 - The Systemcore Debug compile database generates successfully with 19 source
-  entries. CI workflows were checked statically; the Linux CI jobs have not run.
+  entries. The Linux CI build, clang-tidy and clang-format jobs pass on PR 17.
 - The source and configuration diff passes whitespace checks while preserving
   the existing workflow line endings.
 

@@ -1,7 +1,7 @@
 # This is a basic workflow to build robot code.
 name: build
 # Controls when the action will run. Triggers the workflow on push or pull request
-# events for main and the WPILib 2027 migration branch.
+# events but only for the main branch.
 on:
   push:
     branches: [ main ]
