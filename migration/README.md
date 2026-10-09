@@ -45,9 +45,8 @@ $env:JAVA_HOME = 'C:/Users/Public/wpilib/2026/jdk'
 The C++ dependencies remain WPILib 2027 in both cases. The build resolves
 missing desktop architectures from the official alpha Maven repository.
 CI uses `wpilib/systemcore-cross-debian:trixie`, the image with the Systemcore
-GCC 14.3.0 compiler that GradleRIO 2027 requires. clang-tidy lints against the
-Linux desktop compile database, after `.github/scripts/use_clang_headers.py`
-swaps GCC's built-in headers for clang's.
+GCC 14.3.0 compiler that GradleRIO 2027 requires. clang-tidy runs through
+`tools/tidy.py`, the same script team members run locally.
 
 ## Robot configuration and remaining hardware checks
 

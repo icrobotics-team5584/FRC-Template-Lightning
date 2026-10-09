@@ -1,0 +1,4 @@
+# Tools used by the scripts in this folder. Install with:
+#   pip install -r tools/requirements.txt
+# CI installs the same versions, so local results match CI.
+clang-tidy==20.1.0

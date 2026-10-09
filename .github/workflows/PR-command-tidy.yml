@@ -85,8 +85,7 @@ jobs:
         if: steps.pr.outputs.is_fork == 'true'
         run: |
           echo "Cannot push fixes to a fork PR."
-          echo "Please apply clang-tidy --fix locally and push."
-          echo "The commands are at the top of .github/workflows/clang-tidy.yml."
+          echo "Please run 'python tools/tidy.py --fix' locally and push."
           exit 1
 
   # ─── Job 2: Fix ────────────────────────────────────────────────────────────
@@ -110,7 +109,6 @@ jobs:
     permissions:
       contents: write  # push the fix commit
     outputs:
-      had_files: ${{ steps.changed-files.outputs.had_files }}
       committed: ${{ steps.commit.outputs.committed }}
 
     steps:
@@ -127,65 +125,20 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # clang is only used to find clang's built-in header folder (see below).
+      # Installs the same pinned clang-tidy version students use.
+      # --break-system-packages is safe here: the container is thrown away after the job.
       - name: Install clang-tidy
-        run: apt-get update -qq && apt-get install -y clang-tidy clang
+        run: python3 -m pip install --break-system-packages -r tools/requirements.txt
 
-      # Find .cpp files that were added or modified in this PR relative to the
-      # base branch. Matching the same filter as the clang-tidy check workflow.
-      - name: Get changed .cpp files
-        id: changed-files
+      # Runs the same script students run locally, on files changed in this PR.
+      # Exit code 1 only means some problems need fixing by hand; the clang-tidy
+      # check will report them on the new commit. Other codes mean the tool broke.
+      - name: Apply clang-tidy --fix
         env:
           BASE_REF: ${{ needs.gate.outputs.base_ref }}
-        run: |
-          FILES=$(git diff --name-only --diff-filter=ACMR \
-            "origin/$BASE_REF" HEAD \
-            | grep -E '^src/main/cpp/.*\.cpp$' || true)
-          if [ -z "$FILES" ]; then
-            echo "had_files=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "had_files=true" >> "$GITHUB_OUTPUT"
-            echo "files<<EOF" >> "$GITHUB_OUTPUT"
-            echo "$FILES" >> "$GITHUB_OUTPUT"
-            echo "EOF" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Generate a compile_commands.json so clang-tidy knows how each file is
-      # compiled (include paths, flags, defines, etc.). Same desktop build as the
-      # clang-tidy check. Gradle points at GCC's built-in headers, which clang
-      # can't read, so the script swaps them for clang's.
-      - name: Generate compile_commands.json
-        if: steps.changed-files.outputs.had_files == 'true'
-        run: |
-          ./gradlew compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands
-          python3 .github/scripts/use_clang_headers.py \
-            build/BinaryCompileCommands/compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands/compile_commands.json \
-            "$(clang -print-resource-dir)/include"
-
-      # Run clang-tidy --fix sequentially (not parallel) to avoid conflicting
-      # edits when two files share a header that both need patching.
-      # We use "|| true" so a non-fixable warning doesn't abort the loop —
-      # the clang-tidy check workflow will report any remaining issues after
-      # this commit is pushed.
-      - name: Apply clang-tidy --fix
-        if: steps.changed-files.outputs.had_files == 'true'
-        shell: bash
-        env:
-          FILES: ${{ steps.changed-files.outputs.files }}
-        run: |
-          COMPILE_DB="build/BinaryCompileCommands/compileWpilibUserProgramLinuxx86-64DebugExecutableWpilibUserProgramCppCompileCommands"
-          while IFS= read -r FILE; do
-            [ -z "$FILE" ] && continue
-            echo "Running clang-tidy --fix on $FILE"
-            clang-tidy \
-              -p "$COMPILE_DB" \
-              --header-filter="$GITHUB_WORKSPACE/src/main/include/.*" \
-              --fix \
-              "$FILE" || true
-          done <<< "$FILES"
+        run: python3 tools/tidy.py --fix --base "origin/$BASE_REF" || [ $? -eq 1 ]
 
       - name: Commit and push
-        if: steps.changed-files.outputs.had_files == 'true'
         id: commit
         run: |
           git config user.name "github-actions[bot]"
@@ -217,7 +170,6 @@ jobs:
         env:
           GATE_RESULT: ${{ needs.gate.result }}
           FIX_RESULT:  ${{ needs.fix.result }}
-          HAD_FILES:   ${{ needs.fix.outputs.had_files }}
           COMMITTED:   ${{ needs.fix.outputs.committed }}
           IS_FORK:     ${{ needs.gate.outputs.is_fork }}
           RUN_URL:     ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -225,7 +177,6 @@ jobs:
           script: |
             const gateResult = process.env.GATE_RESULT;
             const fixResult  = process.env.FIX_RESULT;
-            const hadFiles   = process.env.HAD_FILES  === 'true';
             const committed  = process.env.COMMITTED  === 'true';
             const isFork     = process.env.IS_FORK    === 'true';
             const runUrl     = process.env.RUN_URL;
@@ -235,17 +186,14 @@ jobs:
               if (isFork) {
                 body =
                   '⚠️ `/tidy` cannot push to fork PRs.\n\n' +
-                  'Please apply the fixes locally and push. ' +
-                  'The commands are at the top of `.github/workflows/clang-tidy.yml`.';
+                  'Please run `python tools/tidy.py --fix` locally and push.';
               } else {
                 body = `❌ \`/tidy\` failed at the authorization step. [View run](${runUrl})`;
               }
             } else if (fixResult === 'failure') {
               body = `❌ \`/tidy\` failed during the fix step. [View run](${runUrl})`;
-            } else if (!hadFiles) {
-              body = '✅ `/tidy` — no C++ source files changed in this PR, nothing to tidy.';
             } else if (!committed) {
-              body = '✅ `/tidy` — all changed files already pass clang-tidy, no auto-fixes needed.';
+              body = '✅ `/tidy` — no automatic fixes to apply.';
             } else {
               body =
                 '✅ `/tidy` — auto-fixable issues applied and pushed as a new commit.\n\n' +
