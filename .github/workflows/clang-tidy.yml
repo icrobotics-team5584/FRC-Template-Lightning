@@ -9,9 +9,9 @@
 name: clang-tidy
 
 on:
-  # Runs on pull requests targeting main or the migration branch.
+  # Runs on pull requests targeting main.
   pull_request:
-    branches: [main, 2027WPILib]
+    branches: [main]
 
 jobs:
   clang-tidy:
