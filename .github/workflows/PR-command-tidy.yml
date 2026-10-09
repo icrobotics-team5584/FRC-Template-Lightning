@@ -3,7 +3,7 @@
 # then pushes a new commit back to the PR branch.
 #
 # Note: clang-tidy --fix only resolves auto-fixable checks. bugprone-* and
-# other semantic issues still require manual attention — the clang-tidy check
+# other semantic issues still require manual attention - the clang-tidy check
 # workflow will flag any remaining problems on the new commit.
 #
 # The workflow is split into three jobs because the fix step must run inside
@@ -103,8 +103,6 @@ jobs:
       group: pr-tidy-${{ github.event.issue.number }}
       cancel-in-progress: true
     runs-on: self-hosted
-    # The 2027 Ubuntu image still ships the old 2025 compiler. GradleRIO 2027 needs
-    # the SystemCore GCC 14.3.0 one, which only the Debian trixie image has.
     container: wpilib/systemcore-cross-debian:trixie
     permissions:
       contents: write  # push the fix commit
@@ -125,14 +123,10 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Installs the same pinned clang-tidy version students use.
-      # --break-system-packages is safe here: the container is thrown away after the job.
       - name: Install clang-tidy
         run: python3 -m pip install --break-system-packages -r tools/requirements.txt
+      # --break-system-packages needed since debian likes to manage its own python install.
 
-      # Runs the same script students run locally, on files changed in this PR.
-      # Exit code 1 only means some problems need fixing by hand; the clang-tidy
-      # check will report them on the new commit. Other codes mean the tool broke.
       - name: Apply clang-tidy --fix
         env:
           BASE_REF: ${{ needs.gate.outputs.base_ref }}
@@ -193,12 +187,12 @@ jobs:
             } else if (fixResult === 'failure') {
               body = `❌ \`/tidy\` failed during the fix step. [View run](${runUrl})`;
             } else if (!committed) {
-              body = '✅ `/tidy` — no automatic fixes to apply.';
+              body = '✅ `/tidy` - no automatic fixes to apply.';
             } else {
               body =
-                '✅ `/tidy` — auto-fixable issues applied and pushed as a new commit.\n\n' +
+                '✅ `/tidy` - auto-fixable issues applied and pushed as a new commit.\n\n' +
                 '> **Note:** `clang-tidy --fix` only resolves auto-fixable checks (e.g. `modernize-*`, `readability-*`). ' +
-                'Semantic issues like `bugprone-*` require manual review — ' +
+                'Semantic issues like `bugprone-*` require manual review - ' +
                 'check the clang-tidy workflow on the new commit for any remaining problems.';
             }
 

@@ -19,8 +19,6 @@ jobs:
     # We use our build server here because clang-tidy is slow as it needs to
     # resolve all the #includes in our code (WPILib, CTRE, REV, etc.).
     runs-on: self-hosted
-    # The 2027 Ubuntu image still ships the old 2025 compiler. GradleRIO 2027 needs
-    # the SystemCore GCC 14.3.0 one, which only the Debian trixie image has.
     container: wpilib/systemcore-cross-debian:trixie
     permissions:
       contents: read
@@ -40,8 +38,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      # Installs the same pinned clang-tidy version students use.
-      # --break-system-packages is safe here: the container is thrown away after the job.
+      # --break-system-packages needed since debian likes to manage its own python install.
       - name: Install clang-tidy
         run: python3 -m pip install --break-system-packages -r tools/requirements.txt
 

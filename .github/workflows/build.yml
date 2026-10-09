@@ -15,9 +15,7 @@ jobs:
   build:
     # The type of runner that the job will run on
     runs-on: self-hosted
-    # This grabs the WPILib docker container. The 2027 Ubuntu image still ships
-    # the old 2025 compiler; GradleRIO 2027 needs the SystemCore GCC 14.3.0 one,
-    # which only the Debian trixie image has.
+    # This grabs the WPILib docker container
     container: wpilib/systemcore-cross-debian:trixie
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
