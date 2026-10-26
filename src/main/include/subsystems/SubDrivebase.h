@@ -41,7 +41,6 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
 
   void SetBrakeMode(bool mode);
 
-  /* -------------------------------------------------------------------------------------------------------------*/
   /* Getters & calculations*/
 
   wpi::math::Rotation2d GetGyroAngle(bool allianceRelative = false);
@@ -67,32 +66,26 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
     wpi::units::degree_t rotErrorTolerance = 2_deg);
   wpi::util::array<wpi::math::SwerveModulePosition, 4U> GetSwerveStates();
 
-  /* -------------------------------------------------------------------------------------------------------------
-   */
   /* Commands */
 
-  // Joystick
+  // Drive
+  wpi::cmd::CommandPtr Drive(
+    const std::function<wpi::math::ChassisVelocities()>& speeds, bool fieldOriented);
   wpi::cmd::CommandPtr JoystickDrive(wpi::cmd::CommandXboxController& controller,
     bool fieldOriented = true, double speedScaling = 1.0, double rotationScaling = 1.0);
   wpi::cmd::CommandPtr JoystickDriveWithAngle(wpi::cmd::CommandXboxController& controller,
     const std::function<wpi::units::degree_t()>& target, double speedScaling = 1.0);
   wpi::cmd::CommandPtr LockWheelsInXShape();
-
-  // Drive
-  wpi::cmd::CommandPtr Drive(
-    const std::function<wpi::math::ChassisVelocities()>& speeds, bool fieldOriented);
-
-  // Rotations
   wpi::cmd::CommandPtr DriveToPose(const std::function<wpi::math::Pose2d()>& pose,
     double speedScaling = 1, wpi::units::meter_t posErrorTolerance = 2_cm,
     wpi::units::degree_t rotErrorTolerance = 2_deg, bool flipForRedAlliance = true);
   wpi::cmd::CommandPtr RotateTo(const std::function<wpi::units::turn_t()>& targetAngle);
 
-  // Gyro and sensor
+  // Localise sensors
   wpi::cmd::CommandPtr SyncSensor();
   wpi::cmd::CommandPtr ZeroRotation(const std::function<wpi::units::degree_t()>& startingAngle);
 
-  // Testing
+  // Characterisation
   wpi::cmd::CommandPtr CharacteriseWheels();
 
   wpi::cmd::CommandPtr SysIdQuasistatic(wpi::cmd::sysid::Direction direction) {
@@ -103,13 +96,9 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   }
 
  private:
-  void Drive(wpi::units::meters_per_second_t xSpeed, wpi::units::meters_per_second_t ySpeed,
-    wpi::units::turns_per_second_t rot, bool fieldRelative,
+  void Drive(wpi::math::ChassisVelocities speeds, bool fieldRelative,
     std::optional<std::array<wpi::units::newton_t, 4>> xForceFeedforwards = std::nullopt,
     std::optional<std::array<wpi::units::newton_t, 4>> yForceFeedforwards = std::nullopt);
-  /* -------------------------------------------------------------------------------------------------------------
-   */
-  /* Definition */
 
   // Gyro
   ctre::phoenix6::hardware::Pigeon2 _gyro{canid::PIGEON_2, canbus::DRIVE};
@@ -118,7 +107,6 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::DigitalInput _toggleBrakeCoast{dio::BRAKE_COAST_BUTTON};
 
   // Swerve
-
   SwerveModule _frontLeft{canid::DRIVEBASE_FRONT_LEFT_DRIVE, canid::DRIVEBASE_FRONT_LEFT_TURN,
     canid::DRIVEBASE_FRONT_LEFT_ENCODER, (drivebaseConfig::FRONT_LEFT_MAG_OFFSET)};
   SwerveModule _frontRight{canid::DRIVEBASE_FRONT_RIGHT_DRIVE, canid::DRIVEBASE_FRONT_RIGHT_TURN,
@@ -131,6 +119,7 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::math::SwerveDriveKinematics<4> _kinematics{drivebaseConfig::FL_POSITION,
     drivebaseConfig::FR_POSITION, drivebaseConfig::BL_POSITION, drivebaseConfig::BR_POSITION};
 
+  // P2P
   wpi::math::PIDController _translationP2pController =
     wpi::math::PIDController(drivebaseConfig::P2P_TRANSLATION_PID[0],
       drivebaseConfig::P2P_TRANSLATION_PID[1], drivebaseConfig::P2P_TRANSLATION_PID[2]);
@@ -145,7 +134,6 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::math::SlewRateLimiter<wpi::units::turns_per_second> _rotP2pLimiter{
     drivebaseConfig::MAX_P2P_ANGULAR_ACCEL};
 
-  // P2P
   wpi::units::meters_per_second_squared_t _tunedMaxP2pAccel = drivebaseConfig::MAX_P2P_ACCEL;
   wpi::units::turns_per_second_squared_t _tunedMaxP2pAngAccel =
     drivebaseConfig::MAX_P2P_ANGULAR_ACCEL;

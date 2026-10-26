@@ -143,22 +143,19 @@ void SubDrivebase::SetBrakeMode(bool mode) {
   _backRight.SetBreakMode(mode);
 }
 
-void SubDrivebase::Drive(wpi::units::meters_per_second_t xSpeed,
-  wpi::units::meters_per_second_t ySpeed, wpi::units::turns_per_second_t rot, bool fieldRelative,
+void SubDrivebase::Drive(wpi::math::ChassisVelocities speeds, bool fieldRelative,
   std::optional<std::array<wpi::units::newton_t, 4>> xForceFeedforwards,
   std::optional<std::array<wpi::units::newton_t, 4>> yForceFeedforwards) {
-  // Optionally convert speeds to field relative
-  auto speeds = fieldRelative ? wpi::math::ChassisVelocities{xSpeed, ySpeed, rot}.ToRobotRelative(
-                                  GetGyroAngle())
-                              : wpi::math::ChassisVelocities{xSpeed, ySpeed, rot};
+  if (fieldRelative) {
+    // speeds provided as field relative, convert to robot relative
+    speeds = speeds.ToRobotRelative(GetGyroAngle());
+  }
 
   // Discretize to get rid of translational drift while rotating
   speeds = speeds.Discretize(60_ms);
 
-  // Get states of all swerve modules
+  // Apply speed limit to all modules
   auto states = _kinematics.ToSwerveModuleVelocities(speeds);
-
-  // Set speed limit and apply speed limit to all modules
   states = wpi::math::SwerveDriveKinematics<4>::DesaturateWheelVelocities(states,
     dashboard::GetNumber("Drivebase/Config/Max Velocity", drivebaseConfig::MAX_VELOCITY.value()) *
       1_mps);
@@ -179,10 +176,9 @@ void SubDrivebase::Drive(wpi::units::meters_per_second_t xSpeed,
 
 wpi::cmd::CommandPtr SubDrivebase::Drive(
   const std::function<wpi::math::ChassisVelocities()>& speeds, bool fieldOriented) {
-  return Run([this, speeds, fieldOriented] {
-    auto speedVal = speeds();
-    Drive(speedVal.vx, speedVal.vy, speedVal.omega, fieldOriented);
-  }).FinallyDo([this] { Drive(0_mps, 0_mps, 0_deg_per_s, false); });
+  return Run([this, speeds, fieldOriented] { Drive(speeds(), fieldOriented); }).FinallyDo([this] {
+    Drive({0_mps, 0_mps, 0_deg_per_s}, false);
+  });
 }
 
 wpi::cmd::CommandPtr SubDrivebase::LockWheelsInXShape() {
