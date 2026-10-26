@@ -23,7 +23,7 @@ SubDrivebase::SubDrivebase() {
 void SubDrivebase::Periodic() {
   auto loopStart = wpi::Timer::GetTimestamp();
 
-  LogDrivebaseStates();
+  Log();
   UpdateOdometry();
 
   logger::Log("Drivebase/Loop Time", (wpi::Timer::GetTimestamp() - loopStart));
@@ -36,68 +36,74 @@ void SubDrivebase::SimulationPeriodic() {
   _backRight.UpdateSim(20_ms);
 
   auto rotSpeed = _kinematics
-                    .ToChassisVelocities(_frontLeft.GetState(), _frontRight.GetState(),
-                      _backLeft.GetState(), _backRight.GetState())
+                    .ToChassisVelocities(_frontLeft.GetVelocity(), _frontRight.GetVelocity(),
+                      _backLeft.GetVelocity(), _backRight.GetVelocity())
                     .omega;
   wpi::units::radian_t changeInRot = rotSpeed * 20_ms;
   wpi::units::degree_t newHeading = GetGyroAngle().RotateBy(changeInRot).Degrees();
   _gyro.SetYaw(newHeading);
 
-  wpi::util::array<wpi::math::SwerveModulePosition, 4U> states = {_frontLeft.GetPosition(),
+  wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions = {_frontLeft.GetPosition(),
     _frontRight.GetPosition(), _backLeft.GetPosition(), _backRight.GetPosition()};
 
   PoseHandler::GetInstance().AddSimOdometryMeasurement(
-    GetGyroAngle(), states, true, PoseHandler::GetInstance().GetPose().Rotation());
+    GetGyroAngle(), positions, true, PoseHandler::GetInstance().GetPose().Rotation());
 }
 
 // Commands
 
-void SubDrivebase::LogDrivebaseStates() {
+void SubDrivebase::Log() {
+  logger::Log("Drivebase/Coast Button", CheckCoastButton().Get());
+
+  // Gyro
   logger::Log("Drivebase/GyroAngle/Roll", SubDrivebase::GetInstance().GetRoll());
   logger::Log("Drivebase/GyroAngle/Pitch", SubDrivebase::GetInstance().GetPitch());
   logger::Log("Drivebase/GyroAngle/ApproxTiltMagnitude", GetApproxTiltMagnitude());
-  logger::Log("Drivebase/Coast Button", CheckCoastButton().Get());
 
+  // Velocities
   logger::Log("Drivebase/velocity", GetVelocity());
   logger::Log("Drivebase/velocity/desired field relative vx", GetDesiredChassisVelocities().vx);
   logger::Log("Drivebase/velocity/desired field relative vy", GetDesiredChassisVelocities().vy);
   logger::Log("Drivebase/velocity/desired angular velocity", GetDesiredAngularVelocity());
-
   logger::Log("Drivebase/velocity/field relative vx", GetChassisVelocities().vx);
   logger::Log("Drivebase/velocity/field relative vy", GetChassisVelocities().vy);
 
-  logger::Log("Drivebase/Internal Encoder Swerve States",
-    wpi::util::array{
-      _frontLeft.GetState(), _frontRight.GetState(), _backLeft.GetState(), _backRight.GetState()});
-  logger::Log("Drivebase/CANCoder Swerve States",
-    wpi::util::array{_frontLeft.GetCANCoderState(), _frontRight.GetCANCoderState(),
-      _backLeft.GetCANCoderState(), _backRight.GetCANCoderState()});
+  // Swerve module velocities
+  logger::Log("Drivebase/Internal Encoder Swerve Velocities",
+    wpi::util::array{_frontLeft.GetVelocity(), _frontRight.GetVelocity(), _backLeft.GetVelocity(),
+      _backRight.GetVelocity()});
+  logger::Log("Drivebase/CANCoder Swerve Velocities",
+    wpi::util::array{_frontLeft.GetVelocityWithCanCoderAngle(),
+      _frontRight.GetVelocityWithCanCoderAngle(), _backLeft.GetVelocityWithCanCoderAngle(),
+      _backRight.GetVelocityWithCanCoderAngle()});
   logger::Log("Drivebase/Pigeon raw angle", _gyro.GetYaw().GetValue().value());
   logger::Log("Drivebase/Pigeon raw Rotation2d", _gyro.GetRotation2d().Degrees());
 
+  // Distance driven
   logger::Log("Drivebase/DistanceDrivenRotations/fl", _frontLeft.GetDrivenRotations());
   logger::Log("Drivebase/DistanceDrivenRotations/fr", _frontRight.GetDrivenRotations());
   logger::Log("Drivebase/DistanceDrivenRotations/bl", _backLeft.GetDrivenRotations());
   logger::Log("Drivebase/DistanceDrivenRotations/br", _backRight.GetDrivenRotations());
 
+  // Log modules
   _frontLeft.SendSensorsToDash();
   _frontRight.SendSensorsToDash();
   _backLeft.SendSensorsToDash();
   _backRight.SendSensorsToDash();
 }
 
-wpi::util::array<wpi::math::SwerveModulePosition, 4U> SubDrivebase::GetSwerveStates() {
+wpi::util::array<wpi::math::SwerveModulePosition, 4U> SubDrivebase::GetSwervePositions() {
   return {_frontLeft.GetPosition(), _frontRight.GetPosition(), _backLeft.GetPosition(),
     _backRight.GetPosition()};
 }
 
 void SubDrivebase::UpdateOdometry() {
-  wpi::util::array<wpi::math::SwerveModulePosition, 4U> states = GetSwerveStates();
+  wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions = GetSwervePositions();
 
   if (wpi::MatchState::GetAlliance().value_or(wpi::Alliance::BLUE) == wpi::Alliance::BLUE) {
-    PoseHandler::GetInstance().AddOdometryMeasurement(GetGyroAngle(), states);
+    PoseHandler::GetInstance().AddOdometryMeasurement(GetGyroAngle(), positions);
   } else {
-    PoseHandler::GetInstance().AddOdometryMeasurement(GetGyroAngle() - 180_deg, states);
+    PoseHandler::GetInstance().AddOdometryMeasurement(GetGyroAngle() - 180_deg, positions);
   }
 }
 
@@ -132,7 +138,7 @@ wpi::cmd::CommandPtr SubDrivebase::ZeroRotation(
 
     wpi::math::Pose2d newPose{oldPose.X(), oldPose.Y(), startingAngleVal};
 
-    PoseHandler::GetInstance().SetPose(newPose, GetSwerveStates());
+    PoseHandler::GetInstance().SetPose(newPose, GetSwervePositions());
   });
 }
 
@@ -143,42 +149,43 @@ void SubDrivebase::SetBrakeMode(bool mode) {
   _backRight.SetBreakMode(mode);
 }
 
-void SubDrivebase::Drive(wpi::math::ChassisVelocities speeds, bool fieldRelative,
+void SubDrivebase::Drive(wpi::math::ChassisVelocities velocities, bool fieldRelative,
   std::optional<std::array<wpi::units::newton_t, 4>> xForceFeedforwards,
   std::optional<std::array<wpi::units::newton_t, 4>> yForceFeedforwards) {
   if (fieldRelative) {
-    // speeds provided as field relative, convert to robot relative
-    speeds = speeds.ToRobotRelative(GetGyroAngle());
+    // velocities provided as field relative, convert to robot relative
+    velocities = velocities.ToRobotRelative(GetGyroAngle());
   }
 
   // Discretize to get rid of translational drift while rotating
-  speeds = speeds.Discretize(60_ms);
+  velocities = velocities.Discretize(60_ms);
 
   // Apply speed limit to all modules
-  auto states = _kinematics.ToSwerveModuleVelocities(speeds);
-  states = wpi::math::SwerveDriveKinematics<4>::DesaturateWheelVelocities(states,
-    dashboard::GetNumber("Drivebase/Config/Max Velocity", drivebaseConfig::MAX_VELOCITY.value()) *
-      1_mps);
+  auto moduleVelocities = _kinematics.ToSwerveModuleVelocities(velocities);
+  moduleVelocities =
+    wpi::math::SwerveDriveKinematics<4>::DesaturateWheelVelocities(moduleVelocities,
+      dashboard::GetNumber("Drivebase/Config/Max Velocity", drivebaseConfig::MAX_VELOCITY.value()) *
+        1_mps);
 
   // Extract force feedforwards
   std::array<wpi::units::newton_t, 4> defaults{0_N, 0_N, 0_N, 0_N};
   auto [flXForce, frXForce, blXForce, brXForce] = xForceFeedforwards.value_or(defaults);
   auto [flYForce, frYForce, blYForce, brYForce] = yForceFeedforwards.value_or(defaults);
 
-  // Setting modules from aquired states
-  logger::Log("Drivebase/Desired Swerve States", states);
-  auto [fl, fr, bl, br] = states;
-  _frontLeft.SetDesiredState(fl, flXForce, flYForce);
-  _frontRight.SetDesiredState(fr, frXForce, frYForce);
-  _backLeft.SetDesiredState(bl, blXForce, blYForce);
-  _backRight.SetDesiredState(br, brXForce, brYForce);
+  // Sending targets to modules
+  logger::Log("Drivebase/Desired Swerve Velocities", moduleVelocities);
+  auto [fl, fr, bl, br] = moduleVelocities;
+  _frontLeft.SetDesiredVelocity(fl, flXForce, flYForce);
+  _frontRight.SetDesiredVelocity(fr, frXForce, frYForce);
+  _backLeft.SetDesiredVelocity(bl, blXForce, blYForce);
+  _backRight.SetDesiredVelocity(br, brXForce, brYForce);
 }
 
 wpi::cmd::CommandPtr SubDrivebase::Drive(
-  const std::function<wpi::math::ChassisVelocities()>& speeds, bool fieldOriented) {
-  return Run([this, speeds, fieldOriented] { Drive(speeds(), fieldOriented); }).FinallyDo([this] {
-    Drive({0_mps, 0_mps, 0_deg_per_s}, false);
-  });
+  const std::function<wpi::math::ChassisVelocities()>& velocities, bool fieldOriented) {
+  return Run([this, velocities, fieldOriented] {
+    Drive(velocities(), fieldOriented);
+  }).FinallyDo([this] { Drive({0_mps, 0_mps, 0_deg_per_s}, false); });
 }
 
 wpi::cmd::CommandPtr SubDrivebase::LockWheelsInXShape() {
@@ -188,10 +195,10 @@ wpi::cmd::CommandPtr SubDrivebase::LockWheelsInXShape() {
     auto bl = wpi::math::SwerveModuleVelocity{0_mps, wpi::math::Rotation2d{135_deg}};
     auto br = wpi::math::SwerveModuleVelocity{0_mps, wpi::math::Rotation2d{45_deg}};
 
-    _frontLeft.SetDesiredState(fl);
-    _frontRight.SetDesiredState(fr);
-    _backLeft.SetDesiredState(bl);
-    _backRight.SetDesiredState(br);
+    _frontLeft.SetDesiredVelocity(fl);
+    _frontRight.SetDesiredVelocity(fr);
+    _backLeft.SetDesiredVelocity(bl);
+    _backRight.SetDesiredVelocity(br);
   });
 }
 
@@ -218,35 +225,37 @@ wpi::units::degree_t SubDrivebase::GetApproxTiltMagnitude() {
 }
 
 wpi::units::meters_per_second_t SubDrivebase::GetVelocity() {
-  auto speeds = _kinematics.ToChassisVelocities(
-    _frontLeft.GetState(), _frontRight.GetState(), _backLeft.GetState(), _backRight.GetState());
-  return wpi::units::math::hypot(speeds.vx, speeds.vy);
+  auto velocities = _kinematics.ToChassisVelocities(_frontLeft.GetVelocity(),
+    _frontRight.GetVelocity(), _backLeft.GetVelocity(), _backRight.GetVelocity());
+  return wpi::units::math::hypot(velocities.vx, velocities.vy);
 }
 
 wpi::math::ChassisVelocities SubDrivebase::GetChassisVelocities(bool fieldRelative) {
-  auto speeds = _kinematics.ToChassisVelocities(
-    _frontLeft.GetState(), _frontRight.GetState(), _backLeft.GetState(), _backRight.GetState());
+  auto velocities = _kinematics.ToChassisVelocities(_frontLeft.GetVelocity(),
+    _frontRight.GetVelocity(), _backLeft.GetVelocity(), _backRight.GetVelocity());
   if (fieldRelative) {
-    speeds = speeds.ToFieldRelative(GetGyroAngle(true).Degrees());
+    velocities = velocities.ToFieldRelative(GetGyroAngle(true).Degrees());
   }
 
-  return speeds;
+  return velocities;
 }
 
 wpi::math::ChassisVelocities SubDrivebase::GetDesiredChassisVelocities(bool fieldRelative) {
-  auto speeds = _kinematics.ToChassisVelocities(_frontLeft.GetDesiredState(),
-    _frontRight.GetDesiredState(), _backLeft.GetDesiredState(), _backRight.GetDesiredState());
+  auto velocities = _kinematics.ToChassisVelocities(_frontLeft.GetDesiredVelocity(),
+    _frontRight.GetDesiredVelocity(), _backLeft.GetDesiredVelocity(),
+    _backRight.GetDesiredVelocity());
   if (fieldRelative) {
-    speeds = speeds.ToFieldRelative(GetGyroAngle(false).Degrees());
+    velocities = velocities.ToFieldRelative(GetGyroAngle(false).Degrees());
   }
 
-  return speeds;
+  return velocities;
 }
 
 wpi::units::degrees_per_second_t SubDrivebase::GetDesiredAngularVelocity() {
-  auto speeds = _kinematics.ToChassisVelocities(_frontLeft.GetDesiredState(),
-    _frontRight.GetDesiredState(), _backLeft.GetDesiredState(), _backRight.GetDesiredState());
-  return speeds.omega;
+  auto velocities = _kinematics.ToChassisVelocities(_frontLeft.GetDesiredVelocity(),
+    _frontRight.GetDesiredVelocity(), _backLeft.GetDesiredVelocity(),
+    _backRight.GetDesiredVelocity());
+  return velocities.omega;
 }
 
 wpi::cmd::Trigger SubDrivebase::CheckCoastButton() {
@@ -272,13 +281,13 @@ wpi::cmd::CommandPtr SubDrivebase::RotateTo(
     [this, targetAngle] {
       wpi::units::turn_t current = wpi::math::AngleModulus(GetGyroAngle(true).Radians());
       wpi::units::turn_t target = wpi::math::AngleModulus(targetAngle());
-      wpi::units::turns_per_second_t rotationSpeeds = CalcRotateSpeed(current, target);
-      return wpi::math::ChassisVelocities{0_mps, 0_mps, rotationSpeeds};
+      wpi::units::turns_per_second_t rotationSpeed = CalcRotateSpeed(current, target);
+      return wpi::math::ChassisVelocities{0_mps, 0_mps, rotationSpeed};
     },
     true);
 }
 
-wpi::math::ChassisVelocities SubDrivebase::CalcDriveToPoseSpeeds(wpi::math::Pose2d targetPose) {
+wpi::math::ChassisVelocities SubDrivebase::CalcDriveToPoseVelocities(wpi::math::Pose2d targetPose) {
   // Find target and current values
   wpi::units::meter_t targetXMeters = targetPose.X();
   wpi::units::meter_t targetYMeters = targetPose.Y();
@@ -362,7 +371,7 @@ wpi::cmd::CommandPtr SubDrivebase::DriveToPose(const std::function<wpi::math::Po
   return Drive(
     [this, fieldRelativePose, speedScaling] {
       auto pose = fieldRelativePose();
-      return CalcDriveToPoseSpeeds(pose) * speedScaling;
+      return CalcDriveToPoseVelocities(pose) * speedScaling;
     },
     true)
     .Until([this, fieldRelativePose, posErrorTolerance, rotErrorTolerance] {
@@ -370,7 +379,7 @@ wpi::cmd::CommandPtr SubDrivebase::DriveToPose(const std::function<wpi::math::Po
     });
 }
 
-wpi::math::ChassisVelocities SubDrivebase::CalcJoystickSpeeds(
+wpi::math::ChassisVelocities SubDrivebase::CalcJoystickVelocities(
   wpi::cmd::CommandXboxController& controller) {
   std::string configPath = "Drivebase/Config/";
   auto deadband =
@@ -445,11 +454,11 @@ wpi::cmd::CommandPtr SubDrivebase::JoystickDrive(wpi::cmd::CommandXboxController
   bool fieldOriented, double speedScaling, double rotationScaling) {
   return Drive(
     [this, speedScaling, rotationScaling, &controller] {
-      auto speeds = CalcJoystickSpeeds(controller);
-      speeds.vx = speeds.vx * speedScaling;
-      speeds.vy = speeds.vy * speedScaling;
-      speeds.omega = speeds.omega * rotationScaling;
-      return wpi::math::ChassisVelocities{speeds.vx, speeds.vy, speeds.omega};
+      auto velocities = CalcJoystickVelocities(controller);
+      velocities.vx = velocities.vx * speedScaling;
+      velocities.vy = velocities.vy * speedScaling;
+      velocities.omega = velocities.omega * rotationScaling;
+      return wpi::math::ChassisVelocities{velocities.vx, velocities.vy, velocities.omega};
     },
     fieldOriented);
 }
@@ -461,12 +470,12 @@ wpi::cmd::CommandPtr SubDrivebase::JoystickDriveWithAngle(
   return Drive(
     [this, &controller, target, speedScaling] {
       wpi::units::angle::degree_t currentAngle = GetGyroAngle(true).Degrees();
-      wpi::units::turns_per_second_t rotationSpeeds = CalcRotateSpeed(currentAngle, target());
-      wpi::math::ChassisVelocities joystickSpeeds = CalcJoystickSpeeds(controller);
+      wpi::units::turns_per_second_t rotationSpeed = CalcRotateSpeed(currentAngle, target());
+      wpi::math::ChassisVelocities joystickVels = CalcJoystickVelocities(controller);
 
-      joystickSpeeds.vx *= speedScaling;
-      joystickSpeeds.vy *= speedScaling;
-      return wpi::math::ChassisVelocities(joystickSpeeds.vx, joystickSpeeds.vy, rotationSpeeds);
+      joystickVels.vx *= speedScaling;
+      joystickVels.vy *= speedScaling;
+      return wpi::math::ChassisVelocities(joystickVels.vx, joystickVels.vy, rotationSpeed);
     },
     true);
 }
@@ -536,7 +545,7 @@ wpi::cmd::CommandPtr SubDrivebase::CharacteriseWheels() {
 }
 
 void SubDrivebase::SetPose(wpi::math::Pose2d pose) {
-  auto states = GetSwerveStates();
+  auto positions = GetSwervePositions();
 
   auto alliance = wpi::MatchState::GetAlliance();
   if (alliance.value_or(wpi::Alliance::BLUE) == wpi::Alliance::BLUE) {
@@ -545,5 +554,5 @@ void SubDrivebase::SetPose(wpi::math::Pose2d pose) {
     ResetGyroHeading(pose.Rotation().Degrees() - 180_deg);
   }
 
-  PoseHandler::GetInstance().SetPose(pose, states);
+  PoseHandler::GetInstance().SetPose(pose, positions);
 }

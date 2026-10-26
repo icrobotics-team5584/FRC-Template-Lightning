@@ -9,7 +9,7 @@
 
 namespace logger {
 std::map<std::string, wpi::nt::StructArrayPublisher<wpi::math::SwerveModuleVelocity>>
-  swerveModuleStatePublishers;
+  swerveModuleVelocityPublishers;
 
 void LogFalcon(const std::string& name, ctre::phoenix6::hardware::TalonFX& talonFX) {
   Log(name + "/Voltage", talonFX.GetMotorVoltage());
@@ -51,7 +51,7 @@ void Log(std::string_view keyName, wpi::Alliance value) {
 
 void Log(std::string_view keyName, wpi::util::array<wpi::math::SwerveModuleVelocity, 4> value) {
   std::string fullKeyName = "SmartDashboard/" + std::string(keyName);
-  auto [it, inserted] = swerveModuleStatePublishers.try_emplace(
+  auto [it, inserted] = swerveModuleVelocityPublishers.try_emplace(
     std::string(fullKeyName), wpi::nt::NetworkTableInstance::GetDefault()
                                 .GetStructArrayTopic<wpi::math::SwerveModuleVelocity>(fullKeyName)
                                 .Publish());

@@ -55,11 +55,11 @@ void SwerveModule::ConfigDriveMotor() {
   _io->ConfigDriveMotor();
 }
 
-void SwerveModule::SetDesiredState(wpi::math::SwerveModuleVelocity& referenceState,
+void SwerveModule::SetDesiredVelocity(wpi::math::SwerveModuleVelocity& desiredVelocity,
   wpi::units::newton_t xForceFF, wpi::units::newton_t yForceFF) {
-  // Optimize the reference state to avoid spinning further than 90 degrees
+  // Optimize the target velocity to avoid spinning further than 90 degrees
   auto curAngle = GetAngle();
-  referenceState = referenceState.Optimize(curAngle);
+  desiredVelocity = desiredVelocity.Optimize(curAngle);
 
   // finds force required for FF, scaled by distance to correct angle
   namespace math = wpi::units::math;
@@ -70,14 +70,14 @@ void SwerveModule::SetDesiredState(wpi::math::SwerveModuleVelocity& referenceSta
     forceFFNorm * math::cos(angleError);  // scale down force by error
 
   // matches velocity's sign and the FF force
-  scaledForceFF = math::copysign(scaledForceFF, referenceState.velocity);
+  scaledForceFF = math::copysign(scaledForceFF, desiredVelocity.velocity);
 
   // Slow down drive speed when not pointing the right way. This results in smoother driving.
-  referenceState = referenceState.CosineScale(curAngle);
+  desiredVelocity = desiredVelocity.CosineScale(curAngle);
 
-  // Drive! These functions do some conversions and send targets to falcons
-  SetDesiredAngle(referenceState.angle.Degrees());
-  SetDesiredVelocity(referenceState.velocity, scaledForceFF);
+  // Drive! These functions do some conversions and send targets to motors
+  SetDesiredAngle(desiredVelocity.angle.Degrees());
+  SetDesiredSpeed(desiredVelocity.velocity, scaledForceFF);
 }
 
 wpi::math::SwerveModulePosition SwerveModule::GetPosition() {
@@ -117,16 +117,16 @@ wpi::units::meters_per_second_t SwerveModule::GetDesiredSpeed() {
   return _io->GetDesiredSpeed();
 }
 
-wpi::math::SwerveModuleVelocity SwerveModule::GetState() {
+wpi::math::SwerveModuleVelocity SwerveModule::GetVelocity() {
   return {GetSpeed(), GetAngle()};
 }
 
-wpi::math::SwerveModuleVelocity SwerveModule::GetDesiredState() {
-  return _io->GetDesiredState();
+wpi::math::SwerveModuleVelocity SwerveModule::GetVelocityWithCanCoderAngle() {
+  return {GetSpeed(), GetCanCoderAngle()};
 }
 
-wpi::math::SwerveModuleVelocity SwerveModule::GetCANCoderState() {
-  return {GetSpeed(), GetCanCoderAngle()};
+wpi::math::SwerveModuleVelocity SwerveModule::GetDesiredVelocity() {
+  return _io->GetDesiredVelocity();
 }
 
 wpi::units::volt_t SwerveModule::GetDriveVoltage() {
@@ -141,9 +141,9 @@ void SwerveModule::SetDesiredAngle(wpi::units::degree_t angle) {
   _io->SetDesiredAngle(angle);
 }
 
-void SwerveModule::SetDesiredVelocity(
-  wpi::units::meters_per_second_t velocity, wpi::units::newton_t forceFF) {
-  _io->SetDesiredVelocity(velocity, forceFF);
+void SwerveModule::SetDesiredSpeed(
+  wpi::units::meters_per_second_t speed, wpi::units::newton_t forceFF) {
+  _io->SetDesiredSpeed(speed, forceFF);
 }
 
 void SwerveModule::DriveStraightVolts(wpi::units::volt_t volts) {

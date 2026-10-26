@@ -20,11 +20,11 @@ class PoseHandler {
 
   // Setters
   void AddOdometryMeasurement(
-    wpi::math::Rotation2d angle, wpi::util::array<wpi::math::SwerveModulePosition, 4U> states);
+    wpi::math::Rotation2d angle, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions);
   void SetPose(
-    wpi::math::Pose2d pose, wpi::util::array<wpi::math::SwerveModulePosition, 4U> states);
+    wpi::math::Pose2d pose, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions);
   void AddSimOdometryMeasurement(wpi::math::Rotation2d angle,
-    wpi::util::array<wpi::math::SwerveModulePosition, 4U> states, bool resetHeading = false,
+    wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions, bool resetHeading = false,
     wpi::math::Rotation2d heading = 0_deg);
   void AddVisionMeasurement(
     wpi::math::Pose2d pose, wpi::units::second_t timeStamp, wpi::util::array<double, 3> dev);

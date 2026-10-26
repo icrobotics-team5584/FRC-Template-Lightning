@@ -61,12 +61,11 @@ void NeoIO::SendSensorsToDash() {
     "swerve/TurnMotor" + std::to_string(_canTurnMotor.GetDeviceId()), &_canTurnMotor);
 }
 
-void NeoIO::SetDesiredVelocity(
-  wpi::units::meters_per_second_t velocity, wpi::units::newton_t forceFF) {
+void NeoIO::SetDesiredSpeed(wpi::units::meters_per_second_t speed, wpi::units::newton_t forceFF) {
   wpi::units::turns_per_second_t turnsPerSec =
-    (velocity.value() / WHEEL_CIRCUMFERENCE.value()) * 1_tps;
+    (speed.value() / WHEEL_CIRCUMFERENCE.value()) * 1_tps;
   _canDriveMotor.SetVelocityTarget(turnsPerSec * DRIVE_GEAR_RATIO);
-  _desiredSpeed = velocity;
+  _desiredSpeed = speed;
 }
 
 void NeoIO::DriveStraightVolts(wpi::units::volt_t volts) {
@@ -136,11 +135,11 @@ wpi::units::volt_t NeoIO::GetDriveVoltage() {
   return _canDriveMotor.GetAppliedOutput().Get() * _canDriveMotor.GetBusVoltage().Get() * 1_V;
 }
 
-wpi::math::SwerveModuleVelocity NeoIO::GetState() {
+wpi::math::SwerveModuleVelocity NeoIO::GetVelocity() {
   return {GetSpeed(), GetAngle()};
 }
 
-wpi::math::SwerveModuleVelocity NeoIO::GetDesiredState() {
+wpi::math::SwerveModuleVelocity NeoIO::GetDesiredVelocity() {
   return {GetDesiredSpeed(), GetDesiredAngle()};
 }
 

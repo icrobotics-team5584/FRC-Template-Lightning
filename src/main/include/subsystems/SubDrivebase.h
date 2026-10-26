@@ -34,7 +34,7 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   void Periodic() override;
   void SimulationPeriodic() override;
 
-  void LogDrivebaseStates();
+  void Log();
   void UpdateOdometry();
 
   void SyncSensors();
@@ -59,19 +59,19 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
     wpi::units::turn_t currentAngle, wpi::units::turn_t targetAngle);
   wpi::units::degree_t GetRotationError();
 
-  wpi::math::ChassisVelocities CalcDriveToPoseSpeeds(wpi::math::Pose2d targetPose);
-  wpi::math::ChassisVelocities CalcJoystickSpeeds(wpi::cmd::CommandXboxController& controller);
+  wpi::math::ChassisVelocities CalcDriveToPoseVelocities(wpi::math::Pose2d targetPose);
+  wpi::math::ChassisVelocities CalcJoystickVelocities(wpi::cmd::CommandXboxController& controller);
 
   void SetPose(wpi::math::Pose2d pose);
   bool IsAtPose(wpi::math::Pose2d pose, wpi::units::meter_t posErrorTolerance = 2_cm,
     wpi::units::degree_t rotErrorTolerance = 2_deg);
-  wpi::util::array<wpi::math::SwerveModulePosition, 4U> GetSwerveStates();
+  wpi::util::array<wpi::math::SwerveModulePosition, 4U> GetSwervePositions();
 
   /* Commands */
 
   // Drive
   wpi::cmd::CommandPtr Drive(
-    const std::function<wpi::math::ChassisVelocities()>& speeds, bool fieldOriented);
+    const std::function<wpi::math::ChassisVelocities()>& velocities, bool fieldOriented);
   wpi::cmd::CommandPtr JoystickDrive(wpi::cmd::CommandXboxController& controller,
     bool fieldOriented = true, double speedScaling = 1.0, double rotationScaling = 1.0);
   wpi::cmd::CommandPtr JoystickDriveWithAngle(wpi::cmd::CommandXboxController& controller,
@@ -97,7 +97,7 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   }
 
  private:
-  void Drive(wpi::math::ChassisVelocities speeds, bool fieldRelative,
+  void Drive(wpi::math::ChassisVelocities velocities, bool fieldRelative,
     std::optional<std::array<wpi::units::newton_t, 4>> xForceFeedforwards = std::nullopt,
     std::optional<std::array<wpi::units::newton_t, 4>> yForceFeedforwards = std::nullopt);
 

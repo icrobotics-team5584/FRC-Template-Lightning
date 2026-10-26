@@ -56,10 +56,10 @@ void KrakenIO::SendSensorsToDash() {
   logger::LogFalcon(turnMotorName, _canTurnMotor);
 }
 
-void KrakenIO::SetDesiredVelocity(
-  wpi::units::meters_per_second_t velocity, wpi::units::newton_t forceFF) {
+void KrakenIO::SetDesiredSpeed(
+  wpi::units::meters_per_second_t speed, wpi::units::newton_t forceFF) {
   wpi::units::turns_per_second_t turnsPerSec =
-    (velocity.value() / WHEEL_CIRCUMFERENCE.value()) * 1_tps;
+    (speed.value() / WHEEL_CIRCUMFERENCE.value()) * 1_tps;
   wpi::units::newton_meter_t torque = forceFF * WHEEL_RADIUS;
 
   // solve for voltage with 0 speed bc/ speed voltage clac is already handled
@@ -72,7 +72,7 @@ void KrakenIO::SetDesiredVelocity(
 
   logger::Log("swerve/drive " + std::to_string(_canDriveMotor.GetDeviceID()) + " torqueVoltage",
     torqueVoltageFF);
-  _desiredSpeed = velocity;
+  _desiredSpeed = speed;
 }
 
 void KrakenIO::DriveStraightVolts(wpi::units::volt_t volts) {
@@ -144,11 +144,11 @@ wpi::units::volt_t KrakenIO::GetDriveVoltage() {
   return _canDriveMotor.GetMotorVoltage().GetValue();
 }
 
-wpi::math::SwerveModuleVelocity KrakenIO::GetState() {
+wpi::math::SwerveModuleVelocity KrakenIO::GetVelocity() {
   return {GetSpeed(), GetAngle()};
 }
 
-wpi::math::SwerveModuleVelocity KrakenIO::GetDesiredState() {
+wpi::math::SwerveModuleVelocity KrakenIO::GetDesiredVelocity() {
   return {GetDesiredSpeed(), GetDesiredAngle()};
 }
 

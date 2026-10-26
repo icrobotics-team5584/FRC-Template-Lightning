@@ -19,23 +19,23 @@ wpi::math::Pose2d PoseHandler::GetSimPose() {
 }
 
 void PoseHandler::SetPose(
-  wpi::math::Pose2d pose, wpi::util::array<wpi::math::SwerveModulePosition, 4U> states) {
-  _poseEstimator.ResetPosition(pose.Rotation().Degrees(), states, pose);
-  _simPoseEstimator.ResetPosition(pose.Rotation().Degrees(), states, pose);
+  wpi::math::Pose2d pose, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions) {
+  _poseEstimator.ResetPosition(pose.Rotation().Degrees(), positions, pose);
+  _simPoseEstimator.ResetPosition(pose.Rotation().Degrees(), positions, pose);
 }
 
 void PoseHandler::AddOdometryMeasurement(
-  wpi::math::Rotation2d angle, wpi::util::array<wpi::math::SwerveModulePosition, 4U> states) {
-  _poseEstimator.Update(angle, states);
+  wpi::math::Rotation2d angle, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions) {
+  _poseEstimator.Update(angle, positions);
   logger::FieldDisplay::GetInstance().SetRobotPose(GetPose());
   logger::FieldDisplay::GetInstance().DisplayPose(
     "Unclamped Robot Pose", _poseEstimator.GetEstimatedPosition());
 }
 
 void PoseHandler::AddSimOdometryMeasurement(wpi::math::Rotation2d angle,
-  wpi::util::array<wpi::math::SwerveModulePosition, 4U> states, bool resetHeading,
+  wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions, bool resetHeading,
   wpi::math::Rotation2d heading) {
-  _simPoseEstimator.Update(angle, states);
+  _simPoseEstimator.Update(angle, positions);
   if (resetHeading) {
     _simPoseEstimator.ResetRotation(heading);
   }

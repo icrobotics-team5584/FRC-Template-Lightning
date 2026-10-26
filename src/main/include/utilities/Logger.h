@@ -36,7 +36,7 @@ void Log(std::string_view keyName, ctre::phoenix6::StatusSignal<double>& signal)
 void Log(std::string_view keyName, bool value);
 void Log(std::string_view keyName, std::string_view value);
 void Log(std::string_view keyName, wpi::Alliance value);
-void Log(std::string_view keyName, wpi::util::array<wpi::math::SwerveModuleVelocity, 4> states);
+void Log(std::string_view keyName, wpi::util::array<wpi::math::SwerveModuleVelocity, 4> velocities);
 void Log(const std::string& keyName, wpi::units::turn_t value);
 void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<wpi::units::turn_t>& signal);
 void Log(const std::string& keyName, wpi::units::degree_t value);

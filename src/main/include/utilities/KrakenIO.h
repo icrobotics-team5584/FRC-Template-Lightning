@@ -22,8 +22,8 @@ class KrakenIO : public SwerveIO {
   void SetDesiredAngle(wpi::units::degree_t angle) override;
   void SetAngle(wpi::units::turn_t angle) override;
   void SendSensorsToDash() override;
-  void SetDesiredVelocity(
-    wpi::units::meters_per_second_t velocity, wpi::units::newton_t forceFF) override;
+  void SetDesiredSpeed(
+    wpi::units::meters_per_second_t speed, wpi::units::newton_t forceFF) override;
   void DriveStraightVolts(wpi::units::volt_t volts) override;
   void StopMotors() override;
   void UpdateSim(wpi::units::second_t deltaTime) override;
@@ -35,8 +35,8 @@ class KrakenIO : public SwerveIO {
   wpi::units::meters_per_second_t GetSpeed() override;
   wpi::units::meters_per_second_t GetDesiredSpeed() override;
   wpi::units::volt_t GetDriveVoltage() override;
-  wpi::math::SwerveModuleVelocity GetState() override;
-  wpi::math::SwerveModuleVelocity GetDesiredState() override;
+  wpi::math::SwerveModuleVelocity GetVelocity() override;
+  wpi::math::SwerveModuleVelocity GetDesiredVelocity() override;
   wpi::units::radian_t GetDrivenRotations() override;
 
   static constexpr double TURNING_GEAR_RATIO = 150.0 / 7.0;

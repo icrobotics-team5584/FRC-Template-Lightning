@@ -26,12 +26,12 @@ class SwerveModule {
  public:
   SwerveModule(int canDriveMotorID, int canTurnMotorID, int canTurnEncoderID,
     wpi::units::turn_t cancoderMagOffset);
-  void SetDesiredState(wpi::math::SwerveModuleVelocity& state, wpi::units::newton_t xForceFF = 0_N,
-    wpi::units::newton_t yForceFF = 0_N);
+  void SetDesiredVelocity(wpi::math::SwerveModuleVelocity& desiredVelocity,
+    wpi::units::newton_t xForceFF = 0_N, wpi::units::newton_t yForceFF = 0_N);
   void SyncSensors();
   void SendSensorsToDash();
   void SetDesiredAngle(wpi::units::degree_t angle);
-  void SetDesiredVelocity(wpi::units::meters_per_second_t velocity, wpi::units::newton_t forceFF);
+  void SetDesiredSpeed(wpi::units::meters_per_second_t speed, wpi::units::newton_t forceFF);
   void DriveStraightVolts(wpi::units::volt_t volts);
   void StopMotors();
   void UpdateSim(wpi::units::second_t deltaTime);
@@ -45,9 +45,9 @@ class SwerveModule {
   wpi::units::meters_per_second_t GetSpeed();
   wpi::units::meters_per_second_t GetDesiredSpeed();
   wpi::units::volt_t GetDriveVoltage();
-  wpi::math::SwerveModuleVelocity GetState();
-  wpi::math::SwerveModuleVelocity GetDesiredState();
-  wpi::math::SwerveModuleVelocity GetCANCoderState();
+  wpi::math::SwerveModuleVelocity GetVelocity();
+  wpi::math::SwerveModuleVelocity GetVelocityWithCanCoderAngle();
+  wpi::math::SwerveModuleVelocity GetDesiredVelocity();
   wpi::units::radian_t GetDrivenRotations();
 
  private:
