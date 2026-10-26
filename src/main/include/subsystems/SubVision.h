@@ -6,9 +6,6 @@
 
 #include "utilities/ICCamera.h"
 
-#include <photon/PhotonCamera.h>
-#include <photon/PhotonPoseEstimator.h>
-#include <photon/simulation/VisionSystemSim.h>
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/fields/Field.hpp>
 #include <wpi/fields/fields.hpp>
@@ -16,6 +13,10 @@
 #include <wpi/math/geometry/Transform3d.hpp>
 #include <wpi/system/Filesystem.hpp>
 #include <wpi/util/interpolating_map.hpp>
+
+#include <photon/PhotonCamera.h>
+#include <photon/PhotonPoseEstimator.h>
+#include <photon/simulation/VisionSystemSim.h>
 
 class SubVision : public wpi::cmd::SubsystemBase {
  public:

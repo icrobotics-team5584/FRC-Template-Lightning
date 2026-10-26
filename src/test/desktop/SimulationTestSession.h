@@ -1,13 +1,14 @@
 #pragma once
 
-#include <cstdint>
-#include <functional>
-#include <stdexcept>
 #include <wpi/commands2/CommandScheduler.hpp>
 #include <wpi/hal/HAL.h>
 #include <wpi/simulation/DriverStationSim.hpp>
 #include <wpi/simulation/SimHooks.hpp>
 #include <wpi/system/RobotController.hpp>
+
+#include <cstdint>
+#include <functional>
+#include <stdexcept>
 
 #include "simulation/SimArena.h"
 

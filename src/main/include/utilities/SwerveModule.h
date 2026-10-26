@@ -1,11 +1,8 @@
 #pragma once
 
-#include <ctre/phoenix6/CANcoder.hpp>
-#include <ctre/phoenix6/TalonFX.hpp>
-#include <memory>
-#include <numbers>
-#include <utilities/ICSparkMax.h>
-#include <utilities/IOSwerve.h>
+#include "utilities/ICSparkMax.h"
+#include "utilities/IOSwerve.h"
+
 #include <wpi/math/controller/PIDController.hpp>
 #include <wpi/math/controller/ProfiledPIDController.hpp>
 #include <wpi/math/controller/SimpleMotorFeedforward.hpp>
@@ -19,6 +16,11 @@
 #include <wpi/units/time.hpp>
 #include <wpi/units/velocity.hpp>
 #include <wpi/units/voltage.hpp>
+
+#include <ctre/phoenix6/CANcoder.hpp>
+#include <ctre/phoenix6/TalonFX.hpp>
+#include <memory>
+#include <numbers>
 
 class SwerveModule {
  public:

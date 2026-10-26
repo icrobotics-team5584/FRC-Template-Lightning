@@ -2,9 +2,10 @@
 
 #include "utilities/Logger.h"
 
+#include <wpi/util/Color.hpp>
+
 #include <functional>
 #include <thread>
-#include <wpi/util/Color.hpp>
 
 wpi::cmd::CommandPtr LEDHelper::SetSolidColour(wpi::util::Color colour) {
   return RunOnce([this, colour] {

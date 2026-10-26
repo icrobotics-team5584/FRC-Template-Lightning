@@ -1,6 +1,7 @@
+#include <wpi/hal/HAL.h>
+
 #include <catch2/catch_session.hpp>
 #include <string_view>
-#include <wpi/hal/HAL.h>
 
 namespace {
 

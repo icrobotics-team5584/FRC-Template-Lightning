@@ -4,9 +4,10 @@
 
 #pragma once
 
-#include <optional>
 #include <wpi/commands2/CommandPtr.hpp>
 #include <wpi/framework/TimedRobot.hpp>
+
+#include <optional>
 
 #include "RobotContainer.h"
 

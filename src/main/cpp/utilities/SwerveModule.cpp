@@ -6,13 +6,14 @@
 
 #include "utilities/BotVars.h"
 #include "utilities/Dashboard.h"
+#include "utilities/IOSwerve.h"
 #include "utilities/KrakenIO.h"
 #include "utilities/NeoIO.h"
 
-#include <iostream>
-#include <utilities/IOSwerve.h>
 #include <wpi/framework/RobotBase.hpp>
 #include <wpi/math/util/MathUtil.hpp>
+
+#include <iostream>
 
 #include "Constants.h"
 

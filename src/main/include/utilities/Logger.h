@@ -1,9 +1,11 @@
 #include "utilities/Dashboard.h"
 #pragma once
 
-#include <array>
-#include <ctre/phoenix6/TalonFX.hpp>
 #include <wpi/commands2/CommandScheduler.hpp>
+#include <wpi/driverstation/Alliance.hpp>
+#include <wpi/driverstation/MatchState.hpp>
+#include <wpi/driverstation/MatchType.hpp>
+#include <wpi/driverstation/RobotState.hpp>
 #include <wpi/math/geometry/Rotation2d.hpp>
 #include <wpi/math/kinematics/SwerveModuleVelocity.hpp>
 #include <wpi/math/trajectory/Trajectory.hpp>
@@ -21,10 +23,8 @@
 #include <wpi/units/velocity.hpp>
 #include <wpi/units/voltage.hpp>
 
-#include "wpi/driverstation/Alliance.hpp"
-#include "wpi/driverstation/MatchState.hpp"
-#include "wpi/driverstation/MatchType.hpp"
-#include "wpi/driverstation/RobotState.hpp"
+#include <array>
+#include <ctre/phoenix6/TalonFX.hpp>
 
 namespace logger {
 void LogFalcon(const std::string& name, ctre::phoenix6::hardware::TalonFX& talonFX);

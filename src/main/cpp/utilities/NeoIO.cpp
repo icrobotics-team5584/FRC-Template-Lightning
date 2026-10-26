@@ -2,9 +2,10 @@
 
 #include "utilities/Dashboard.h"
 
+#include <wpi/math/util/MathUtil.hpp>
+
 #include <rev/SparkMax.h>
 #include <string>
-#include <wpi/math/util/MathUtil.hpp>
 
 #include "Constants.h"
 

@@ -1,11 +1,12 @@
 #pragma once
 
-#include <functional>
 #include <wpi/commands2/Commands.hpp>
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/hardware/led/AddressableLED.hpp>
 #include <wpi/hardware/led/LEDPattern.hpp>
 #include <wpi/units/length.hpp>
+
+#include <functional>
 
 #include "Constants.h"
 

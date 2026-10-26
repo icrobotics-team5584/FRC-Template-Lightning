@@ -1,10 +1,7 @@
 #pragma once
 
-#include <ctre/phoenix6/CANcoder.hpp>
-#include <ctre/phoenix6/TalonFX.hpp>
-#include <memory>
-#include <numbers>
-#include <utilities/IOSwerve.h>
+#include "utilities/IOSwerve.h"
+
 #include <wpi/math/system/Models.hpp>
 #include <wpi/units/angle.hpp>
 #include <wpi/units/angular_velocity.hpp>
@@ -12,6 +9,11 @@
 #include <wpi/units/time.hpp>
 #include <wpi/units/velocity.hpp>
 #include <wpi/units/voltage.hpp>
+
+#include <ctre/phoenix6/CANcoder.hpp>
+#include <ctre/phoenix6/TalonFX.hpp>
+#include <memory>
+#include <numbers>
 
 class KrakenIO : public SwerveIO {
  public:

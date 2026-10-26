@@ -1,12 +1,13 @@
 #pragma once
 
+#include <wpi/units/time.hpp>
+
 #include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
-#include <wpi/units/time.hpp>
 
 namespace simulation {
 namespace detail {

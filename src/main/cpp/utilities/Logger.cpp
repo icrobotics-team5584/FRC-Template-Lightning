@@ -2,9 +2,10 @@
 
 #include "utilities/Dashboard.h"
 
-#include <map>
 #include <wpi/math/kinematics/struct/SwerveModuleVelocityStruct.hpp>
 #include <wpi/nt/StructArrayTopic.hpp>
+
+#include <map>
 
 namespace logger {
 std::map<std::string, wpi::nt::StructArrayPublisher<wpi::math::SwerveModuleVelocity>>

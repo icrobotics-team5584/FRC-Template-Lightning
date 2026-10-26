@@ -3,11 +3,12 @@
 // the WPILib BSD license file in the root directory of this project.
 #pragma once
 
+#include <wpi/commands2/Commands.hpp>
+#include <wpi/math/geometry/Translation3d.hpp>
+
 #include <photon/PhotonCamera.h>
 #include <photon/PhotonPoseEstimator.h>
 #include <photon/simulation/PhotonCameraSim.h>
-#include <wpi/commands2/Commands.hpp>
-#include <wpi/math/geometry/Translation3d.hpp>
 
 class ICCamera {
  public:

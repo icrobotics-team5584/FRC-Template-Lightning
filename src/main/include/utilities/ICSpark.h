@@ -2,9 +2,6 @@
 
 #include "utilities/ICSparkEncoder.h"
 
-#include <rev/SparkBase.h>
-#include <rev/SparkSim.h>
-#include <rev/config/SparkBaseConfigAccessor.h>
 #include <wpi/math/controller/PIDController.hpp>
 #include <wpi/math/trajectory/TrapezoidProfile.hpp>
 #include <wpi/system/Timer.hpp>
@@ -20,6 +17,10 @@
 #include <wpi/units/time.hpp>
 #include <wpi/units/velocity.hpp>
 #include <wpi/util/Alert.hpp>
+
+#include <rev/SparkBase.h>
+#include <rev/SparkSim.h>
+#include <rev/config/SparkBaseConfigAccessor.h>
 
 /**
  * Wrapper around the Rev CANSparkBase class with some convenience features.

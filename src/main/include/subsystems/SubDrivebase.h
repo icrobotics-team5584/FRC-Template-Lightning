@@ -2,9 +2,6 @@
 
 #include "utilities/SwerveModule.h"
 
-#include <ctre/phoenix6/Pigeon2.hpp>
-#include <ctre/phoenix6/core/CorePigeon2.hpp>
-#include <numbers>
 #include <wpi/commands2/CommandPtr.hpp>
 #include <wpi/commands2/Commands.hpp>
 #include <wpi/commands2/SubsystemBase.hpp>
@@ -15,6 +12,10 @@
 #include <wpi/math/geometry/Translation2d.hpp>
 #include <wpi/math/kinematics/SwerveDriveKinematics.hpp>
 #include <wpi/units/angle.hpp>
+
+#include <ctre/phoenix6/Pigeon2.hpp>
+#include <ctre/phoenix6/core/CorePigeon2.hpp>
+#include <numbers>
 
 #include "Constants.h"
 #include "DrivebaseConfig.h"

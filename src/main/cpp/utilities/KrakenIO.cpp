@@ -1,12 +1,14 @@
+#include "utilities/KrakenIO.h"
+
 #include "utilities/Dashboard.h"
+#include "utilities/Logger.h"
+
+#include <wpi/units/angle.hpp>
+#include <wpi/units/math.hpp>
 
 #include <ctre/phoenix6/controls/PositionTorqueCurrentFOC.hpp>
 #include <ctre/phoenix6/core/CoreTalonFX.hpp>
 #include <ctre/phoenix6/signals/SpnEnums.hpp>
-#include <utilities/KrakenIO.h>
-#include <utilities/Logger.h>
-#include <wpi/units/angle.hpp>
-#include <wpi/units/math.hpp>
 
 #include "Constants.h"
 

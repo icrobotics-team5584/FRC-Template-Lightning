@@ -1,7 +1,8 @@
 #pragma once
 
-#include <ctre/phoenix6/CANBus.hpp>
 #include <wpi/hardware/bus/CANPort.hpp>
+
+#include <ctre/phoenix6/CANBus.hpp>
 
 namespace canbus {
 constexpr wpi::CANPort PORT = wpi::CANPort::CAN_S0;

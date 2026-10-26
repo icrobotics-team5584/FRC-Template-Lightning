@@ -1,10 +1,11 @@
 #pragma once
 
-#include <string_view>
 #include <wpi/smartdashboard/Mechanism2d.hpp>
 #include <wpi/smartdashboard/MechanismLigament2d.hpp>
 #include <wpi/units/angle.hpp>
 #include <wpi/util/Color8Bit.hpp>
+
+#include <string_view>
 
 class MechanismCircle2d {
  public:

@@ -2,9 +2,6 @@
 
 #include "utilities/Dashboard.h"
 
-#include <iostream>
-#include <memory>
-#include <numbers>
 #include <wpi/math/controller/PIDController.hpp>
 #include <wpi/math/controller/ProfiledPIDController.hpp>
 #include <wpi/math/controller/SimpleMotorFeedforward.hpp>
@@ -17,6 +14,10 @@
 #include <wpi/units/time.hpp>
 #include <wpi/units/velocity.hpp>
 #include <wpi/units/voltage.hpp>
+
+#include <iostream>
+#include <memory>
+#include <numbers>
 
 class SwerveIO {
  public:

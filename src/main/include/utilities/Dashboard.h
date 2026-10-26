@@ -1,13 +1,14 @@
 #pragma once
 
-#include <memory>
-#include <string_view>
 #include <wpi/backend/NetworkTablesTelemetryBackend.hpp>
 #include <wpi/nt/NetworkTable.hpp>
 #include <wpi/nt/NetworkTableEntry.hpp>
 #include <wpi/nt/NetworkTableInstance.hpp>
 #include <wpi/telemetry/Telemetry.hpp>
 #include <wpi/telemetry/TelemetryRegistry.hpp>
+
+#include <memory>
+#include <string_view>
 
 // Keep existing dashboard keys while using the 2027 NetworkTables/telemetry APIs.
 namespace dashboard {

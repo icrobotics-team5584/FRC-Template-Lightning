@@ -1,8 +1,10 @@
+#include "utilities/ICSparkEncoder.h"
+
 #include "utilities/Dashboard.h"
 
-#include <utilities/ICSparkEncoder.h>
-#include <utility>
 #include <wpi/framework/RobotBase.hpp>
+
+#include <utility>
 
 ICSparkEncoder::ICSparkEncoder(rev::spark::SparkRelativeEncoder& inbuilt) : _inbuilt(inbuilt) {}
 

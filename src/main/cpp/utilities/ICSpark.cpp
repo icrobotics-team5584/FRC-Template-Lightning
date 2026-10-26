@@ -2,14 +2,15 @@
 
 #include "utilities/Dashboard.h"
 
-#include <cstdlib>
-#include <iostream>
-#include <rev/ClosedLoopTypes.h>
 #include <wpi/framework/RobotBase.hpp>
 #include <wpi/simulation/RoboRioSim.hpp>
 #include <wpi/system/RobotController.hpp>
 #include <wpi/units/voltage.hpp>
 #include <wpi/util/MathExtras.hpp>
+
+#include <cstdlib>
+#include <iostream>
+#include <rev/ClosedLoopTypes.h>
 
 ICSpark::ICSpark(rev::spark::SparkBase* spark, rev::spark::SparkRelativeEncoder& inbuiltEncoder,
   rev::spark::SparkBaseConfigAccessor& configAccessor)

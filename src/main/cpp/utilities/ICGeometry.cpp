@@ -2,15 +2,15 @@
 
 #include "utilities/Logger.h"
 
-#include <cmath>
+#include <wpi/driverstation/Alliance.hpp>
+#include <wpi/driverstation/MatchState.hpp>
+#include <wpi/driverstation/MatchType.hpp>
+#include <wpi/driverstation/RobotState.hpp>
 #include <wpi/math/geometry/Pose2d.hpp>
 #include <wpi/units/angle.hpp>
 #include <wpi/units/length.hpp>
 
-#include "wpi/driverstation/Alliance.hpp"
-#include "wpi/driverstation/MatchState.hpp"
-#include "wpi/driverstation/MatchType.hpp"
-#include "wpi/driverstation/RobotState.hpp"
+#include <cmath>
 
 namespace icGeometry {
 wpi::math::Pose2d XPoseFlip(wpi::math::Pose2d pose) {

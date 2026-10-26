@@ -1,7 +1,8 @@
 #include "RobotContainer.h"
 
-#include <wpi/commands2/Commands.hpp>
 #include "subsystems/SubDrivebase.h"
+
+#include <wpi/commands2/Commands.hpp>
 
 RobotContainer::RobotContainer() {
   SubDrivebase::GetInstance().SetDefaultCommand(

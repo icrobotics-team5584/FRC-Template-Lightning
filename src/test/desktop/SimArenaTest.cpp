@@ -1,11 +1,3 @@
-#include <box2d/box2d.h>
-#include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_floating_point.hpp>
-#include <cmath>
-#include <optional>
-#include <stdexcept>
-#include <string>
-#include <vector>
 #include <wpi/commands2/CommandScheduler.hpp>
 #include <wpi/commands2/Commands.hpp>
 #include <wpi/commands2/SubsystemBase.hpp>
@@ -15,6 +7,15 @@
 #include <wpi/simulation/SimHooks.hpp>
 #include <wpi/system/RobotController.hpp>
 #include <wpi/system/Timer.hpp>
+
+#include <box2d/box2d.h>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 #include "ArenaTest.h"
 #include "Robot.h"

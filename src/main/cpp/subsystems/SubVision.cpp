@@ -10,17 +10,18 @@
 #include "utilities/Logger.h"
 #include "utilities/PoseHandler.h"
 
-#include <format>
-#include <photon/estimation/CameraTargetRelation.h>
+#include <wpi/driverstation/Alliance.hpp>
+#include <wpi/driverstation/MatchState.hpp>
+#include <wpi/driverstation/MatchType.hpp>
+#include <wpi/driverstation/RobotState.hpp>
 #include <wpi/framework/RobotBase.hpp>
 #include <wpi/math/util/MathUtil.hpp>
 #include <wpi/system/Timer.hpp>
 
+#include <format>
+#include <photon/estimation/CameraTargetRelation.h>
+
 #include "DrivebaseConfig.h"
-#include "wpi/driverstation/Alliance.hpp"
-#include "wpi/driverstation/MatchState.hpp"
-#include "wpi/driverstation/MatchType.hpp"
-#include "wpi/driverstation/RobotState.hpp"
 
 SubVision::SubVision() {
   // Set dev table for distance based deviance
