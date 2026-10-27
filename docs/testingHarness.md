@@ -72,10 +72,6 @@ Cancellation occurs with scheduling disabled so command cleanup cannot leave a
 replacement command behind. Shutdown restores the previous clock pause mode,
 but cannot restore the previous timestamp. A failed or nested tick requires reset.
 
-WPILib 2027's simulated clock does not go back to zero on reset, and it counts in
-nanoseconds. Check time with `GetElapsedNanoseconds()`, which counts from the
-session's creation or last `Reset()`.
-
 ## Running and interpreting tests
 
 Use the project's WPILib JDK and run `./gradlew build` from the repository root
