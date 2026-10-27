@@ -94,7 +94,8 @@ model {
                 if (toolChain instanceof VisualCpp) {
                     cCompiler.args '/std:c17', '/fp:precise'
                 } else {
-                    cCompiler.args '-std=gnu17', '-ffp-contract=off'
+                    // We don't care about warnings from trusted third-party code. Use -w.
+                    cCompiler.args '-std=gnu17', '-ffp-contract=off', '-w'
                 }
             }
         }
