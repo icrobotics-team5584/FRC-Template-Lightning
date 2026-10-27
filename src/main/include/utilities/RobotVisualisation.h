@@ -1,6 +1,5 @@
 #pragma once
 
-#include "utilities/ICMechanism2d.h"
 #include "utilities/Logger.h"
 
 #include <wpi/smartdashboard/Mechanism2d.hpp>
@@ -17,12 +16,7 @@ class RobotVisualisation {
 
   wpi::Mechanism2d _display{0.75, 0.75};
 
-  /* Sub(Intake)Deploy Visualisation */
-  wpi::MechanismRoot2d* _deployRoot = _display.GetRoot("deployRoot", 0.375, 0.075);
-  wpi::MechanismLigament2d* _deployLigament =
-    _deployRoot->Append<wpi::MechanismLigament2d>("deployLigament", 0.0, 90_deg);
-
-  /* Intake Visualisation */
-  wpi::MechanismRoot2d* _intakeMechRoot = _display.GetRoot("intakeRoot", 0.250, 0.125);
-  MechanismCircle2d _intakeMechWheel{_intakeMechRoot, "intakeCircle", 0.10, 0_deg};
+  wpi::MechanismRoot2d* _exampleSystemRoot = _display.GetRoot("exampleRoot", 0.375, 0.075);
+  wpi::MechanismLigament2d* _exampleSLigament =
+    _exampleSystemRoot->Append<wpi::MechanismLigament2d>("exampleLigament", 0.0, 90_deg);
 };
