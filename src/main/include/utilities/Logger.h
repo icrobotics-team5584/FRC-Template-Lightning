@@ -1,5 +1,6 @@
-#include "utilities/Dashboard.h"
 #pragma once
+
+#include "utilities/Dashboard.h"
 
 #include <wpi/commands2/CommandScheduler.hpp>
 #include <wpi/driverstation/Alliance.hpp>
