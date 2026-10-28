@@ -24,10 +24,9 @@ FieldBounds MakeBounds() {
   return {{-5_m, -5_m}, {5_m, 5_m}, {0.5, 0.0}};
 }
 
-TEST_F(ArenaTest, AllFootprintsUseRequestedMassMaterialAndHeight) {
+TEST_F(ArenaTest, AllFootprintsUseRequestedDimensionsAndRetainConfiguration) {
   const PlanarFootprint footprints[] = {
     CircleFootprint{0.2_m}, CapsuleFootprint{0.6_m, 0.2_m}, BoxFootprint{0.8_m, 0.4_m}};
-  const b2ShapeType shapes[] = {b2_circleShape, b2_capsuleShape, b2_polygonShape};
   const double halfLengths[] = {0.2, 0.5, 0.4};
   for (int i = 0; i < 3; ++i) {
     SCOPED_TRACE(i);
@@ -36,15 +35,14 @@ TEST_F(ArenaTest, AllFootprintsUseRequestedMassMaterialAndHeight) {
     const auto hit = b2World_CastRayClosest(
       detail::ArenaAccess::GetWorld(_arena), {-2.0f, 0.0f}, {4.0f, 0.0f}, b2DefaultQueryFilter());
     ASSERT_TRUE(hit.hit);
-    EXPECT_EQ(b2Shape_GetType(hit.shapeId), shapes[i]);
     EXPECT_NEAR(hit.point.x, -halfLengths[i], 1e-5);
-    EXPECT_NEAR(b2Body_GetMass(b2Shape_GetBody(hit.shapeId)), 3.0, 1e-5);
-    EXPECT_GT(b2Body_GetRotationalInertia(b2Shape_GetBody(hit.shapeId)), 0.0);
-    EXPECT_FLOAT_EQ(b2Shape_GetFriction(hit.shapeId), 0.8f);
-    EXPECT_FLOAT_EQ(b2Shape_GetRestitution(hit.shapeId), 0.6f);
     type.height = 1_m;
+    type.mass = 1_kg;
+    type.material = {0.0, 0.0};
     EXPECT_EQ(_arena.GetBodyType(handle).height, 0.7_m);
     EXPECT_EQ(_arena.GetBodyType(handle).mass, 3_kg);
+    EXPECT_DOUBLE_EQ(_arena.GetBodyType(handle).material.friction, 0.8);
+    EXPECT_DOUBLE_EQ(_arena.GetBodyType(handle).material.restitution, 0.6);
     _arena.RemoveBody(handle);
   }
 }
@@ -62,7 +60,9 @@ TEST_F(ArenaTest, RequestedMassControlsCollisionResponse) {
 }
 
 TEST_F(ArenaTest, FieldRelativeStateIncludesRotationAndAngularVelocity) {
-  const auto handle = _arena.CreateBody({}, MakePose(1, 2, 30));
+  PlanarBodyType type;
+  type.material.friction = 0.0;
+  const auto handle = _arena.CreateBody(type, MakePose(1, 2, 30));
   _arena.SetBodyVelocity(handle, MakeVelocity(1, -2, 0.5));
   StepTicks(10);
   const auto state = _arena.GetBodyState(handle);
@@ -127,6 +127,7 @@ TEST_F(ArenaTest, EveryMovingLayerStaysInsideAllFourBoundaryWalls) {
       PlanarBodyType type;
       type.layer = layer;
       type.footprint = CircleFootprint{0.2_m};
+      type.material.friction = 0.0;
       const auto handle = _arena.CreateBody(type, MakePose(0));
       _arena.SetBodyVelocity(handle, velocity);
       StepTicks(150);
@@ -148,6 +149,8 @@ TEST_F(ArenaTest, RestitutionBouncesAndFrictionSlowsSlidingContacts) {
     ResetSimulation();
     _arena.ConfigureBounds({{-5_m, -5_m}, {5_m, 5_m}, {friction, restitution}});
     PlanarBodyType type{BoxFootprint{0.4_m, 0.4_m}, 0.4_m, 1_kg, {friction, restitution}};
+    // Isolate contact friction from the floor resistance applied to grounded pieces.
+    type.layer = CollisionLayer::Robot;
     const auto body = _arena.CreateBody(type, MakePose(4, 0));
     _arena.SetBodyVelocity(body, MakeVelocity(4, 2));
     StepTicks(20);

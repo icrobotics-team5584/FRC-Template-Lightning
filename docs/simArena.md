@@ -130,9 +130,247 @@ within Â±1,000 rad/s; Box2D also limits speed and per-step rotation internally.
 Static elements require valid mass metadata but have no simulated moving mass.
 
 This is top-down rigid-body physics: height is stored metadata and does not
-disable collisions. Friction acts at contacts, not as floor rolling resistance.
+disable collisions. Friction acts at contacts, separately from floor resistance.
 Box2D mixes contact friction geometrically and restitution by taking the greater
 value; bounce only applies above its restitution speed threshold. Bodies can
 rotate and sleep. Swept collision detection helps prevent wall tunnelling, but
 very fast dynamic contacts and extreme size/mass ratios still have solver limits.
 There are no airborne pieces, arbitrary concave meshes, or full 3D contacts.
+
+## Grounded piece floor resistance
+
+### Watch it in normal desktop simulation
+
+Run `./gradlew simulateNative` with the WPILib bundled JDK. `Robot::SimulationInit()`
+creates a live game piece, and the normal `SimulationPeriodic()` loop steps its
+physics and publishes the completed state. No test or recorded replay is needed.
+
+In the Simulation GUI, open the NetworkTables view and expand `SmartDashboard`
+then `Physics Demo`. Open the `Field` Field2d widget to see the `Game Piece` object.
+The demo is a uniform solid sphere of radius 0.2 m, height 0.4 m and mass 1 kg.
+It starts stationary at (1 m, 2 m). Set `Launch` to true to launch it;
+the request resets itself to false. Change `Launch speed (mps)` (default 4) and
+`Friction` (default 0.5) and `Rolling resistance` (default 0.05), then launch again
+to compare. `Start rolling` defaults to true and supplies spin matching the launch
+speed; turn it off to start without spin and watch sliding turn into rolling.
+`Yaw speed (radps)` (default 0) adds top-down spin on launch, and
+`Yaw velocity (radps)` displays the live spin rate. For a spin-only comparison,
+set launch speed to zero, yaw speed to 4 and change friction between launches.
+`Motion` reports `Sliding`, `Rolling`, `Spinning` or `Stopped`; `Slip speed (mps)` and
+`Rolling spin Y (radps)` show the contact slip and horizontal rolling spin.
+Position, velocity and distance update from the real arena body each loop. Physics advances
+while the simulated robot is disabled too. Invalid inputs report an error in
+`Status` and preserve the previous piece. Relaunching replaces only the demo
+piece, preserving other arena bodies; an arena reset recreates a stationary piece.
+
+The demo is initialised only by the simulation callback, never during real-robot
+startup. It is an isolated game-piece example; it does not connect the drivebase
+to chassis physics or populate a full field.
+
+### Sliding pieces
+
+`PlanarBodyType::material.friction` is used for both body contacts and floor
+resistance. For a sliding-only grounded piece, deceleration is `friction * 9.80665` m/sÂ².
+With the default friction of 0.5, a piece launched at 4 m/s stops in about
+0.82 seconds after travelling 1.63 metres. Set friction to zero for free movement.
+The existing finite [0, 100] friction range applies; invalid values fail at body
+creation. The setting is copied with the type; floor resistance only affects
+`GroundedPiece` bodies.
+Robots need their own wheel/traction model; static elements never move.
+
+The arena reduces speed along the current travel direction, half before and half
+after each 20 ms physics step. It clamps at zero so resistance cannot reverse a
+piece. This preserves collision-induced changes in direction. It approximates
+constant sliding deceleration, independently of mass. Sharing the object's
+friction coefficient for the floor is a simplifying assumption; it does
+not model static sticking under sustained forces.
+Stopping within a partial step has timestep-scale error. Boxes, capsules and
+circles without a sphere-rolling configuration retain this sliding-only model.
+
+For example:
+
+```cpp
+pieceType.material.friction = 0.2;  // About 1.96 m/s^2 of floor deceleration.
+```
+
+Calibrate with a real coast-down test. Given initial speed `v` and stopping
+distance `d`, choose `friction = v*v / (2*d*9.80665)`; alternatively use
+`v/(t*9.80665)` for stopping time `t`. Changing it also changes body-contact
+friction. Check several speeds and repeat on the actual surface. This simple
+sliding model does not establish the rolling resistance of a real game piece.
+
+### Solid spheres: rolling and sliding
+
+Enable `PlanarBodyType::sphereRolling = SolidSphereRollingConfig{0.05}` for a
+circular `GroundedPiece`. Other footprints and layers reject this configuration.
+The footprint radius is the sphere radius; uniform solid-sphere inertia is
+`2/5 * mass * radius^2`, including the yaw inertia used by Box2D. Height remains
+metadata. The demo uses a height equal to the diameter.
+
+Rolling spin is stored separately from yaw. `SetBodyVelocity` changes travel
+and yaw velocity without changing horizontal rolling spin, so a push can cause
+sliding. `SetSphereRollingVelocity(handle, omegaX, omegaY)` sets horizontal-axis
+spin in field coordinates. For pure rolling, set `omegaX = -vy/radius` and
+`omegaY = vx/radius`; both default to zero on creation. `GetBodyState` reports
+these values and `isSliding` in its optional `sphereRolling` state.
+
+The floor-contact slip vector is `(vx - radius*omegaY, vy + radius*omegaX)`.
+Slip magnitude above **0.001 m/s** counts as sliding, regardless of travel speed.
+While slipping, friction opposes this vector and transfers motion between travel
+and spin, using solid-sphere inertia. It never applies enough sliding impulse to
+overshoot the rolling condition. A sphere launched at 4 m/s without spin reaches
+rolling at approximately `5/7 * 4 = 2.86 m/s` when rolling resistance is zero.
+Backspin and spin-only launches can change travel direction as spin supplies
+motion; friction still dissipates energy. Zero sliding friction cannot remove slip.
+
+Once rolling, the separate resistance coefficient gives an effective
+deceleration of `resistance * 9.80665` m/sÂ², reducing travel and rolling spin
+together until stopped. Values must be finite in [0, 100]; zero disables rolling
+resistance. The default 0.05 is a tunable placeholder, not a measured carpet
+value. A rolling launch at 4 m/s then coasts for about 8.16 seconds over 16.32 m.
+The demo arena is open, so the piece can travel beyond the field image.
+
+Box2D collisions can change travel velocity without matching horizontal spin,
+automatically causing slip again. Numerical slip within 0.001 m/s is matched
+with a small dissipative impulse. Resistance is applied around each 20 ms world
+step, so transitions and stopping distances have timestep-scale error. Rolling
+resistance is an effective coast-down model, not a full carpet deformation model;
+3D contact spin transfer and airborne motion are not simulated.
+Both coefficients still need coast-down and slip measurements on real hardware.
+
+### Carpet drift and top-down yaw
+
+Solid spheres use a reduced carpet-contact approximation. Set
+`SolidSphereRollingConfig::contactOffsetRatio` (finite, in [0, 0.5], default 0.2)
+to tune the effective forward contact offset as a fraction of sphere radius.
+This is an unmeasured effective contact parameter, not a measured patch radius.
+Zero represents point contact and disables sphere yaw resistance and drift.
+
+During rolling, friction at a forward contact opposes yaw-induced sideways
+slip. The bottom contact supplies a reaction that maintains rolling. Together
+these change travel direction, horizontal spin and yaw. Positive yaw while
+travelling along +X bends towards -Y; reversing yaw mirrors the curve.
+Slower travel changes heading more for the same sideways impulse. There is no
+artificial rule that faster travel cancels yaw sooner.
+
+For maintenance, the independently derived impulse model uses sphere inertia
+factor `k = 0.4`, offset `d = R * contactOffsetRatio`, and contact height ratio
+`c = sqrt(1 - (d/R)^2)`. A front lateral impulse per mass `j` produces
+`deltaV = j*(1-c)/(1+k)` and `deltaYaw = d*j/(k*R^2)`; the bottom reaction
+is `-j*(k+c)/(1+k)`. The sum of both impulse magnitudes is bounded by
+`friction*g*dt`. Contact compliance is
+`C = (1-c)^2/(1+k) + d^2/(k*R^2)`. Bound `abs(j)` by `abs(d*yaw)/C` so
+energy change `j*d*yaw + 0.5*j*j*C` cannot be positive. Horizontal rolling
+spin follows the resulting travel velocity. The perpendicular acceleration is
+integrated as a speed-preserving rotation with angle `deltaV/speed`; this removes
+the travel-energy increase from adding a transverse velocity directly. The
+impulse and reaction expressions specify the differential model rather than an
+exact finite impulse after that integration. This includes the reaction torque;
+a sideways force alone would give an incorrect result.
+
+Below 0.001 m/s travel, a symmetric patch dissipates yaw with mean lever arm
+`2*d/3`, without creating translation. During centre-contact sliding, a reduced symmetric contact patch shares friction
+between sliding and twisting. With mean radius `r = 2*d/3`, define
+`twistSpeed = spinFrictionScale*r*abs(yaw)` and
+`combinedSlip = hypot(centreSlip, twistSpeed)`. Sliding acceleration is
+`friction*g*centreSlip/combinedSlip`; yaw deceleration is
+`friction*g*spinFrictionScale*twistSpeed/combinedSlip*r/(k*R^2)`.
+The scale defines an anisotropic dissipation metric: it appears in both
+the generalized twist speed and the yaw response, so small-twist torque scales
+quadratically while twist-dominated torque scales linearly. Both impulses oppose
+their contact motion and clamp before reversing it.
+Sliding therefore no longer disables yaw drag, and twisting consumes some of
+the same friction budget as slip recovery. This is an approximation to a contact
+patch, not a resolved pressure distribution. Once centre slip is removed,
+remaining time uses the rolling drift model. Contact deformation history and
+detailed 3D collision torques remain unresolved. This reduced model needs measured trajectories,
+spin-down and contact parameters before claiming agreement with a particular ball.
+
+The physical motivation is the forward carpet contact described by
+[Zengel and Tamer, The drift motion of a spinning ball on carpet (2023)](https://www.aapt.org/Publications/ajp_january2023.cfm),
+DOI 10.1119/5.0099316. Only the publisher summary was consulted; the equations
+above are our reduced approximation, not a reproduction of that paper's solver.
+
+Non-sphere circles, capsules and boxes retain the simpler yaw drag:
+`friction * 9.80665 / sqrt(I/m)` rad/s², clamped at zero. Robots and static
+bodies receive no floor drag. Zero friction disables yaw drag for every shape.
+
+In the native demo, set `Launch speed (mps)` to 4, `Yaw speed (radps)` to 20,
+`Friction` to 0.5, `Rolling resistance` to 0.05 and `Contact offset ratio` to
+0.2, leave `Start rolling` true, and set `Launch` true. Compare with zero or
+negative yaw, then lower the travel speed. The `Field` widget shows `Game Piece` and a `Path` trail of the
+latest 500 movement samples, spaced at least 5 mm apart; Y position and velocity
+are also published. Relaunch clears the trail; stopping preserves it. The ball
+is a circle at its physical radius, and the trail is a thin cyan line. Native
+simulation tasks apply `config/simulation/field-display.json` to the local
+`simgui.json` without replacing unrelated window settings. These display styles
+are restored on each launch; keep durable changes in that configuration file. Small realistic contact offsets can produce subtle curves.
+
+The white radial `Spin indicator` shows top-down yaw on the otherwise symmetric
+ball marker. `Travel direction (deg)` shows velocity heading relative to +X;
+`Travel direction valid` is false when speed is at most 0.001 m/s, at which point
+the last heading is retained. `Lateral drift (cm)` measures Y displacement from
+the launch line, and `Speed (mps)` shows total travel speed. Changing launch
+settings takes effect on the next `Launch` request.
+
+Carpet spin-contact impulses use `SolidSphereRollingConfig::spinFrictionScale`
+(default 0.5, finite in [0, 1]) as an explicit unmeasured tuning value: yaw decays more gradually, and lateral impulses
+are reduced together with it. Straight rolling resistance is unchanged.
+The demo exposes this as `Spin friction scale`; zero disables yaw contact drag
+and rolling drift. Sliding still exchanges travel speed and horizontal spin. Real spin-down measurements are still required.
+
+The following measurements predate that tuning change and are historical only.
+A diagnostic sweep in `incidental/CarpetDriftProbe.cpp` prints the approximation's
+outputs with default friction, rolling resistance and contact offset. At 4 m/s
+and 4 rad/s yaw, displacement is about -1.49 cm after 1 second and -9.05 cm when
+stopped. At 0.5 m/s and 20 rad/s yaw, it is only about -0.93 cm when stopped,
+after 25.5 cm of forward travel. These are numerical observations, not measured
+carpet behaviour or calibration targets. Small bends can be difficult to see
+on a full-field display. Run the probe using the skill's incidental opt-in
+command; normal builds exclude it.
+
+## Remaining realism priorities
+
+1. **Connect drivebase motion to an arena body.** Current drivebase simulation
+   derives motion from module kinematics; it does not yet create or drive a robot
+   body. Wheel forces, traction and collisions must affect the physical chassis
+   pose before arena collisions can constrain the driven robot.
+2. **Use physical pose for sensor truth.** Feed simulated gyro and vision from
+   the chassis physics, while encoders measure wheel motion. Vision simulation
+   already exists but currently receives the odometry-based simulated pose;
+   separating these allows realistic errors from slipping and collisions.
+3. **Populate the field.** Create measured field boundaries, obstacles, bumper
+   geometry and piece starting positions in production, with repeatable resets.
+   The arena supports these bodies; the desktop demo currently adds only one piece.
+4. **Add possession and release.** Model intake reach and timing, held pieces,
+   beam breaks and release velocity for the actual mechanisms. Grounded bodies
+   alone cannot establish whether a robot successfully collected a piece.
+5. **Tune against measurements.** Measure floor coast-down, spin-down, bounce,
+   mass and dimensions. Sliding-to-rolling transitions now exist for solid spheres;
+   yaw resistance now exists too. Other rolling shapes still need modelling when relevant.
+6. **Connect motor load and electrical limits.** Wheel/contact forces and total
+   current should influence motor motion and battery voltage. Independent motor
+   models alone cannot capture pushing loads or shared battery sag.
+
+Airborne flight, landing bounce, ramps and height clearance are additional needs
+when the game or mechanism depends on them. Implement the relevant behaviour
+rather than assuming a complete 3D engine is necessary. Validate against measured
+robot/piece trajectories; a repeatable simulation alone does not prove realism.
+
+Solid spheres enable Box2D fast rotation because their collision footprint is
+unchanged by yaw. This prevents the engine angular-speed limit from silently
+reducing high requested spin (such as 200 rad/s). Other shapes retain the limit.
+
+### Evidence and calibration limits
+
+The shared slip/twist allocation and speed-preserving turning have regression
+coverage for dissipation, unchanged travel speed without rolling drag, zero spin
+friction and invalid parameters. They do not validate a particular real carpet.
+The independent Cross experiment cited above used a 22 mm golf ball, roughly
+0.86 m/s initial travel and 103 rad/s spin, with measured travel deceleration
+0.50 ± 0.01 m/s², moving spin deceleration 54 ± 1 rad/s² and stationary spin
+deceleration 45 ± 1 rad/s². These are useful future calibration observations,
+not default constants for the 200 mm demo sphere. The current reduced contact
+laws have not been fitted to that dataset and do not reproduce its different
+moving/stationary torque rates automatically. A stronger curve cannot be justified
+merely by increasing yaw or choosing an arbitrary steering gain.

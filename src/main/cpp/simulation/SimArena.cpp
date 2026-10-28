@@ -3,6 +3,7 @@
 #include <frc/RobotBase.h>
 #include <frc/Timer.h>
 
+#include <algorithm>
 #include <box2d/box2d.h>
 #include <chrono>
 #include <cmath>
@@ -22,6 +23,9 @@ constexpr double MIN_DIMENSION = 0.001;
 constexpr double MAX_DIMENSION = 1000.0;
 constexpr double MAX_COORDINATE = 10000.0;
 constexpr float WALL_THICKNESS = 1.0f;
+constexpr double GRAVITY_METRES_PER_SECOND_SQUARED = 9.80665;
+constexpr double SOLID_SPHERE_INERTIA_FACTOR = 0.4;
+constexpr double SLIP_SPEED_TOLERANCE = 0.001;
 constexpr std::uint64_t STATIC_CATEGORY = 1;
 constexpr std::uint64_t ROBOT_CATEGORY = 2;
 constexpr std::uint64_t PIECE_CATEGORY = 4;
@@ -123,15 +127,175 @@ struct SimArena::World {
   struct Body {
     b2BodyId id;
     PlanarBodyType type;
+    // Surface speeds caused by horizontal rolling spin: (radius * omegaY, -radius * omegaX).
+    double rollingX = 0.0;
+    double rollingY = 0.0;
   };
 
-  const Body& GetBody(std::uint64_t value) const {
+  Body& GetBody(std::uint64_t value) {
     const auto found = bodies.find(value);
     if (found == bodies.end()) {
       throw std::invalid_argument(
         "SimArena: body handle is invalid, removed, or from another world");
     }
     return found->second;
+  }
+
+  // A reduced carpet contact: front friction and the bottom rolling reaction
+  // change travel, horizontal spin and yaw together. See docs/simArena.md.
+  void ApplyCarpetDrift(Body& body, double& vx, double& vy, double duration) {
+    const double ratio = body.type.sphereRolling->contactOffsetRatio;
+    const double omega = b2Body_GetAngularVelocity(body.id);
+    const double budget = body.type.sphereRolling->spinFrictionScale * body.type.material.friction *
+                          GRAVITY_METRES_PER_SECOND_SQUARED * duration;
+    if (ratio == 0.0 || omega == 0.0 || budget == 0.0) {
+      return;
+    }
+    const double radius = std::get<CircleFootprint>(body.type.footprint).radius.value();
+    const double offset = radius * ratio;
+    const double speed = std::hypot(vx, vy);
+    double nextOmega;
+    if (speed <= SLIP_SPEED_TOLERANCE) {
+      // With no travel direction, use a symmetric circular patch. It dissipates
+      // pure spin without inventing sideways motion (mean radius = 2/3 offset).
+      const double reduction =
+        budget * (2.0 / 3.0) * offset / (SOLID_SPHERE_INERTIA_FACTOR * radius * radius);
+      nextOmega = std::copysign(std::max(0.0, std::abs(omega) - reduction), omega);
+    } else {
+      const double heightRatio = std::sqrt(1.0 - ratio * ratio);
+      const double response = (1.0 - heightRatio) / (1.0 + SOLID_SPHERE_INERTIA_FACTOR);
+      const double reactionRatio =
+        (SOLID_SPHERE_INERTIA_FACTOR + heightRatio) / (1.0 + SOLID_SPHERE_INERTIA_FACTOR);
+      const double yawResponse = offset / (SOLID_SPHERE_INERTIA_FACTOR * radius * radius);
+      const double compliance = (1.0 - heightRatio) * response + offset * yawResponse;
+      // Bound both front friction and bottom reaction by the shared friction
+      // budget. Stopping the contact slip bounds the impulse's energy loss.
+      const double impulse = -std::copysign(
+        std::min(std::abs(offset * omega) / compliance, budget / (1.0 + reactionRatio)), omega);
+      const double change = impulse * response;
+      // Integrate the perpendicular acceleration as a turn, preserving travel
+      // speed. Adding a transverse velocity directly creates timestep-dependent
+      // travel energy, most noticeably just before stopping.
+      const double turn = change / speed;
+      const double oldX = vx;
+      vx = oldX * std::cos(turn) - vy * std::sin(turn);
+      vy = oldX * std::sin(turn) + vy * std::cos(turn);
+      nextOmega = omega + impulse * yawResponse;
+      if (std::abs(nextOmega) < 1e-6) {
+        nextOmega = 0.0;
+      }
+    }
+    b2Body_SetAngularVelocity(body.id, static_cast<float>(nextOmega));
+  }
+
+  // Exchanges linear motion and rolling spin while a sphere slips. Solid-sphere
+  // inertia is 2/5*m*r^2, so each friction impulse changes rolling surface speed
+  // by 5/2 times its change in travel speed, in the opposite direction.
+  void ApplySphereResistance(Body& body, units::second_t duration) {
+    const auto velocity = b2Body_GetLinearVelocity(body.id);
+    double vx = velocity.x;
+    double vy = velocity.y;
+    const double slipX = vx - body.rollingX;
+    const double slipY = vy - body.rollingY;
+    const double slip = std::hypot(slipX, slipY);
+    double rollingTime = duration.value();
+    if (slip > SLIP_SPEED_TOLERANCE) {
+      const double frictionAcceleration =
+        body.type.material.friction * GRAVITY_METRES_PER_SECOND_SQUARED;
+      if (frictionAcceleration == 0.0) {
+        return;
+      }
+      const double radius = std::get<CircleFootprint>(body.type.footprint).radius.value();
+      const auto& contact = *body.type.sphereRolling;
+      const double meanRadius = (2.0 / 3.0) * radius * contact.contactOffsetRatio;
+      const double omega = b2Body_GetAngularVelocity(body.id);
+      const double twistSpeed = contact.spinFrictionScale * meanRadius * std::abs(omega);
+      const double combinedSlip = std::hypot(slip, twistSpeed);
+      // A reduced symmetric patch shares friction between sliding and twisting.
+      // The two fractions' squared sum is at most one; neither gets a second
+      // full friction budget. Each impulse opposes its own contact motion.
+      const double acceleration = frictionAcceleration * slip / combinedSlip;
+      if (acceleration == 0.0) {
+        return;  // Extremely small valid friction can underflow; avoid dividing by zero.
+      }
+      const double matchingChange = slip / (1.0 + 1.0 / SOLID_SPHERE_INERTIA_FACTOR);
+      const double change = std::min(acceleration * rollingTime, matchingChange);
+      const double changeX = change * slipX / slip;
+      const double changeY = change * slipY / slip;
+      vx -= changeX;
+      vy -= changeY;
+      body.rollingX += changeX / SOLID_SPHERE_INERTIA_FACTOR;
+      body.rollingY += changeY / SOLID_SPHERE_INERTIA_FACTOR;
+      // Only apply rolling resistance for time remaining after slip is removed.
+      const double slidingTime = change / acceleration;
+      const double yawReduction = frictionAcceleration * contact.spinFrictionScale * twistSpeed /
+                                  combinedSlip * meanRadius /
+                                  (SOLID_SPHERE_INERTIA_FACTOR * radius * radius) * slidingTime;
+      b2Body_SetAngularVelocity(body.id,
+        static_cast<float>(std::copysign(std::max(0.0, std::abs(omega) - yawReduction), omega)));
+      rollingTime = change == matchingChange ? rollingTime - slidingTime : 0.0;
+    }
+    if (rollingTime > 0.0) {
+      // Remove tiny numerical slip by exchanging a little travel speed and spin.
+      // This correction cannot add energy.
+      const double correctionX = (vx - body.rollingX) / (1.0 + 1.0 / SOLID_SPHERE_INERTIA_FACTOR);
+      const double correctionY = (vy - body.rollingY) / (1.0 + 1.0 / SOLID_SPHERE_INERTIA_FACTOR);
+      vx -= correctionX;
+      vy -= correctionY;
+      const double speed = std::hypot(vx, vy);
+      const double reduction =
+        body.type.sphereRolling->resistance * GRAVITY_METRES_PER_SECOND_SQUARED * rollingTime;
+      const double scale = speed == 0.0 ? 0.0 : std::max(0.0, speed - reduction) / speed;
+      vx *= scale;
+      vy *= scale;
+      ApplyCarpetDrift(body, vx, vy, rollingTime);
+      body.rollingX = vx;
+      body.rollingY = vy;
+    }
+    b2Body_SetLinearVelocity(body.id, {static_cast<float>(vx), static_cast<float>(vy)});
+  }
+
+  // Slows top-down spin without reversing it. The effective friction radius comes
+  // from mass and inertia; it approximates the floor contact rather than its exact shape.
+  void ApplyYawResistance(const Body& body, units::second_t duration) {
+    const double omega = b2Body_GetAngularVelocity(body.id);
+    if (omega == 0.0 || body.type.material.friction == 0.0) {
+      return;
+    }
+    const double mass = b2Body_GetMass(body.id);
+    const double inertia = b2Body_GetRotationalInertia(body.id);
+    const double effectiveRadius = std::sqrt(inertia / mass);
+    const double reduction = body.type.material.friction * GRAVITY_METRES_PER_SECOND_SQUARED *
+                             duration.value() / effectiveRadius;
+    const double remainingSpeed = std::max(0.0, std::abs(omega) - reduction);
+    b2Body_SetAngularVelocity(body.id, static_cast<float>(std::copysign(remainingSpeed, omega)));
+  }
+
+  // Applies floor resistance only to grounded pieces. Non-spheres keep the
+  // sliding-only model; robot traction remains the drivebase model's job.
+  void ApplyFloorResistance(units::second_t duration) {
+    for (auto& [handle, body] : bodies) {
+      if (body.type.layer != CollisionLayer::GroundedPiece) {
+        continue;
+      }
+      if (body.type.sphereRolling) {
+        ApplySphereResistance(body, duration);
+        continue;
+      }
+      ApplyYawResistance(body, duration);
+      if (body.type.material.friction == 0.0) {
+        continue;
+      }
+      const auto velocity = b2Body_GetLinearVelocity(body.id);
+      const double speed = std::hypot(velocity.x, velocity.y);
+      if (speed == 0.0) {
+        continue;
+      }
+      const double reduction =
+        body.type.material.friction * GRAVITY_METRES_PER_SECOND_SQUARED * duration.value();
+      const auto scale = static_cast<float>(std::max(0.0, speed - reduction) / speed);
+      b2Body_SetLinearVelocity(body.id, {velocity.x * scale, velocity.y * scale});
+    }
   }
 
   World() {
@@ -240,6 +404,15 @@ BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const frc::Pose2d& p
   RequireRange(type.height.value(), MIN_DIMENSION, MAX_DIMENSION, "height (m)");
   RequireRange(type.mass.value(), 0.001, 100000.0, "mass (kg)");
   ValidateMaterial(type.material);
+  if (type.sphereRolling) {
+    if (type.layer != CollisionLayer::GroundedPiece ||
+        !std::holds_alternative<CircleFootprint>(type.footprint)) {
+      throw std::invalid_argument("SimArena: sphere rolling requires a circular grounded piece");
+    }
+    RequireRange(type.sphereRolling->resistance, 0.0, 100.0, "rolling resistance");
+    RequireRange(type.sphereRolling->contactOffsetRatio, 0.0, 0.5, "carpet contact offset ratio");
+    RequireRange(type.sphereRolling->spinFrictionScale, 0.0, 1.0, "carpet spin friction scale");
+  }
   const auto filter = MakeFilter(type.layer);
   RequireRange(pose.X().value(), -MAX_COORDINATE, MAX_COORDINATE, "spawn X (m)");
   RequireRange(pose.Y().value(), -MAX_COORDINATE, MAX_COORDINATE, "spawn Y (m)");
@@ -252,6 +425,8 @@ BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const frc::Pose2d& p
   definition.rotation = b2MakeRot(static_cast<float>(pose.Rotation().Radians().value()));
   // Swept checks help fast-moving bodies hit static walls between steps.
   definition.isBullet = definition.type == b2_dynamicBody;
+  // A sphere has a rotation-invariant collision outline; preserve requested fast yaw.
+  definition.allowFastRotation = type.sphereRolling.has_value();
   if (_world->bounds) {
     const b2Transform transform{definition.position, definition.rotation};
     const auto aabb = std::visit(
@@ -291,6 +466,13 @@ BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const frc::Pose2d& p
   const auto body = b2CreateBody(_world->id, &definition);
   try {
     CreateShape(body, shapeDefinition, geometry);
+    if (type.sphereRolling) {
+      auto massData = b2Body_GetMassData(body);
+      const double radius = std::get<CircleFootprint>(type.footprint).radius.value();
+      massData.rotationalInertia =
+        static_cast<float>(SOLID_SPHERE_INERTIA_FACTOR * type.mass.value() * radius * radius);
+      b2Body_SetMassData(body, massData);
+    }
     _world->bodies.emplace(handle._value, World::Body{body, type});
   } catch (...) {
     b2DestroyBody(body);
@@ -311,13 +493,21 @@ void SimArena::RemoveBody(BodyHandle handle) {
 
 PlanarBodyState SimArena::GetBodyState(BodyHandle handle) const {
   RequireRunning();
-  const auto body = _world->GetBody(handle._value).id;
-  const auto position = b2Body_GetPosition(body);
-  const auto velocity = b2Body_GetLinearVelocity(body);
+  const auto& body = _world->GetBody(handle._value);
+  const auto position = b2Body_GetPosition(body.id);
+  const auto velocity = b2Body_GetLinearVelocity(body.id);
+  std::optional<SphereRollingState> rolling;
+  if (body.type.sphereRolling) {
+    const double radius = std::get<CircleFootprint>(body.type.footprint).radius.value();
+    rolling = SphereRollingState{units::radians_per_second_t{-body.rollingY / radius},
+      units::radians_per_second_t{body.rollingX / radius},
+      std::hypot(velocity.x - body.rollingX, velocity.y - body.rollingY) > SLIP_SPEED_TOLERANCE};
+  }
   return {{units::meter_t{position.x}, units::meter_t{position.y},
-            frc::Rotation2d{units::radian_t{b2Rot_GetAngle(b2Body_GetRotation(body))}}},
+            frc::Rotation2d{units::radian_t{b2Rot_GetAngle(b2Body_GetRotation(body.id))}}},
     {units::meters_per_second_t{velocity.x}, units::meters_per_second_t{velocity.y},
-      units::radians_per_second_t{b2Body_GetAngularVelocity(body)}}};
+      units::radians_per_second_t{b2Body_GetAngularVelocity(body.id)}},
+    rolling};
 }
 
 PlanarBodyType SimArena::GetBodyType(BodyHandle handle) const {
@@ -339,13 +529,31 @@ void SimArena::SetBodyVelocity(BodyHandle handle, const frc::ChassisSpeeds& velo
   b2Body_SetAngularVelocity(body.id, static_cast<float>(velocity.omega.value()));
 }
 
+void SimArena::SetSphereRollingVelocity(
+  BodyHandle handle, units::radians_per_second_t omegaX, units::radians_per_second_t omegaY) {
+  RequireRunning();
+  auto& body = _world->GetBody(handle._value);
+  if (!body.type.sphereRolling) {
+    throw std::invalid_argument("SimArena: horizontal rolling spin requires a solid sphere");
+  }
+  const double radius = std::get<CircleFootprint>(body.type.footprint).radius.value();
+  RequireRange(omegaX.value() * radius, -400.0, 400.0, "rolling surface Y speed (m/s)");
+  RequireRange(omegaY.value() * radius, -400.0, 400.0, "rolling surface X speed (m/s)");
+  body.rollingX = omegaY.value() * radius;
+  body.rollingY = -omegaX.value() * radius;
+  b2Body_SetAwake(body.id, true);
+}
+
 void SimArena::Step() {
   if (frc::RobotBase::IsReal()) {
     return;
   }
   RequireRunning();
   const auto started = std::chrono::steady_clock::now();
+  // Half before and half after keeps coast-down distance close to continuous motion.
+  _world->ApplyFloorResistance(ROBOT_PERIOD / 2);
   b2World_Step(_world->id, static_cast<float>(ROBOT_PERIOD.value()), PHYSICS_SUBSTEPS);
+  _world->ApplyFloorResistance(ROBOT_PERIOD / 2);
   ++_tick;
   _lastTickWallTime = units::second_t{
     std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()};

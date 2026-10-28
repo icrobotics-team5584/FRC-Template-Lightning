@@ -41,6 +41,9 @@ def deployArtifact = deploy.targets.roborio.artifacts.frcCpp
 // Set this to true to enable desktop support.
 def includeDesktopSupport = true
 
+// Incidental checks are compiled and run only with -PincludeIncidentalTests=true.
+def includeIncidentalTests = project.findProperty('includeIncidentalTests') == 'true'
+
 // Set to true to run simulation in debug mode
 wpi.cpp.debugSimulation = false
 
@@ -48,6 +51,34 @@ wpi.cpp.debugSimulation = false
 wpi.sim.addGui().defaultEnabled = true
 // Enable DS but not by default
 wpi.sim.addDriverstation()
+
+// Keep per-machine window layouts local, but use the demo's line/marker styles.
+def preparePhysicsDemoDisplay = tasks.register('preparePhysicsDemoDisplay') {
+    doLast {
+        def settingsFile = file('simgui.json')
+        def parser = new groovy.json.JsonSlurper()
+        def settings = settingsFile.exists() ? parser.parse(settingsFile) : [:]
+        def node = settings
+        ['NTProvider', 'windows', '/SmartDashboard/Physics Demo/Field'].each { key ->
+            if (!(node[key] instanceof Map)) {
+                node[key] = [:]
+            }
+            node = node[key]
+        }
+        parser.parse(file('config/simulation/field-display.json')).each { name, style ->
+            if (!(node[name] instanceof Map)) {
+                node[name] = [:]
+            }
+            node[name].putAll(style)
+        }
+        settingsFile.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(settings))
+    }
+}
+tasks.configureEach {
+    if (name.startsWith('simulateNative')) {
+        dependsOn preparePhysicsDemoDisplay
+    }
+}
 
 model {
     components {
@@ -133,7 +164,13 @@ model {
                         desktop(CppSourceSet) {
                             source {
                                 srcDir 'src/test/desktop'
-                                include '**/*.cpp'
+                                include '*.cpp', 'important/**/*.cpp'
+                                if (includeIncidentalTests) {
+                                    include 'incidental/**/*.cpp'
+                                }
+                            }
+                            exportedHeaders {
+                                srcDir 'src/test/desktop'
                             }
                         }
                     }

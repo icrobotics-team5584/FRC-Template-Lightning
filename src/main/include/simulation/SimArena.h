@@ -66,8 +66,15 @@ class SimArena final {
   // Returns completed physics state or the copied type. Invalid handles throw invalid_argument.
   PlanarBodyState GetBodyState(BodyHandle handle) const;
   PlanarBodyType GetBodyType(BodyHandle handle) const;
-  // Sets field-relative velocity. Throws for non-finite values or static elements.
+  // Sets field-relative velocity. Leaves sphere rolling spin unchanged, so a push
+  // can cause sliding. Throws for non-finite values or static elements.
   void SetBodyVelocity(BodyHandle handle, const frc::ChassisSpeeds& velocity);
+
+  // Sets a solid sphere's horizontal-axis spin, separately from top-down yaw.
+  // Pure rolling needs omegaX = -vy/radius and omegaY = vx/radius. Throws for
+  // non-spheres, invalid handles, or non-finite spin/contact speeds above 400 m/s.
+  void SetSphereRollingVelocity(
+    BodyHandle handle, units::radians_per_second_t omegaX, units::radians_per_second_t omegaY);
 
   std::uint64_t GetCurrentTick() const { return _tick; }
   // Wall-clock duration of the last physics step, not simulated time.

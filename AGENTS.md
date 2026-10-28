@@ -19,9 +19,7 @@ Then after everything looks good, `./gradlew build` builds and runs the tests on
 
 ## Testing
 
-Add automated tests for every feature or behavioural change, covering intended
-behaviour, boundaries, and failure cases. Run relevant tests before finishing;
-state any remaining hardware-only validation.
+Invoke the repository-local [robot-tests skill](.agents/skills/robot-tests/SKILL.md) whenever creating, changing, moving, reviewing, or running tests.
 
 ## Naming
 

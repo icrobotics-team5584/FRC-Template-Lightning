@@ -6,16 +6,28 @@
 
 #include <frc2/command/CommandScheduler.h>
 
+#include "simulation/GamePieceDemo.h"
 #include "simulation/SimArena.h"
 
 Robot::Robot() = default;
+Robot::~Robot() = default;
 
 void Robot::RobotPeriodic() {
   frc2::CommandScheduler::GetInstance().Run();
 }
 
+void Robot::SimulationInit() {
+  _gamePieceDemo = std::make_unique<simulation::GamePieceDemo>(simulation::SimArena::GetInstance());
+}
+
 void Robot::SimulationPeriodic() {
+  if (_gamePieceDemo) {
+    _gamePieceDemo->UpdateControls();
+  }
   simulation::SimArena::GetInstance().Step();
+  if (_gamePieceDemo) {
+    _gamePieceDemo->PublishState();
+  }
 }
 
 void Robot::DisabledInit() {}

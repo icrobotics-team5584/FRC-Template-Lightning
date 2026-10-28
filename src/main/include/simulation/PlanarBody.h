@@ -5,6 +5,7 @@
 #include <frc/kinematics/ChassisSpeeds.h>
 
 #include <cstdint>
+#include <optional>
 #include <units/length.h>
 #include <units/mass.h>
 #include <variant>
@@ -31,7 +32,7 @@ struct BoxFootprint {
 using PlanarFootprint = std::variant<CircleFootprint, CapsuleFootprint, BoxFootprint>;
 
 // Contact friction is non-negative (up to 100); restitution is in [0, 1].
-// Friction acts between touching bodies, not between a body and the floor.
+// Also controls floor sliding and top-down spin resistance for grounded pieces.
 struct ContactMaterial {
   double friction = 0.5;
   double restitution = 0.0;
@@ -39,6 +40,18 @@ struct ContactMaterial {
 
 // Robots and grounded pieces collide with every layer; static elements do not move.
 enum class CollisionLayer { StaticElement, Robot, GroundedPiece };
+
+// Enables solid-sphere rolling for a circular grounded piece. Its footprint radius
+// is the sphere radius. Resistance sets rolling deceleration as resistance * g.
+struct SolidSphereRollingConfig {
+  double resistance = 0.05;
+  // Effective carpet contact offset / sphere radius, in [0, 0.5]. Uncalibrated
+  // default; zero gives ideal point contact with no yaw drag or carpet drift.
+  double contactOffsetRatio = 0.2;
+  // Relative carpet spin friction in [0, 1]. Unmeasured tuning; zero disables
+  // yaw drag and rolling drift, while centre-contact sliding friction remains.
+  double spinFrictionScale = 0.5;
+};
 
 // Reuse a type for any number of game pieces. Height is metadata, not a 3D contact limit.
 // Dimensions must be 0.001 to 1,000 m; mass must be 0.001 to 100,000 kg.
@@ -48,6 +61,8 @@ struct PlanarBodyType {
   units::kilogram_t mass{1.0};
   ContactMaterial material;
   CollisionLayer layer = CollisionLayer::GroundedPiece;
+  // Without this, the piece slides. Boxes and capsules cannot use sphere rolling.
+  std::optional<SolidSphereRollingConfig> sphereRolling;
 };
 
 // Opaque identity owned by an arena. Removal, Reset(), and Shutdown() invalidate it.
@@ -62,10 +77,20 @@ class BodyHandle {
   std::uint64_t _value = 0;
 };
 
+// Horizontal-axis rotation, separate from the body's top-down yaw. All axes are
+// field-relative: rolling towards +X needs positive omegaY; +Y needs negative omegaX.
+struct SphereRollingState {
+  units::radians_per_second_t omegaX{0};
+  units::radians_per_second_t omegaY{0};
+  bool isSliding = false;
+};
+
 struct PlanarBodyState {
   frc::Pose2d pose;
   // Field-relative X/Y velocities, with counterclockwise angular velocity.
   frc::ChassisSpeeds velocity;
+  // Present only for a solid sphere. Slip above 0.001 m/s counts as sliding.
+  std::optional<SphereRollingState> sphereRolling;
 };
 
 // Interior rectangle in field coordinates, before adding the enclosing walls.
