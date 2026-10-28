@@ -74,11 +74,11 @@ TEST_F(YawResistanceTest, SphereRetainsRequestedFastYawWithoutEngineClamping) {
 }
 
 TEST_F(YawResistanceTest, ZeroFrictionAndRobotBodiesKeepTheirSpin) {
-  for (auto layer : {CollisionLayer::GroundedPiece, CollisionLayer::Robot}) {
+  for (auto layer : {CollisionLayer::GROUNDED_PIECE, CollisionLayer::ROBOT}) {
     ResetSimulation();
     PlanarBodyType type;
     type.layer = layer;
-    type.material.friction = layer == CollisionLayer::GroundedPiece ? 0.0 : 100.0;
+    type.material.friction = layer == CollisionLayer::GROUNDED_PIECE ? 0.0 : 100.0;
     const auto body = _arena.CreateBody(type, {});
     _arena.SetBodyVelocity(body, {0_mps, 0_mps, 2_rad_per_s});
     StepTicks(50);

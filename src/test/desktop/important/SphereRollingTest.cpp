@@ -165,7 +165,7 @@ TEST_F(SphereRollingTest, WallImpactCausesSlipThenRollingInTheNewDirection) {
   PlanarBodyType wallType;
   wallType.footprint = BoxFootprint{0.5_m, 4_m};
   wallType.material = {0.0, 1.0};
-  wallType.layer = CollisionLayer::StaticElement;
+  wallType.layer = CollisionLayer::STATIC_ELEMENT;
   _arena.CreateBody(wallType, {1.5_m, 0_m, frc::Rotation2d{}});
   PlanarBodyType sphereType;
   sphereType.footprint = CircleFootprint{0.2_m};
@@ -193,11 +193,11 @@ TEST_F(SphereRollingTest, InvalidConfigurationAndSpinFailWithoutChangingTheBody)
   }
   PlanarBodyType type;
   type.sphereRolling = SolidSphereRollingConfig{};
-  for (auto layer : {CollisionLayer::Robot, CollisionLayer::StaticElement}) {
+  for (auto layer : {CollisionLayer::ROBOT, CollisionLayer::STATIC_ELEMENT}) {
     type.layer = layer;
     EXPECT_THROW(_arena.CreateBody(type, {}), std::invalid_argument);
   }
-  type.layer = CollisionLayer::GroundedPiece;
+  type.layer = CollisionLayer::GROUNDED_PIECE;
   for (const PlanarFootprint& shape :
     {PlanarFootprint{BoxFootprint{}}, PlanarFootprint{CapsuleFootprint{}}}) {
     type.footprint = shape;

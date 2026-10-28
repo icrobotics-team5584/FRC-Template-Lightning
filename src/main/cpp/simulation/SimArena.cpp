@@ -101,15 +101,15 @@ b2ShapeId CreateShape(b2BodyId body, const b2ShapeDef& definition, const Geometr
 b2Filter MakeFilter(CollisionLayer layer) {
   auto filter = b2DefaultFilter();
   switch (layer) {
-    case CollisionLayer::StaticElement:
+    case CollisionLayer::STATIC_ELEMENT:
       filter.categoryBits = STATIC_CATEGORY;
       filter.maskBits = MOVING_CATEGORIES;
       break;
-    case CollisionLayer::Robot:
+    case CollisionLayer::ROBOT:
       filter.categoryBits = ROBOT_CATEGORY;
       filter.maskBits = MOVING_CATEGORIES | STATIC_CATEGORY;
       break;
-    case CollisionLayer::GroundedPiece:
+    case CollisionLayer::GROUNDED_PIECE:
       filter.categoryBits = PIECE_CATEGORY;
       filter.maskBits = MOVING_CATEGORIES | STATIC_CATEGORY;
       break;
@@ -275,7 +275,7 @@ struct SimArena::World {
   // sliding-only model; robot traction remains the drivebase model's job.
   void ApplyFloorResistance(units::second_t duration) {
     for (auto& [handle, body] : bodies) {
-      if (body.type.layer != CollisionLayer::GroundedPiece) {
+      if (body.type.layer != CollisionLayer::GROUNDED_PIECE) {
         continue;
       }
       if (body.type.sphereRolling) {
@@ -382,7 +382,7 @@ void SimArena::ConfigureBounds(const FieldBounds& bounds) {
   const float halfWall = WALL_THICKNESS / 2;
   auto definition = b2DefaultBodyDef();
   auto shapeDefinition = b2DefaultShapeDef();
-  shapeDefinition.filter = MakeFilter(CollisionLayer::StaticElement);
+  shapeDefinition.filter = MakeFilter(CollisionLayer::STATIC_ELEMENT);
   shapeDefinition.material.friction = static_cast<float>(bounds.material.friction);
   shapeDefinition.material.restitution = static_cast<float>(bounds.material.restitution);
   const auto addWall = [&](float centreX, float centreY, float halfX, float halfY) {
@@ -405,7 +405,7 @@ BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const frc::Pose2d& p
   RequireRange(type.mass.value(), 0.001, 100000.0, "mass (kg)");
   ValidateMaterial(type.material);
   if (type.sphereRolling) {
-    if (type.layer != CollisionLayer::GroundedPiece ||
+    if (type.layer != CollisionLayer::GROUNDED_PIECE ||
         !std::holds_alternative<CircleFootprint>(type.footprint)) {
       throw std::invalid_argument("SimArena: sphere rolling requires a circular grounded piece");
     }
@@ -419,7 +419,7 @@ BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const frc::Pose2d& p
   RequireRange(
     pose.Rotation().Radians().value(), -MAX_COORDINATE, MAX_COORDINATE, "spawn angle (rad)");
   auto definition = b2DefaultBodyDef();
-  definition.type = type.layer == CollisionLayer::StaticElement ? b2_staticBody : b2_dynamicBody;
+  definition.type = type.layer == CollisionLayer::STATIC_ELEMENT ? b2_staticBody : b2_dynamicBody;
   definition.position = {
     static_cast<float>(pose.X().value()), static_cast<float>(pose.Y().value())};
   definition.rotation = b2MakeRot(static_cast<float>(pose.Rotation().Radians().value()));
@@ -518,7 +518,7 @@ PlanarBodyType SimArena::GetBodyType(BodyHandle handle) const {
 void SimArena::SetBodyVelocity(BodyHandle handle, const frc::ChassisSpeeds& velocity) {
   RequireRunning();
   const auto& body = _world->GetBody(handle._value);
-  if (body.type.layer == CollisionLayer::StaticElement) {
+  if (body.type.layer == CollisionLayer::STATIC_ELEMENT) {
     throw std::invalid_argument("SimArena: cannot set velocity on a static element");
   }
   RequireRange(velocity.vx.value(), -400.0, 400.0, "X velocity (m/s)");

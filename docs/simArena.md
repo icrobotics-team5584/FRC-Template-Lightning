@@ -96,7 +96,7 @@ auto& arena = simulation::SimArena::GetInstance();
 arena.ConfigureBounds({{0_m, 0_m}, {16_m, 8_m}});
 simulation::PlanarBodyType pieceType{
   simulation::CapsuleFootprint{0.3_m, 0.1_m}, 0.2_m, 0.5_kg,
-  {0.5, 0.2}, simulation::CollisionLayer::GroundedPiece};
+  {0.5, 0.2}, simulation::CollisionLayer::GROUNDED_PIECE};
 auto piece = arena.CreateBody(pieceType, frc::Pose2d{2_m, 3_m, frc::Rotation2d{0_deg}});
 arena.SetBodyVelocity(piece, frc::ChassisSpeeds{1_mps, 0_mps, 0_rad_per_s});
 auto state = arena.GetBodyState(piece);
@@ -111,9 +111,9 @@ mass sets density from footprint area, so it also determines rotational inertia.
 
 | Layer | Moves | Collides with |
 | --- | --- | --- |
-| `StaticElement` | No | Robots and grounded pieces |
-| `Robot` | Yes | Walls, static elements, robots, grounded pieces |
-| `GroundedPiece` | Yes | Walls, static elements, robots, grounded pieces |
+| `STATIC_ELEMENT` | No | Robots and grounded pieces |
+| `ROBOT` | Yes | Walls, static elements, robots, grounded pieces |
+| `GROUNDED_PIECE` | Yes | Walls, static elements, robots, grounded pieces |
 
 `ConfigureBounds` adds four static walls. Spawns must fit entirely inside the
 rectangle, including rotation; touching an edge is allowed. Without configured
@@ -175,7 +175,7 @@ With the default friction of 0.5, a piece launched at 4 m/s stops in about
 0.82 seconds after travelling 1.63 metres. Set friction to zero for free movement.
 The existing finite [0, 100] friction range applies; invalid values fail at body
 creation. The setting is copied with the type; floor resistance only affects
-`GroundedPiece` bodies.
+`GROUNDED_PIECE` bodies.
 Robots need their own wheel/traction model; static elements never move.
 
 The arena reduces speed along the current travel direction, half before and half
@@ -202,7 +202,7 @@ sliding model does not establish the rolling resistance of a real game piece.
 ### Solid spheres: rolling and sliding
 
 Enable `PlanarBodyType::sphereRolling = SolidSphereRollingConfig{0.05}` for a
-circular `GroundedPiece`. Other footprints and layers reject this configuration.
+circular `GROUNDED_PIECE`. Other footprints and layers reject this configuration.
 The footprint radius is the sphere radius; uniform solid-sphere inertia is
 `2/5 * mass * radius^2`, including the yaw inertia used by Box2D. Height remains
 metadata. The demo uses a height equal to the diameter.

@@ -39,7 +39,7 @@ struct ContactMaterial {
 };
 
 // Robots and grounded pieces collide with every layer; static elements do not move.
-enum class CollisionLayer { StaticElement, Robot, GroundedPiece };
+enum class CollisionLayer { STATIC_ELEMENT, ROBOT, GROUNDED_PIECE };
 
 // Enables solid-sphere rolling for a circular grounded piece. Its footprint radius
 // is the sphere radius. Resistance sets rolling deceleration as resistance * g.
@@ -60,7 +60,7 @@ struct PlanarBodyType {
   units::meter_t height{0.2};
   units::kilogram_t mass{1.0};
   ContactMaterial material;
-  CollisionLayer layer = CollisionLayer::GroundedPiece;
+  CollisionLayer layer = CollisionLayer::GROUNDED_PIECE;
   // Without this, the piece slides. Boxes and capsules cannot use sphere rolling.
   std::optional<SolidSphereRollingConfig> sphereRolling;
 };

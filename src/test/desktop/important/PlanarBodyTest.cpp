@@ -77,8 +77,8 @@ TEST_F(ArenaTest, FieldRelativeStateIncludesRotationAndAngularVelocity) {
 }
 
 TEST_F(ArenaTest, CollisionLayersTransferMotionBetweenAllMovingPairs) {
-  for (auto first : {CollisionLayer::Robot, CollisionLayer::GroundedPiece}) {
-    for (auto second : {CollisionLayer::Robot, CollisionLayer::GroundedPiece}) {
+  for (auto first : {CollisionLayer::ROBOT, CollisionLayer::GROUNDED_PIECE}) {
+    for (auto second : {CollisionLayer::ROBOT, CollisionLayer::GROUNDED_PIECE}) {
       ResetSimulation();
       PlanarBodyType type{BoxFootprint{0.5_m, 0.5_m}, 0.5_m, 2_kg, {0.0, 0.0}, first};
       const auto moving = _arena.CreateBody(type, MakePose(-1));
@@ -99,11 +99,11 @@ TEST_F(ArenaTest, CollisionLayersTransferMotionBetweenAllMovingPairs) {
 TEST_F(ArenaTest, RobotsAndEveryPieceShapeCollideWithStaticObstacles) {
   const PlanarFootprint footprints[] = {
     CircleFootprint{0.2_m}, CapsuleFootprint{0.4_m, 0.2_m}, BoxFootprint{0.4_m, 0.4_m}};
-  for (auto layer : {CollisionLayer::Robot, CollisionLayer::GroundedPiece}) {
+  for (auto layer : {CollisionLayer::ROBOT, CollisionLayer::GROUNDED_PIECE}) {
     for (const auto& footprint : footprints) {
       ResetSimulation();
       PlanarBodyType obstacle{
-        BoxFootprint{0.5_m, 4_m}, 1_m, 1_kg, {0.0, 0.0}, CollisionLayer::StaticElement};
+        BoxFootprint{0.5_m, 4_m}, 1_m, 1_kg, {0.0, 0.0}, CollisionLayer::STATIC_ELEMENT};
       const auto wall = _arena.CreateBody(obstacle, MakePose(1));
       PlanarBodyType type{footprint, 0.2_m, 1_kg, {0.0, 0.0}, layer};
       const auto moving = _arena.CreateBody(type, MakePose(-1));
@@ -119,7 +119,7 @@ TEST_F(ArenaTest, RobotsAndEveryPieceShapeCollideWithStaticObstacles) {
 }
 
 TEST_F(ArenaTest, EveryMovingLayerStaysInsideAllFourBoundaryWalls) {
-  for (auto layer : {CollisionLayer::Robot, CollisionLayer::GroundedPiece}) {
+  for (auto layer : {CollisionLayer::ROBOT, CollisionLayer::GROUNDED_PIECE}) {
     for (const auto& velocity : {MakeVelocity(8), MakeVelocity(-8), MakeVelocity(0, 8),
            MakeVelocity(0, -8), MakeVelocity(8, 8)}) {
       ResetSimulation();
@@ -150,7 +150,7 @@ TEST_F(ArenaTest, RestitutionBouncesAndFrictionSlowsSlidingContacts) {
     _arena.ConfigureBounds({{-5_m, -5_m}, {5_m, 5_m}, {friction, restitution}});
     PlanarBodyType type{BoxFootprint{0.4_m, 0.4_m}, 0.4_m, 1_kg, {friction, restitution}};
     // Isolate contact friction from the floor resistance applied to grounded pieces.
-    type.layer = CollisionLayer::Robot;
+    type.layer = CollisionLayer::ROBOT;
     const auto body = _arena.CreateBody(type, MakePose(4, 0));
     _arena.SetBodyVelocity(body, MakeVelocity(4, 2));
     StepTicks(20);
