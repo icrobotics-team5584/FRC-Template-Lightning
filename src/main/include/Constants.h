@@ -2,8 +2,6 @@
 
 #include <wpi/hardware/bus/CANPort.hpp>
 
-#include <ctre/phoenix6/CANBus.hpp>
-
 namespace can0 {
 constexpr wpi::CANPort PORT = wpi::CANPort::CAN_S0;
 
