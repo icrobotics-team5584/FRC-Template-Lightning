@@ -1,15 +1,16 @@
 #include "utilities/ICSpark.h"
 
-#include <frc/RobotBase.h>
-#include <frc/RobotController.h>
-#include <frc/simulation/RoboRioSim.h>
-#include <frc/smartdashboard/SmartDashboard.h>
+#include "utilities/Dashboard.h"
+
+#include <wpi/framework/RobotBase.hpp>
+#include <wpi/simulation/RoboRioSim.hpp>
+#include <wpi/system/RobotController.hpp>
+#include <wpi/units/voltage.hpp>
+#include <wpi/util/MathExtras.hpp>
 
 #include <cstdlib>
 #include <iostream>
 #include <rev/ClosedLoopTypes.h>
-#include <units/voltage.h>
-#include <wpi/MathExtras.h>
 
 ICSpark::ICSpark(rev::spark::SparkBase* spark, rev::spark::SparkRelativeEncoder& inbuiltEncoder,
   rev::spark::SparkBaseConfigAccessor& configAccessor)
@@ -18,31 +19,21 @@ ICSpark::ICSpark(rev::spark::SparkBase* spark, rev::spark::SparkRelativeEncoder&
     _encoder(inbuiltEncoder),
     _simSpark(spark, &_vortexModel) {}
 
-void ICSpark::InitSendable(wpi::SendableBuilder& builder) {
-  // clang-format off
-  //----------------------- Label --------------------------- Getter ------------------------------------------------------ Setter -------------------------------------------------
-  builder.AddDoubleProperty("Position (tr)",                  [&] { return GetPosition().value(); },                        nullptr);
-  builder.AddDoubleProperty("Velocity (rpm)",                 [&] { return GetVelocity().value(); },                        nullptr);
-  builder.AddDoubleProperty("Duty Cycle",                     [&] { return GetDutyCycle(); },                               nullptr);
-  builder.AddDoubleProperty("Voltage (V)",                    [&] { return GetMotorVoltage().value(); },                    nullptr);
-  builder.AddDoubleProperty("Current (A)",                    [&] { return GetStatorCurrent().value(); },                   nullptr);
-  builder.AddDoubleProperty("Temperature (C)",                [&] { return _spark->GetMotorTemperature(); },                nullptr);
-  builder.AddDoubleProperty("Position Target (tr)",           [&] { return _positionTarget.value(); },                      [&](double targ) { SetPositionTarget(targ*1_tr); });
-  builder.AddDoubleProperty("Velocity Target (rpm)",          [&] { return _velocityTarget.value(); },                      [&](double targ) { SetVelocityTarget(targ*1_tps); });
-  builder.AddDoubleProperty("Profile Position Target (tr)",   [&] { return _latestMotionTarget.position.value(); },         [&](double targ) { SetMotionProfileTarget(targ*1_tr); });
-  builder.AddDoubleProperty("Profile Velocity Target (rpm)",  [&] { return _latestMotionTarget.velocity.convert<units::revolutions_per_minute>().value(); },  nullptr);
-  builder.AddDoubleProperty("Gains/Active Slot",              [&] { return _sparkPidController.GetSelectedSlot(); },        nullptr);
-  builder.AddDoubleProperty("Gains/FB P",                     [&] { return _cacheFeedbackP; },                              [&](double P) { TuneFeedbackProportional(P); });
-  builder.AddDoubleProperty("Gains/FB I",                     [&] { return _cacheFeedbackI; },                              [&](double I) { TuneFeedbackIntegral(I); });
-  builder.AddDoubleProperty("Gains/FB D",                     [&] { return _cacheFeedbackD; },                              [&](double D) { TuneFeedbackDerivative(D); });
-  builder.AddDoubleProperty("Gains/FF S (V)",                 [&] { return _cacheFeedforwardStaticFriction.value(); },      [&](double S) { TuneFeedforwardStaticFriction(S*1_V); });
-  builder.AddDoubleProperty("Gains/FF Linear G (V)",          [&] { return _cacheFeedforwardLinearGravity.value(); },       [&](double lG) { TuneFeedforwardLinearGravity(lG*1_V); });
-  builder.AddDoubleProperty("Gains/FF Rotational G (V)",      [&] { return _cacheFeedforwardRotationalGravity.value(); },   [&](double rG) { TuneFeedforwardRotationalGravity(rG*1_V); });
-  builder.AddDoubleProperty("Gains/FF V (V_per_rpm)",         [&] { return _cacheFeedforwardVelocity.value(); },            [&](double V) { TuneFeedforwardVelocity(VoltsPerRpm{V}); });
-  builder.AddDoubleProperty("Gains/FF A (V_per_rpm_per_s)",   [&] { return _cacheFeedforwardAcceleration.value(); },        [&](double A) { TuneFeedforwardAcceleration(VoltsPerRpmPerS{A}); });
-  builder.AddDoubleProperty("Motion/Max vel (rpm)",           [&] { return _cacheMotionMaxVelocity.value(); },              [&](double vel) { TuneMotionMaxVel(vel*1_rpm); });
-  builder.AddDoubleProperty("Motion/Max accel (rpm_per_s)",   [&] { return _cacheMotionMaxAcceleration.value(); },          [&](double accel) { TuneMotionMaxAccel(accel*1_rev_per_m_per_s); });
-  // clang-format on
+void ICSpark::LogTo(wpi::telemetry::TelemetryTable& table) const {
+  table.Log("Position (tr)", GetPosition().value());
+  table.Log("Velocity (rpm)", GetVelocity().value());
+  table.Log("Duty Cycle", GetDutyCycle());
+  table.Log("Voltage (V)", GetMotorVoltage().value());
+  table.Log("Current (A)", GetStatorCurrent().value());
+  table.Log("Temperature (C)", GetTemperature().value());
+  table.Log("Position Target (tr)", _positionTarget.value());
+  table.Log("Velocity Target (rpm)", _velocityTarget.value());
+  table.Log("Profile Position Target (tr)", _latestMotionTarget.position.value());
+  table.Log("Profile Velocity Target (rpm)",
+    _latestMotionTarget.velocity.convert<wpi::units::revolutions_per_minute>().value());
+  table.Log("Gains/FB P", _cacheFeedbackP);
+  table.Log("Gains/FB I", _cacheFeedbackI);
+  table.Log("Gains/FB D", _cacheFeedbackD);
 }
 
 rev::REVLibError ICSpark::Configure(rev::spark::SparkBaseConfig& config, rev::ResetMode resetMode,
@@ -78,14 +69,14 @@ rev::REVLibError ICSpark::OverwriteConfig(rev::spark::SparkBaseConfig& config) {
     config, rev::ResetMode::kResetSafeParameters, rev::PersistMode::kPersistParameters);
 };
 
-void ICSpark::SetPosition(units::turn_t position) {
+void ICSpark::SetPosition(wpi::units::turn_t position) {
   _encoder.SetPosition(position.value());
 }
 
 void ICSpark::SetPositionTarget(
-  units::turn_t target, units::volt_t arbFeedForward, rev::spark::ClosedLoopSlot slot) {
+  wpi::units::turn_t target, wpi::units::volt_t arbFeedForward, rev::spark::ClosedLoopSlot slot) {
   _positionTarget = target;
-  _velocityTarget = units::revolutions_per_minute_t{0};
+  _velocityTarget = wpi::units::revolutions_per_minute_t{0};
   _arbFeedForward = arbFeedForward;
   _latestMotionTarget = {0_tr, 0_rpm};
   _controlType = ControlType::POSITION;
@@ -95,13 +86,14 @@ void ICSpark::SetPositionTarget(
 }
 
 void ICSpark::SetMaxMotionTarget(
-  units::turn_t target, units::volt_t arbFeedForward, rev::spark::ClosedLoopSlot slot) {
+  wpi::units::turn_t target, wpi::units::volt_t arbFeedForward, rev::spark::ClosedLoopSlot slot) {
   _positionTarget = target;
-  _velocityTarget = units::revolutions_per_minute_t{0};
+  _velocityTarget = wpi::units::revolutions_per_minute_t{0};
   _arbFeedForward = arbFeedForward;
   _controlType = ControlType::MAX_MOTION;
-  _latestMotionTarget = {units::turn_t{_sparkPidController.GetMAXMotionSetpointPosition()},
-    units::revolutions_per_minute_t{_sparkPidController.GetMAXMotionSetpointVelocity()}};
+  _latestMotionTarget = {
+    wpi::units::turn_t{_sparkPidController.GetMAXMotionSetpointPosition().Get()},
+    wpi::units::revolutions_per_minute_t{_sparkPidController.GetMAXMotionSetpointVelocity().Get()}};
 
   _sparkPidController.SetSetpoint(target.value(),
     rev::spark::SparkLowLevel::ControlType::kMAXMotionPositionControl, slot,
@@ -109,9 +101,9 @@ void ICSpark::SetMaxMotionTarget(
 }
 
 void ICSpark::SetMotionProfileTarget(
-  units::turn_t target, units::volt_t arbFeedForward, rev::spark::ClosedLoopSlot slot) {
+  wpi::units::turn_t target, wpi::units::volt_t arbFeedForward, rev::spark::ClosedLoopSlot slot) {
   _positionTarget = target;
-  _velocityTarget = units::revolutions_per_minute_t{0};
+  _velocityTarget = wpi::units::revolutions_per_minute_t{0};
   _arbFeedForward = arbFeedForward;
   _latestMotionTarget = {GetPosition(), GetVelocity()};
   _controlType = ControlType::MOTION_PROFILE;
@@ -119,10 +111,10 @@ void ICSpark::SetMotionProfileTarget(
   UpdateMotionProfile();
 }
 
-void ICSpark::SetVelocityTarget(units::revolutions_per_minute_t target,
-  units::volt_t arbFeedForward, rev::spark::ClosedLoopSlot slot) {
+void ICSpark::SetVelocityTarget(wpi::units::revolutions_per_minute_t target,
+  wpi::units::volt_t arbFeedForward, rev::spark::ClosedLoopSlot slot) {
   _velocityTarget = target;
-  _positionTarget = units::turn_t{0};
+  _positionTarget = wpi::units::turn_t{0};
   _arbFeedForward = arbFeedForward;
   _latestMotionTarget = {0_tr, 0_rpm};
   _controlType = ControlType::VELOCITY;
@@ -132,8 +124,8 @@ void ICSpark::SetVelocityTarget(units::revolutions_per_minute_t target,
 }
 
 void ICSpark::SetDutyCycle(double speed) {
-  _velocityTarget = units::revolutions_per_minute_t{0};
-  _positionTarget = units::turn_t{0};
+  _velocityTarget = wpi::units::revolutions_per_minute_t{0};
+  _positionTarget = wpi::units::turn_t{0};
   _arbFeedForward = 0_V;
   _latestMotionTarget = {0_tr, 0_rpm};
   _controlType = ControlType::DUTY_CYCLE;
@@ -141,9 +133,9 @@ void ICSpark::SetDutyCycle(double speed) {
   _sparkPidController.SetSetpoint(speed, rev::spark::SparkLowLevel::ControlType::kDutyCycle);
 }
 
-void ICSpark::SetVoltage(units::volt_t output) {
-  _velocityTarget = units::turns_per_second_t{0};
-  _positionTarget = units::turn_t{0};
+void ICSpark::SetVoltage(wpi::units::volt_t output) {
+  _velocityTarget = wpi::units::turns_per_second_t{0};
+  _positionTarget = wpi::units::turn_t{0};
   _arbFeedForward = 0_V;
   _latestMotionTarget = {0_tr, 0_rpm};
   _controlType = ControlType::VOLTAGE;
@@ -151,7 +143,7 @@ void ICSpark::SetVoltage(units::volt_t output) {
   _sparkPidController.SetSetpoint(output.value(), rev::spark::SparkLowLevel::ControlType::kVoltage);
 }
 
-void ICSpark::UpdateMotionProfile(units::second_t loopTime) {
+void ICSpark::UpdateMotionProfile(wpi::units::second_t loopTime) {
   if (GetControlType() == ControlType::MOTION_PROFILE) {
     // In motion profile mode, we use the prev target state as the "current state"
     // and the sparkPIDController uses the next target state as its goal.
@@ -162,24 +154,27 @@ void ICSpark::UpdateMotionProfile(units::second_t loopTime) {
     auto modelFeedForward =
       CalculateFeedforward(_latestMotionTarget.position, _latestMotionTarget.velocity, accelTarget);
     _sparkPidController.SetSetpoint(_latestMotionTarget.position.value(), GetREVControlType(),
-      _sparkPidController.GetSelectedSlot(), modelFeedForward.value() + _arbFeedForward.value());
+      _sparkPidController.GetSelectedSlot().Get(),
+      modelFeedForward.value() + _arbFeedForward.value());
   } else if (GetControlType() == ControlType::MAX_MOTION) {
     // The built-in spark logic takes care of max motion.
     // just set the motion target to whatever max moton says for logging.
-    _latestMotionTarget = {units::turn_t{_sparkPidController.GetMAXMotionSetpointPosition()},
-      units::revolutions_per_minute_t{_sparkPidController.GetMAXMotionSetpointVelocity()}};
+    _latestMotionTarget = {
+      wpi::units::turn_t{_sparkPidController.GetMAXMotionSetpointPosition().Get()},
+      wpi::units::revolutions_per_minute_t{
+        _sparkPidController.GetMAXMotionSetpointVelocity().Get()}};
   }
 }
 
-units::volt_t ICSpark::CalculateFeedforward(units::turn_t pos, units::revolutions_per_minute_t vel,
-  units::revolutions_per_minute_per_second_t accel) {
+wpi::units::volt_t ICSpark::CalculateFeedforward(wpi::units::turn_t pos,
+  wpi::units::revolutions_per_minute_t vel, wpi::units::revolutions_per_minute_per_second_t accel) {
   auto kS = _cacheFeedforwardStaticFriction;
   auto kLG = _cacheFeedforwardLinearGravity;
   auto kRG = _cacheFeedforwardRotationalGravity;
   auto kV = _cacheFeedforwardVelocity;
   auto kA = _cacheFeedforwardAcceleration;
 
-  return kS * wpi::sgn(vel) + kLG + kRG * units::math::cos(pos) + kV * vel + kA * accel;
+  return kS * wpi::util::sgn(vel) + kLG + kRG * wpi::units::math::cos(pos) + kV * vel + kA * accel;
 }
 
 rev::spark::SparkLowLevel::ControlType ICSpark::GetREVControlType() {
@@ -190,143 +185,146 @@ rev::spark::SparkLowLevel::ControlType ICSpark::GetREVControlType() {
   return (rev::spark::SparkLowLevel::ControlType)controlType;
 }
 
-void ICSpark::TuneMotionMaxVel(units::revolutions_per_minute_t maxVelocity) {
+void ICSpark::TuneMotionMaxVel(wpi::units::revolutions_per_minute_t maxVelocity) {
   rev::spark::SparkBaseConfig config;
   config.closedLoop.maxMotion.CruiseVelocity(
-    maxVelocity.value(), _sparkPidController.GetSelectedSlot());
+    maxVelocity.value(), _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
-void ICSpark::TuneMotionMaxAccel(units::revolutions_per_minute_per_second_t maxAcceleration) {
+void ICSpark::TuneMotionMaxAccel(wpi::units::revolutions_per_minute_per_second_t maxAcceleration) {
   rev::spark::SparkBaseConfig config;
   config.closedLoop.maxMotion.MaxAcceleration(
-    maxAcceleration.value(), _sparkPidController.GetSelectedSlot());
+    maxAcceleration.value(), _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
 void ICSpark::TuneFeedbackProportional(double P) {
   rev::spark::SparkBaseConfig config;
-  config.closedLoop.P(P, _sparkPidController.GetSelectedSlot());
+  config.closedLoop.P(P, _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
 void ICSpark::TuneFeedbackIntegral(double I) {
   rev::spark::SparkBaseConfig config;
-  config.closedLoop.I(I, _sparkPidController.GetSelectedSlot());
+  config.closedLoop.I(I, _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
 void ICSpark::TuneFeedbackDerivative(double D) {
   rev::spark::SparkBaseConfig config;
-  config.closedLoop.D(D, _sparkPidController.GetSelectedSlot());
+  config.closedLoop.D(D, _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
-void ICSpark::TuneFeedforwardStaticFriction(units::volt_t S) {
+void ICSpark::TuneFeedforwardStaticFriction(wpi::units::volt_t S) {
   rev::spark::SparkBaseConfig config;
-  config.closedLoop.feedForward.kS(S.value(), _sparkPidController.GetSelectedSlot());
+  config.closedLoop.feedForward.kS(S.value(), _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
-void ICSpark::TuneFeedforwardLinearGravity(units::volt_t linearG) {
+void ICSpark::TuneFeedforwardLinearGravity(wpi::units::volt_t linearG) {
   rev::spark::SparkBaseConfig config;
-  config.closedLoop.feedForward.kG(linearG.value(), _sparkPidController.GetSelectedSlot());
+  config.closedLoop.feedForward.kG(linearG.value(), _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
-void ICSpark::TuneFeedforwardRotationalGravity(units::volt_t rotationalG) {
+void ICSpark::TuneFeedforwardRotationalGravity(wpi::units::volt_t rotationalG) {
   rev::spark::SparkBaseConfig config;
-  config.closedLoop.feedForward.kCos(rotationalG.value(), _sparkPidController.GetSelectedSlot());
+  config.closedLoop.feedForward.kCos(
+    rotationalG.value(), _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
 void ICSpark::TuneFeedforwardVelocity(VoltsPerRpm V) {
   rev::spark::SparkBaseConfig config;
-  config.closedLoop.feedForward.kV(V.value(), _sparkPidController.GetSelectedSlot());
+  config.closedLoop.feedForward.kV(V.value(), _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
 void ICSpark::TuneFeedforwardAcceleration(VoltsPerRpmPerS A) {
   rev::spark::SparkBaseConfig config;
-  config.closedLoop.feedForward.kA(A.value(), _sparkPidController.GetSelectedSlot());
+  config.closedLoop.feedForward.kA(A.value(), _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
 void ICSpark::TuneFeedforwardCosineRatio(double ratio) {
   rev::spark::SparkBaseConfig config;
-  config.closedLoop.feedForward.kCosRatio(ratio, _sparkPidController.GetSelectedSlot());
+  config.closedLoop.feedForward.kCosRatio(ratio, _sparkPidController.GetSelectedSlot().Get());
   AdjustConfigNoPersist(config);
 }
 
 void ICSpark::RefreshConfigCache() {
-  _cacheFeedbackP = _configAccessor.closedLoop.GetP(_sparkPidController.GetSelectedSlot());
-  _cacheFeedbackI = _configAccessor.closedLoop.GetI(_sparkPidController.GetSelectedSlot());
-  _cacheFeedbackD = _configAccessor.closedLoop.GetD(_sparkPidController.GetSelectedSlot());
-  _cacheFeedforwardStaticFriction = units::volt_t{
-    _configAccessor.closedLoop.feedForward.getkS(_sparkPidController.GetSelectedSlot())};
-  _cacheFeedforwardLinearGravity = units::volt_t{
-    _configAccessor.closedLoop.feedForward.getkG(_sparkPidController.GetSelectedSlot())};
-  _cacheFeedforwardRotationalGravity = units::volt_t{
-    _configAccessor.closedLoop.feedForward.getkCos(_sparkPidController.GetSelectedSlot())};
+  _cacheFeedbackP = _configAccessor.closedLoop.GetP(_sparkPidController.GetSelectedSlot().Get());
+  _cacheFeedbackI = _configAccessor.closedLoop.GetI(_sparkPidController.GetSelectedSlot().Get());
+  _cacheFeedbackD = _configAccessor.closedLoop.GetD(_sparkPidController.GetSelectedSlot().Get());
+  _cacheFeedforwardStaticFriction = wpi::units::volt_t{
+    _configAccessor.closedLoop.feedForward.getkS(_sparkPidController.GetSelectedSlot().Get())};
+  _cacheFeedforwardLinearGravity = wpi::units::volt_t{
+    _configAccessor.closedLoop.feedForward.getkG(_sparkPidController.GetSelectedSlot().Get())};
+  _cacheFeedforwardRotationalGravity = wpi::units::volt_t{
+    _configAccessor.closedLoop.feedForward.getkCos(_sparkPidController.GetSelectedSlot().Get())};
   _cacheFeedforwardVelocity = VoltsPerRpm{
-    _configAccessor.closedLoop.feedForward.getkV(_sparkPidController.GetSelectedSlot())};
+    _configAccessor.closedLoop.feedForward.getkV(_sparkPidController.GetSelectedSlot().Get())};
   _cacheFeedforwardAcceleration = VoltsPerRpmPerS{
-    _configAccessor.closedLoop.feedForward.getkA(_sparkPidController.GetSelectedSlot())};
-  _cacheFeedforwardCosineRatio =
-    _configAccessor.closedLoop.feedForward.getkCosRatio(_sparkPidController.GetSelectedSlot());
-  _cacheMotionMaxVelocity = units::revolutions_per_minute_t{
-    _configAccessor.closedLoop.maxMotion.GetCruiseVelocity(_sparkPidController.GetSelectedSlot())};
-  _cacheMotionMaxAcceleration = units::revolutions_per_minute_per_second_t{
-    _configAccessor.closedLoop.maxMotion.GetMaxAcceleration(_sparkPidController.GetSelectedSlot())};
+    _configAccessor.closedLoop.feedForward.getkA(_sparkPidController.GetSelectedSlot().Get())};
+  _cacheFeedforwardCosineRatio = _configAccessor.closedLoop.feedForward.getkCosRatio(
+    _sparkPidController.GetSelectedSlot().Get());
+  _cacheMotionMaxVelocity =
+    wpi::units::revolutions_per_minute_t{_configAccessor.closedLoop.maxMotion.GetCruiseVelocity(
+      _sparkPidController.GetSelectedSlot().Get())};
+  _cacheMotionMaxAcceleration = wpi::units::revolutions_per_minute_per_second_t{
+    _configAccessor.closedLoop.maxMotion.GetMaxAcceleration(
+      _sparkPidController.GetSelectedSlot().Get())};
 
   // Update motion profile constraints
-  _motionProfile =
-    frc::TrapezoidProfile<units::turns>({_cacheMotionMaxVelocity, _cacheMotionMaxAcceleration});
+  _motionProfile = wpi::math::TrapezoidProfile<wpi::units::turns>(
+    {_cacheMotionMaxVelocity, _cacheMotionMaxAcceleration});
 }
 
-units::revolutions_per_minute_t ICSpark::GetVelocity() {
-  return units::revolutions_per_minute_t{_encoder.GetVelocity()};
+wpi::units::revolutions_per_minute_t ICSpark::GetVelocity() const {
+  return wpi::units::revolutions_per_minute_t{_encoder.GetVelocity()};
 }
 
-units::turn_t ICSpark::GetPosition() {
-  if constexpr (frc::RobotBase::IsSimulation()) {
-    return units::turn_t{_simSpark.GetPosition()};
+wpi::units::turn_t ICSpark::GetPosition() const {
+  if constexpr (wpi::RobotBase::IsSimulation()) {
+    return wpi::units::turn_t{_simSpark.GetPosition()};
   }
-  return units::turn_t{_encoder.GetPosition()};
+  return wpi::units::turn_t{_encoder.GetPosition()};
 }
 
 double ICSpark::GetDutyCycle() const {
-  if constexpr (frc::RobotBase::IsSimulation()) {
+  if constexpr (wpi::RobotBase::IsSimulation()) {
     return _simSpark.GetAppliedOutput();
   } else {
-    return _spark->GetAppliedOutput();
+    return _spark->GetAppliedOutput().Get();
   }
 }
 
-units::volt_t ICSpark::GetMotorVoltage() {
-  if constexpr (frc::RobotBase::IsSimulation()) {
+wpi::units::volt_t ICSpark::GetMotorVoltage() const {
+  if constexpr (wpi::RobotBase::IsSimulation()) {
     return CalcSimVoltage();
   } else {
-    return _spark->GetAppliedOutput() * _spark->GetBusVoltage() * 1_V;
+    return _spark->GetAppliedOutput().Get() * _spark->GetBusVoltage().Get() * 1_V;
   }
 }
 
-units::ampere_t ICSpark::GetStatorCurrent() {
-  return _spark->GetOutputCurrent() * 1_A;
+wpi::units::ampere_t ICSpark::GetStatorCurrent() const {
+  return _spark->GetOutputCurrent().Get() * 1_A;
 }
 
-units::celsius_t ICSpark::GetTemperature() {
-  return _spark->GetMotorTemperature() * 1_degC;
+wpi::units::celsius_t ICSpark::GetTemperature() const {
+  return _spark->GetMotorTemperature().Get() * 1_degC;
 }
 
-units::volt_t ICSpark::CalcSimVoltage() {
-  return _simSpark.GetAppliedOutput() * frc::RobotController::GetBatteryVoltage();
+wpi::units::volt_t ICSpark::CalcSimVoltage() const {
+  return _simSpark.GetAppliedOutput() * wpi::RobotController::GetBatteryVoltage();
 }
 
 void ICSpark::IterateSim(
-  units::revolutions_per_minute_t velocity, std::optional<units::turn_t> position) {
-  const units::second_t dt = 20_ms;
-  const units::volt_t batteryVoltage = frc::sim::RoboRioSim::GetVInVoltage();
+  wpi::units::revolutions_per_minute_t velocity, std::optional<wpi::units::turn_t> position) {
+  const wpi::units::second_t dt = 20_ms;
+  const wpi::units::volt_t batteryVoltage = wpi::sim::RoboRioSim::GetVInVoltage();
   _simSpark.iterate(velocity.value(), batteryVoltage.value(), dt.value());
 
   // REV's spark sim can work without explicitly telling it the positon of the mechanism,
@@ -342,7 +340,7 @@ bool ICSpark::InMotionMode() {
 }
 
 ICSpark::MPState ICSpark::CalcNextMotionTarget(
-  MPState current, units::turn_t goalPosition, units::second_t lookahead) {
+  MPState current, wpi::units::turn_t goalPosition, wpi::units::second_t lookahead) {
   return _motionProfile.Calculate(lookahead, current, {goalPosition, 0_rpm});
 }
 

@@ -2,42 +2,43 @@
 
 #include "utilities/Logger.h"
 
-#include <frc/util/Color.h>
+#include <wpi/util/Color.hpp>
 
 #include <functional>
 #include <thread>
 
-frc2::CommandPtr LEDHelper::SetSolidColour(frc::Color colour) {
+wpi::cmd::CommandPtr LEDHelper::SetSolidColour(wpi::util::Color colour) {
   return RunOnce([this, colour] {
-    frc::LEDPattern ledpattern = frc::LEDPattern::Solid(colour);
+    wpi::LEDPattern ledpattern = wpi::LEDPattern::Solid(colour);
     ledpattern.ApplyTo(_ledBuffer);
     _led.SetData(_ledBuffer);
-  }).AndThen(frc2::cmd::Idle());
+  }).AndThen(wpi::cmd::Idle());
 }
 
-frc2::CommandPtr LEDHelper::SetScrollingRainbow() {
+wpi::cmd::CommandPtr LEDHelper::SetScrollingRainbow() {
   return Run([this] {
-    frc::LEDPattern rainbow = frc::LEDPattern::Rainbow(255, 128);
-    frc::LEDPattern scrollingRainbow = rainbow.ScrollAtRelativeSpeed(1_Hz);
+    wpi::LEDPattern rainbow = wpi::LEDPattern::Rainbow(255, 128);
+    wpi::LEDPattern scrollingRainbow = rainbow.ScrollAtRelativeVelocity(1_Hz);
     scrollingRainbow.ApplyTo(_ledBuffer);
     _led.SetData(_ledBuffer);
   });
 }
 
-frc2::CommandPtr LEDHelper::SetContinuousGradient(frc::Color colour1, frc::Color colour2) {
+wpi::cmd::CommandPtr LEDHelper::SetContinuousGradient(
+  wpi::util::Color colour1, wpi::util::Color colour2) {
   return RunOnce([this, colour1, colour2] {
-    std::array<frc::Color, 2> colours{colour1, colour2};
-    frc::LEDPattern gradient =
-      frc::LEDPattern::Gradient(frc::LEDPattern::GradientType::kContinuous, colours);
+    std::array<wpi::util::Color, 2> colours{colour1, colour2};
+    wpi::LEDPattern gradient =
+      wpi::LEDPattern::Gradient(wpi::LEDPattern::GradientType::CONTINUOUS, colours);
 
     // Apply the LED pattern to the data buffer
     gradient.ApplyTo(_ledBuffer);
     _led.SetData(_ledBuffer);
-  }).AndThen(frc2::cmd::Idle());
+  }).AndThen(wpi::cmd::Idle());
 }
 
-frc2::CommandPtr LEDHelper::SetFire(int cooldownIntensity, int lastCellMinimumHeat,
-  int chanceOfSpark, units::hertz_t animationFrequency) {
+wpi::cmd::CommandPtr LEDHelper::SetFire(int cooldownIntensity, int lastCellMinimumHeat,
+  int chanceOfSpark, wpi::units::hertz_t animationFrequency) {
   return RunOnce([this, cooldownIntensity, lastCellMinimumHeat, chanceOfSpark] {
     // Cool down every cell a little
     for (int i = 0; i < _length; i++) {
@@ -72,57 +73,57 @@ frc2::CommandPtr LEDHelper::SetFire(int cooldownIntensity, int lastCellMinimumHe
 
     // Map heat to color
     for (int i = 0; i < _length; i++) {
-      frc::Color colour = HeatColour(_heat[i]);
+      wpi::util::Color colour = HeatColour(_heat[i]);
       _ledBuffer[i].SetRGB(colour.red * 255, colour.green * 255, colour.blue * 255);
     }
 
     _led.SetData(_ledBuffer);
   })
-    .AndThen(frc2::cmd::Wait(
+    .AndThen(wpi::cmd::Wait(
       ((1.0 / animationFrequency.value()) * 1000_ms) -
       20_ms))  // converts Hz to milliseconds, then compensates for the 20ms scheduler period
     .Repeatedly();
 }
 
-frc::Color LEDHelper::HeatColour(uint8_t heat) {
-  frc::Color colour;
+wpi::util::Color LEDHelper::HeatColour(uint8_t heat) {
+  wpi::util::Color colour;
 
   if (heat < 85) {
     // Red (0–84): ramp up from black to red
     uint8_t red = heat * 3;
-    colour = frc::Color{red / 255.0, 0.0, 0.0};
+    colour = wpi::util::Color{red / 255.0, 0.0, 0.0};
   } else if (heat < 170) {
     // Orange to yellow (85–169): red stays full, green ramps up
     uint8_t green = (heat - 85) * 3;
-    colour = frc::Color{1.0, green / 255.0, 0.0};
+    colour = wpi::util::Color{1.0, green / 255.0, 0.0};
   } else {
     // Yellow to white (170–255): red & green full, blue ramps up
     uint8_t blue = (heat - 170) * 3;
-    colour = frc::Color{1.0, 1.0, blue / 255.0};
+    colour = wpi::util::Color{1.0, 1.0, blue / 255.0};
   }
 
   return colour;
 }
 
-frc2::CommandPtr LEDHelper::SetFollowProgress(
-  const std::function<double()>& progress, frc::Color colour) {
+wpi::cmd::CommandPtr LEDHelper::SetFollowProgress(
+  const std::function<double()>& progress, wpi::util::Color colour) {
   return Run([this, progress, colour] {
     double progressValue = progress();
     logger::Log("LEDHelper/SetFollowProgress/Progress", progressValue);
-    frc::LEDPattern base = frc::LEDPattern::Solid(colour);
-    frc::LEDPattern mask = frc::LEDPattern::ProgressMaskLayer(progress);
+    wpi::LEDPattern base = wpi::LEDPattern::Solid(colour);
+    wpi::LEDPattern mask = wpi::LEDPattern::ProgressMaskLayer(progress);
 
-    frc::LEDPattern heightDisplay = base.Mask(mask);
+    wpi::LEDPattern heightDisplay = base.Mask(mask);
 
     heightDisplay.ApplyTo(_ledBuffer);
     _led.SetData(_ledBuffer);
   });
 }
 
-frc2::CommandPtr LEDHelper::SetBreatheColour(frc::Color colour) {
+wpi::cmd::CommandPtr LEDHelper::SetBreatheColour(wpi::util::Color colour) {
   return Run([this, colour] {
-    frc::LEDPattern base = frc::LEDPattern::Solid(colour);
-    frc::LEDPattern pattern = base.Breathe(2_s);
+    wpi::LEDPattern base = wpi::LEDPattern::Solid(colour);
+    wpi::LEDPattern pattern = base.Breathe(2_s);
 
     // Apply the LED pattern to the data buffer
     pattern.ApplyTo(_ledBuffer);
@@ -130,12 +131,12 @@ frc2::CommandPtr LEDHelper::SetBreatheColour(frc::Color colour) {
   });
 }
 
-frc2::CommandPtr LEDHelper::FlashColour(frc::Color colour) {
+wpi::cmd::CommandPtr LEDHelper::FlashColour(wpi::util::Color colour) {
   return RunOnce([this, colour] {
-    frc::LEDPattern ledpattern = frc::LEDPattern::Solid(colour);
+    wpi::LEDPattern ledpattern = wpi::LEDPattern::Solid(colour);
     ledpattern.ApplyTo(_ledBuffer);
     _led.SetData(_ledBuffer);
-  }).AndThen(frc2::cmd::Wait(200_ms));
+  }).AndThen(wpi::cmd::Wait(200_ms));
 }
 
 void LEDHelper::Start(int length) {
@@ -144,5 +145,4 @@ void LEDHelper::Start(int length) {
   _heat.resize(length, 0);
   _length = length;
   _led.SetData(_ledBuffer);
-  _led.Start();
 }

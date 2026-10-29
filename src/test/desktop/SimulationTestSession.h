@@ -1,11 +1,13 @@
 #pragma once
 
-#include <frc/simulation/DriverStationSim.h>
-#include <frc/simulation/SimHooks.h>
-#include <frc2/command/CommandScheduler.h>
+#include <wpi/commands2/CommandScheduler.hpp>
+#include <wpi/hal/HAL.h>
+#include <wpi/simulation/DriverStationSim.hpp>
+#include <wpi/simulation/SimHooks.hpp>
+#include <wpi/system/RobotController.hpp>
 
+#include <cstdint>
 #include <functional>
-#include <hal/HAL.h>
 #include <stdexcept>
 
 #include "simulation/SimArena.h"
@@ -20,10 +22,10 @@ class SimulationTestSession final {
     if (_active) {
       throw std::logic_error("SimulationTestSession: another test session is active");
     }
-    if (!HAL_Initialize(500, 0)) {
+    if (!HAL_Initialize()) {
       throw std::runtime_error("SimulationTestSession: HAL initialisation failed");
     }
-    _wasTimingPaused = frc::sim::IsTimingPaused();
+    _wasTimingPaused = wpi::sim::IsTimingPaused();
     Reset();
     _active = this;
   }
@@ -39,7 +41,7 @@ class SimulationTestSession final {
   // Reset before retrying a failed tick; nested ticks and a running clock are rejected.
   void Step(const std::function<void()>& robotPeriodic) {
     RequireIdle();
-    if (_faulted || !frc::sim::IsTimingPaused()) {
+    if (_faulted || !wpi::sim::IsTimingPaused()) {
       throw std::logic_error(
         "SimulationTestSession: reset after a failed tick or resumed HAL timing");
     }
@@ -47,8 +49,8 @@ class SimulationTestSession final {
     try {
       // Don't wait for background timers: a TimedRobot without a running robot
       // loop would never finish that wait. The callback does the periodic work.
-      frc::sim::StepTimingAsync(SimArena::ROBOT_PERIOD);
-      frc::sim::DriverStationSim::NotifyNewData();
+      wpi::sim::StepTimingAsync(SimArena::ROBOT_PERIOD);
+      wpi::sim::DriverStationSim::NotifyNewData();
       robotPeriodic();
       _stepping = false;
     } catch (...) {
@@ -61,18 +63,24 @@ class SimulationTestSession final {
   // Advances test time, runs the scheduler, then steps the arena.
   void Step(SimArena& arena) {
     Step([&] {
-      frc2::CommandScheduler::GetInstance().Run();
+      wpi::cmd::CommandScheduler::GetInstance().Run();
       arena.Step();
     });
   }
 
   // Clears commands, subsystem registrations, button bindings, and Driver Station data.
-  // Resets test time to zero. Cannot run inside a tick or after Shutdown().
+  // Restarts GetElapsedNanoseconds() from zero. Cannot run inside a tick or after Shutdown().
   void Reset() {
     RequireIdle();
     ResetScheduler();
     ResetClockAndDriverStation();
     _faulted = false;
+  }
+
+  // Simulated time since the session was created or last reset.
+  // WPILib's simulated clock keeps counting through resets, so tests check time with this.
+  std::int64_t GetElapsedNanoseconds() const {
+    return wpi::RobotController::GetTime() - _startTime;
   }
 
   // Clears test state and restores the previous clock pause mode, not its timestamp.
@@ -87,7 +95,7 @@ class SimulationTestSession final {
     _closed = true;
     _active = nullptr;
     if (!_wasTimingPaused) {
-      frc::sim::ResumeTiming();
+      wpi::sim::ResumeTiming();
     }
   }
 
@@ -99,7 +107,7 @@ class SimulationTestSession final {
   }
 
   static void ResetScheduler() {
-    auto& scheduler = frc2::CommandScheduler::GetInstance();
+    auto& scheduler = wpi::cmd::CommandScheduler::GetInstance();
     // Command cleanup must not schedule replacement commands.
     scheduler.Disable();
     scheduler.CancelAll();
@@ -109,14 +117,16 @@ class SimulationTestSession final {
     scheduler.Enable();
   }
 
-  static void ResetClockAndDriverStation() {
-    frc::sim::PauseTiming();
-    frc::sim::RestartTiming();
-    frc::sim::DriverStationSim::ResetData();
-    frc::sim::DriverStationSim::NotifyNewData();
+  void ResetClockAndDriverStation() {
+    wpi::sim::PauseTiming();
+    wpi::sim::RestartTiming();
+    _startTime = wpi::RobotController::GetTime();
+    wpi::sim::DriverStationSim::ResetData();
+    wpi::sim::DriverStationSim::NotifyNewData();
   }
 
   inline static SimulationTestSession* _active = nullptr;
+  std::int64_t _startTime = 0;
   bool _wasTimingPaused = false;
   bool _closed = false;
   bool _stepping = false;

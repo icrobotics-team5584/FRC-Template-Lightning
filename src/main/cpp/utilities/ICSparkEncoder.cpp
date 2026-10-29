@@ -1,32 +1,34 @@
-#include <frc/RobotBase.h>
-#include <frc/smartdashboard/SmartDashboard.h>
+#include "utilities/ICSparkEncoder.h"
 
-#include <utilities/ICSparkEncoder.h>
+#include "utilities/Dashboard.h"
+
+#include <wpi/framework/RobotBase.hpp>
+
 #include <utility>
 
 ICSparkEncoder::ICSparkEncoder(rev::spark::SparkRelativeEncoder& inbuilt) : _inbuilt(inbuilt) {}
 
-double ICSparkEncoder::GetPosition() {
+double ICSparkEncoder::GetPosition() const {
   switch (_selected) {
     case ABSOLUTE:
-      return frc::RobotBase::IsSimulation() ? _absoluteSimPos : _absolute->GetPosition();
+      return wpi::RobotBase::IsSimulation() ? _absoluteSimPos : _absolute->GetPosition().Get();
     case RELATIVE:
-      return _relative->GetPosition();
+      return _relative->GetPosition().Get();
     case INBUILT:
     default:
-      return _inbuilt.GetPosition();
+      return _inbuilt.GetPosition().Get();
   }
 }
 
-double ICSparkEncoder::GetVelocity() {
+double ICSparkEncoder::GetVelocity() const {
   switch (_selected) {
     case ABSOLUTE:
-      return _absolute->GetVelocity();
+      return _absolute->GetVelocity().Get();
     case RELATIVE:
-      return _relative->GetVelocity();
+      return _relative->GetVelocity().Get();
     case INBUILT:
     default:
-      return _inbuilt.GetVelocity();
+      return _inbuilt.GetVelocity().Get();
   }
 }
 

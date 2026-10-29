@@ -1,7 +1,7 @@
 #pragma once
 
-#include <frc/estimator/SwerveDrivePoseEstimator.h>
-#include <frc/geometry/Pose2d.h>
+#include <wpi/math/estimator/SwerveDrivePoseEstimator.hpp>
+#include <wpi/math/geometry/Pose2d.hpp>
 
 #include "DrivebaseConfig.h"
 
@@ -15,29 +15,31 @@ class PoseHandler {
   }
 
   // Getters
-  frc::Pose2d GetPose();
-  frc::Pose2d GetSimPose();
+  wpi::math::Pose2d GetPose();
+  wpi::math::Pose2d GetSimPose();
 
   // Setters
   void AddOdometryMeasurement(
-    frc::Rotation2d angle, wpi::array<frc::SwerveModulePosition, 4U> states);
-  void SetPose(frc::Pose2d pose, wpi::array<frc::SwerveModulePosition, 4U> states);
-  void AddSimOdometryMeasurement(frc::Rotation2d angle,
-    wpi::array<frc::SwerveModulePosition, 4U> states, bool resetHeading = false,
-    frc::Rotation2d heading = 0_deg);
-  void AddVisionMeasurement(frc::Pose2d pose, units::second_t timeStamp, wpi::array<double, 3> dev);
+    wpi::math::Rotation2d angle, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions);
+  void SetPose(
+    wpi::math::Pose2d pose, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions);
+  void AddSimOdometryMeasurement(wpi::math::Rotation2d angle,
+    wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions, bool resetHeading = false,
+    wpi::math::Rotation2d heading = 0_deg);
+  void AddVisionMeasurement(
+    wpi::math::Pose2d pose, wpi::units::second_t timeStamp, wpi::util::array<double, 3> dev);
 
  private:
-  frc::SwerveDriveKinematics<4> _kinematics{drivebaseConfig::FL_POSITION,
+  wpi::math::SwerveDriveKinematics<4> _kinematics{drivebaseConfig::FL_POSITION,
     drivebaseConfig::FR_POSITION, drivebaseConfig::BL_POSITION, drivebaseConfig::BR_POSITION};
 
-  frc::SwerveDrivePoseEstimator<4> _poseEstimator{_kinematics, 0_deg,
-    {frc::SwerveModulePosition{0_m, 0_deg}, frc::SwerveModulePosition{0_m, 0_deg},
-      frc::SwerveModulePosition{0_m, 0_deg}, frc::SwerveModulePosition{0_m, 0_deg}},
-    frc::Pose2d()};
+  wpi::math::SwerveDrivePoseEstimator<4> _poseEstimator{_kinematics, 0_deg,
+    {wpi::math::SwerveModulePosition{0_m, 0_deg}, wpi::math::SwerveModulePosition{0_m, 0_deg},
+      wpi::math::SwerveModulePosition{0_m, 0_deg}, wpi::math::SwerveModulePosition{0_m, 0_deg}},
+    wpi::math::Pose2d()};
 
-  frc::SwerveDrivePoseEstimator<4> _simPoseEstimator{_kinematics, 0_deg,
-    {frc::SwerveModulePosition{0_m, 0_deg}, frc::SwerveModulePosition{0_m, 0_deg},
-      frc::SwerveModulePosition{0_m, 0_deg}, frc::SwerveModulePosition{0_m, 0_deg}},
-    frc::Pose2d()};
+  wpi::math::SwerveDrivePoseEstimator<4> _simPoseEstimator{_kinematics, 0_deg,
+    {wpi::math::SwerveModulePosition{0_m, 0_deg}, wpi::math::SwerveModulePosition{0_m, 0_deg},
+      wpi::math::SwerveModulePosition{0_m, 0_deg}, wpi::math::SwerveModulePosition{0_m, 0_deg}},
+    wpi::math::Pose2d()};
 };

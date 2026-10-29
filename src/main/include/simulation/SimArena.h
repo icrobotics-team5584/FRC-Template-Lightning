@@ -1,11 +1,12 @@
 #pragma once
 
+#include <wpi/units/time.hpp>
+
 #include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
-#include <units/time.h>
 #include <vector>
 
 namespace simulation {
@@ -17,7 +18,7 @@ class ArenaAccess;
 struct SimEvent {
   std::uint64_t sequence;
   std::uint64_t tick;
-  units::second_t time;
+  wpi::units::second_t time;
   std::string name;
 
   bool operator==(const SimEvent&) const = default;
@@ -26,7 +27,7 @@ struct SimEvent {
 // The shared 2D simulation world. Use from one thread; only one arena can be active.
 class SimArena final {
  public:
-  static constexpr units::second_t ROBOT_PERIOD{0.020};
+  static constexpr wpi::units::second_t ROBOT_PERIOD{0.020};
   static constexpr int PHYSICS_SUBSTEPS = 5;
 
   // Creates an empty world. Throws if another arena is active.
@@ -53,7 +54,7 @@ class SimArena final {
 
   std::uint64_t GetCurrentTick() const { return _tick; }
   // Wall-clock duration of the last physics step, not simulated time.
-  units::second_t GetLastTickWallTime() const { return _lastTickWallTime; }
+  wpi::units::second_t GetLastTickWallTime() const { return _lastTickWallTime; }
   // Records the name with WPILib time and the completed step count.
   // Copies the name. Throws if it is empty or the arena has been shut down.
   void RecordEvent(std::string_view name);
@@ -68,7 +69,7 @@ class SimArena final {
   std::unique_ptr<World> _world;
   std::vector<SimEvent> _events;
   std::uint64_t _tick = 0;
-  units::second_t _lastTickWallTime{0};
+  wpi::units::second_t _lastTickWallTime{0};
   static SimArena* _active;
 };
 

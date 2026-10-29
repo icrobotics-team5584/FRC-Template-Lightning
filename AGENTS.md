@@ -14,7 +14,7 @@ export JAVA_HOME="$HOME/wpilib/<year>/jdk"
 export PATH="$JAVA_HOME/bin:$PATH"
 ```
 
-Use `./gradlew checkFrcUserProgramTestWindowsx86-64DebugGoogleTestExe` (or not windows if you are on a different platform) to run tests in just that binary for the fastest iteration.
+Use `./gradlew checkWpilibUserProgramCatch2TestWindowsx86-64DebugGoogleTestExe` (or not windows if you are on a different platform) to run tests in just that binary for the fastest iteration.
 Then after everything looks good, `./gradlew build` builds and runs the tests on all binaries. Do this sparingly.
 
 ## Testing
@@ -50,7 +50,7 @@ The exception is boolean functions, these can often be worded as questions: IsEl
 - Functions: Use PascalCase names, almost always use verbs; boolean functions may ask questions, eg `IsFinished`, `HasRunEnded`. Document every non-trivial function above its header declaration, explaining purpose and relevant constraints, recommendations and edge cases.
 - Includes: Use `"..."` for project headers and `<...>` for external headers.
 - Subsystems: Prefix subsystem classes with `Sub` (e.g. `SubIntake`) to distinguish them from commands.
-- Hardware constants: Centralise all robot and driver-station component IDs/ports in `Constants.h`, using `UPPER_SNAKE_CASE` and appropriate namespaces (e.g. `canid`, `dio`, `pcm`), so wiring changes and duplicate assignments are easy to identify.
+- Hardware constants: Centralise all robot and driver-station component IDs/ports in `Constants.h`, using `UPPER_SNAKE_CASE` and appropriate namespaces (e.g. `can0`, `can1`, `dio`, `pcm`), so wiring changes and duplicate assignments are easy to identify.
 - Structure: Store robot code under `src/main`: headers in `include`, implementations in `cpp`, each organised into `subsystems`, `commands` and `utilities`. Use lowercase folder names and PascalCase filenames.
 
 ## Comments

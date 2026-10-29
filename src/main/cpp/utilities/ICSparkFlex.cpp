@@ -1,14 +1,16 @@
 #include "utilities/ICSparkFlex.h"
 
-ICSparkFlex::ICSparkFlex(int deviceID)
-  : SparkFlex(deviceID, rev::spark::SparkLowLevel::MotorType::kBrushless),
+#include "Constants.h"
+
+ICSparkFlex::ICSparkFlex(int deviceID, wpi::CANPort canPort)
+  : SparkFlex(canPort, deviceID, rev::spark::SparkLowLevel::MotorType::kBrushless),
     ICSpark(this, GetEncoder(), this->configAccessor) {}
 
 void ICSparkFlex::Set(double speed) {
   ICSpark::SetDutyCycle(speed);
 }
 
-void ICSparkFlex::SetVoltage(units::volt_t output) {
+void ICSparkFlex::SetVoltage(wpi::units::volt_t output) {
   ICSpark::SetVoltage(output);
 }
 

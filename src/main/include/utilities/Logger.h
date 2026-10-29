@@ -1,81 +1,87 @@
 #pragma once
 
-#include <frc/DriverStation.h>
-#include <frc/geometry/Rotation2d.h>
-#include <frc/kinematics/SwerveModuleState.h>
-#include <frc/smartdashboard/Field2d.h>
-#include <frc/trajectory/Trajectory.h>
-#include <frc2/command/CommandScheduler.h>
+#include "utilities/Dashboard.h"
+
+#include <wpi/commands2/CommandScheduler.hpp>
+#include <wpi/driverstation/Alliance.hpp>
+#include <wpi/driverstation/MatchState.hpp>
+#include <wpi/driverstation/MatchType.hpp>
+#include <wpi/driverstation/RobotState.hpp>
+#include <wpi/math/geometry/Rotation2d.hpp>
+#include <wpi/math/kinematics/SwerveModuleVelocity.hpp>
+#include <wpi/math/trajectory/Trajectory.hpp>
+#include <wpi/smartdashboard/Field2d.hpp>
+#include <wpi/units/acceleration.hpp>
+#include <wpi/units/angle.hpp>
+#include <wpi/units/angular_acceleration.hpp>
+#include <wpi/units/angular_velocity.hpp>
+#include <wpi/units/current.hpp>
+#include <wpi/units/length.hpp>
+#include <wpi/units/mass.hpp>
+#include <wpi/units/temperature.hpp>
+#include <wpi/units/time.hpp>
+#include <wpi/units/torque.hpp>
+#include <wpi/units/velocity.hpp>
+#include <wpi/units/voltage.hpp>
 
 #include <array>
 #include <ctre/phoenix6/TalonFX.hpp>
-#include <units/acceleration.h>
-#include <units/angle.h>
-#include <units/angular_acceleration.h>
-#include <units/angular_velocity.h>
-#include <units/current.h>
-#include <units/length.h>
-#include <units/mass.h>
-#include <units/temperature.h>
-#include <units/time.h>
-#include <units/torque.h>
-#include <units/velocity.h>
-#include <units/voltage.h>
 
 namespace logger {
 void LogFalcon(const std::string& name, ctre::phoenix6::hardware::TalonFX& talonFX);
 
-void Log(std::string_view keyName, wpi::Sendable* data);
+void Log(std::string_view keyName, const wpi::telemetry::TelemetryLoggable* data);
 void Log(std::string_view keyName, double value);
 void Log(std::string_view keyName, int value);
 void Log(std::string_view keyName, ctre::phoenix6::StatusSignal<double>& signal);
 void Log(std::string_view keyName, bool value);
 void Log(std::string_view keyName, std::string_view value);
-void Log(std::string_view keyName, frc::DriverStation::Alliance value);
-void Log(std::string_view keyName, wpi::array<frc::SwerveModuleState, 4> states);
-void Log(const std::string& keyName, units::turn_t value);
-void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<units::turn_t>& signal);
-void Log(const std::string& keyName, units::degree_t value);
-void Log(const std::string& keyName, units::turns_per_second_t value);
+void Log(std::string_view keyName, wpi::Alliance value);
+void Log(std::string_view keyName, wpi::util::array<wpi::math::SwerveModuleVelocity, 4> velocities);
+void Log(const std::string& keyName, wpi::units::turn_t value);
+void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<wpi::units::turn_t>& signal);
+void Log(const std::string& keyName, wpi::units::degree_t value);
+void Log(const std::string& keyName, wpi::units::turns_per_second_t value);
 void Log(
-  const std::string& keyName, ctre::phoenix6::StatusSignal<units::turns_per_second_t>& signal);
-void Log(const std::string& keyName, units::turns_per_second_squared_t value);
+  const std::string& keyName, ctre::phoenix6::StatusSignal<wpi::units::turns_per_second_t>& signal);
+void Log(const std::string& keyName, wpi::units::turns_per_second_squared_t value);
 void Log(const std::string& keyName,
-  ctre::phoenix6::StatusSignal<units::turns_per_second_squared_t>& signal);
-void Log(const std::string& keyName, units::meter_t value);
-void Log(const std::string& keyName, units::meters_per_second_t value);
-void Log(const std::string& keyName, units::meters_per_second_squared_t value);
-void Log(const std::string& keyName, units::volt_t value);
-void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<units::volt_t>& signal);
-void Log(const std::string& keyName, units::ampere_t value);
-void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<units::ampere_t>& signal);
-void Log(const std::string& keyName, units::second_t value);
-void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<units::second_t>& signal);
-void Log(const std::string& keyName, units::kilogram_t value);
-void Log(const std::string& keyName, units::celsius_t value);
-void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<units::celsius_t>& signal);
-void Log(const std::string& keyName, frc::Rotation2d value);
-void Log(const std::string& keyName, units::radian_t value);
+  ctre::phoenix6::StatusSignal<wpi::units::turns_per_second_squared_t>& signal);
+void Log(const std::string& keyName, wpi::units::meter_t value);
+void Log(const std::string& keyName, wpi::units::meters_per_second_t value);
+void Log(const std::string& keyName, wpi::units::meters_per_second_squared_t value);
+void Log(const std::string& keyName, wpi::units::volt_t value);
+void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<wpi::units::volt_t>& signal);
+void Log(const std::string& keyName, wpi::units::ampere_t value);
+void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<wpi::units::ampere_t>& signal);
+void Log(const std::string& keyName, wpi::units::second_t value);
+void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<wpi::units::second_t>& signal);
+void Log(const std::string& keyName, wpi::units::kilogram_t value);
+void Log(const std::string& keyName, wpi::units::celsius_t value);
+void Log(const std::string& keyName, ctre::phoenix6::StatusSignal<wpi::units::celsius_t>& signal);
+void Log(const std::string& keyName, wpi::math::Rotation2d value);
+void Log(const std::string& keyName, wpi::units::radian_t value);
 
 double Tune(const std::string& keyName, double defaultValue);
 bool Tune(const std::string& keyName, bool defaultValue);
 std::string Tune(const std::string& keyName, const std::string& defaultValue);
-units::turn_t Tune(const std::string& keyName, units::turn_t defaultValue);
-units::degree_t Tune(const std::string& keyName, units::degree_t defaultValue);
-units::turns_per_second_t Tune(const std::string& keyName, units::turns_per_second_t defaultValue);
-units::turns_per_second_squared_t Tune(
-  const std::string& keyName, units::turns_per_second_squared_t defaultValue);
-units::meter_t Tune(const std::string& keyName, units::meter_t defaultValue);
-units::meters_per_second_t Tune(
-  const std::string& keyName, units::meters_per_second_t defaultValue);
-units::meters_per_second_squared_t Tune(
-  const std::string& keyName, units::meters_per_second_squared_t defaultValue);
-units::volt_t Tune(const std::string& keyName, units::volt_t defaultValue);
-units::ampere_t Tune(const std::string& keyName, units::ampere_t defaultValue);
-units::second_t Tune(const std::string& keyName, units::second_t defaultValue);
-units::kilogram_t Tune(const std::string& keyName, units::kilogram_t defaultValue);
-units::celsius_t Tune(const std::string& keyName, units::celsius_t defaultValue);
-frc::Rotation2d Tune(const std::string& keyName, frc::Rotation2d defaultValue);
+wpi::units::turn_t Tune(const std::string& keyName, wpi::units::turn_t defaultValue);
+wpi::units::degree_t Tune(const std::string& keyName, wpi::units::degree_t defaultValue);
+wpi::units::turns_per_second_t Tune(
+  const std::string& keyName, wpi::units::turns_per_second_t defaultValue);
+wpi::units::turns_per_second_squared_t Tune(
+  const std::string& keyName, wpi::units::turns_per_second_squared_t defaultValue);
+wpi::units::meter_t Tune(const std::string& keyName, wpi::units::meter_t defaultValue);
+wpi::units::meters_per_second_t Tune(
+  const std::string& keyName, wpi::units::meters_per_second_t defaultValue);
+wpi::units::meters_per_second_squared_t Tune(
+  const std::string& keyName, wpi::units::meters_per_second_squared_t defaultValue);
+wpi::units::volt_t Tune(const std::string& keyName, wpi::units::volt_t defaultValue);
+wpi::units::ampere_t Tune(const std::string& keyName, wpi::units::ampere_t defaultValue);
+wpi::units::second_t Tune(const std::string& keyName, wpi::units::second_t defaultValue);
+wpi::units::kilogram_t Tune(const std::string& keyName, wpi::units::kilogram_t defaultValue);
+wpi::units::celsius_t Tune(const std::string& keyName, wpi::units::celsius_t defaultValue);
+wpi::math::Rotation2d Tune(const std::string& keyName, wpi::math::Rotation2d defaultValue);
 
 class FieldDisplay {
  public:
@@ -86,12 +92,16 @@ class FieldDisplay {
     return inst;
   }
 
-  void SetRobotPose(frc::Pose2d pose);
-  void DisplayPose(const std::string& label, frc::Pose2d pose);
-  void DisplayTrajectory(const std::string& name, const frc::Trajectory& trajectory);
+  void SetRobotPose(wpi::math::Pose2d pose);
+  void DisplayPose(const std::string& label, wpi::math::Pose2d pose);
+  template <typename Sample>
+  void DisplayTrajectory(const std::string& name, const wpi::math::Trajectory<Sample>& trajectory) {
+    _fieldDisplay.GetObject(name)->SetTrajectory(trajectory);
+    dashboard::PutData("field", &_fieldDisplay);
+  }
 
  private:
-  frc::Field2d _fieldDisplay;
+  wpi::Field2d _fieldDisplay;
 };
 
 };  // namespace logger

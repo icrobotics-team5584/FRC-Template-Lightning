@@ -1,11 +1,10 @@
 #pragma once
 
 #include "utilities/Logger.h"
-#include "utilities/MechanismCircle2d.h"
 
-#include <frc/smartdashboard/Mechanism2d.h>
-#include <frc/smartdashboard/MechanismLigament2d.h>
-#include <frc/smartdashboard/MechanismRoot2d.h>
+#include <wpi/smartdashboard/Mechanism2d.hpp>
+#include <wpi/smartdashboard/MechanismLigament2d.hpp>
+#include <wpi/smartdashboard/MechanismRoot2d.hpp>
 
 class RobotVisualisation {
  public:
@@ -15,14 +14,9 @@ class RobotVisualisation {
     return intstance;
   }
 
-  frc::Mechanism2d _display{0.75, 0.75};
+  wpi::Mechanism2d _display{0.75, 0.75};
 
-  /* Sub(Intake)Deploy Visualisation */
-  frc::MechanismRoot2d* _deployRoot = _display.GetRoot("deployRoot", 0.375, 0.075);
-  frc::MechanismLigament2d* _deployLigament =
-    _deployRoot->Append<frc::MechanismLigament2d>("deployLigament", 0.0, 90_deg);
-
-  /* Intake Visualisation */
-  frc::MechanismRoot2d* _intakeMechRoot = _display.GetRoot("intakeRoot", 0.250, 0.125);
-  MechanismCircle2d _intakeMechWheel{_intakeMechRoot, "intakeCircle", 0.10, 0_deg};
+  wpi::MechanismRoot2d* _exampleSystemRoot = _display.GetRoot("exampleRoot", 0.375, 0.075);
+  wpi::MechanismLigament2d* _exampleSLigament =
+    _exampleSystemRoot->Append<wpi::MechanismLigament2d>("exampleLigament", 0.0, 90_deg);
 };

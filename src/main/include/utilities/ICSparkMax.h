@@ -2,6 +2,8 @@
 
 #include "utilities/ICSpark.h"
 
+#include <wpi/hardware/bus/CANPort.hpp>
+
 #include <rev/SparkMax.h>
 
 /**
@@ -10,34 +12,34 @@
  */
 class ICSparkMax : public rev::spark::SparkMax, public ICSpark {
  public:
-  ICSparkMax(int deviceID);
+  ICSparkMax(int deviceID, wpi::CANPort canPort);
   static constexpr int NEO_ENCODER_RESOLUTION = 42;
 
   /**
    * Stop the motor until Set is called again or closed loop control is started.
    */
-  void StopMotor() override;
+  void StopMotor();
 
   /**
    * Sets the duty cycle of a speed controller.
    *
    * @param speed The duty cycle to set. Value should be between -1.0 and 1.0.
    */
-  void Set(double speed) override;
+  void Set(double speed);
 
   /**
    * Sets the voltage of a speed controller.
    *
    * @param output The voltage to set.
    */
-  void SetVoltage(units::volt_t output) override;
+  void SetVoltage(wpi::units::volt_t output) override;
 
   /**
    * Common interface for getting the current set speed of a speed controller.
    *
    * @return The current set speed.  Value is between -1.0 and 1.0.
    */
-  double Get() const override;
+  double Get() const;
 
   /**
    * Use an alternate quadrature (relative) encoder connected to the Spark Max's

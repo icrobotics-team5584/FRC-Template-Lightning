@@ -15,8 +15,8 @@ class ICSparkEncoder {
   void UseRelative(rev::spark::SparkFlexExternalEncoder& encoder);
   void UseAbsolute(rev::spark::SparkAbsoluteEncoder& encoder);
 
-  double GetPosition();
-  double GetVelocity();
+  double GetPosition() const;
+  double GetVelocity() const;
 
  private:
   rev::spark::SparkRelativeEncoder _inbuilt;

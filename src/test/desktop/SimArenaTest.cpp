@@ -1,15 +1,16 @@
-#include <frc/Encoder.h>
-#include <frc/RobotController.h>
-#include <frc/RobotState.h>
-#include <frc/Timer.h>
-#include <frc/simulation/EncoderSim.h>
-#include <frc/simulation/SimHooks.h>
-#include <frc2/command/CommandScheduler.h>
-#include <frc2/command/Commands.h>
-#include <frc2/command/SubsystemBase.h>
+#include <wpi/commands2/CommandScheduler.hpp>
+#include <wpi/commands2/Commands.hpp>
+#include <wpi/commands2/SubsystemBase.hpp>
+#include <wpi/driverstation/RobotState.hpp>
+#include <wpi/hardware/rotation/Encoder.hpp>
+#include <wpi/simulation/EncoderSim.hpp>
+#include <wpi/simulation/SimHooks.hpp>
+#include <wpi/system/RobotController.hpp>
+#include <wpi/system/Timer.hpp>
 
 #include <box2d/box2d.h>
-#include <chrono>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
 #include <optional>
 #include <stdexcept>
@@ -23,6 +24,8 @@
 namespace simulation {
 namespace {
 
+using Catch::Matchers::WithinAbs;
+using Catch::Matchers::WithinULP;
 using detail::ArenaAccess;
 
 b2BodyId AddBox(b2WorldId world, float x, b2BodyType type = b2_dynamicBody) {
@@ -37,7 +40,7 @@ b2BodyId AddBox(b2WorldId world, float x, b2BodyType type = b2_dynamicBody) {
   return body;
 }
 
-class ProbeSubsystem : public frc2::SubsystemBase {
+class ProbeSubsystem : public wpi::cmd::SubsystemBase {
  public:
   void Periodic() override {
     ++periodicCalls;
@@ -54,7 +57,7 @@ class ProbeSubsystem : public frc2::SubsystemBase {
 
 // A test drivebase that connects a world body to an encoder.
 // Used to check when the scheduler, physics, and sensor updates happen.
-class DrivebaseProbe : public frc2::SubsystemBase {
+class DrivebaseProbe : public wpi::cmd::SubsystemBase {
  public:
   explicit DrivebaseProbe(b2BodyId body) : _body(body) {
     _encoder.SetDistancePerPulse(0.0001);
@@ -72,53 +75,53 @@ class DrivebaseProbe : public frc2::SubsystemBase {
 
  private:
   b2BodyId _body;
-  frc::Encoder _encoder{0, 1};
-  frc::sim::EncoderSim _encoderSim{_encoder};
+  wpi::Encoder _encoder{0, 1};
+  wpi::sim::EncoderSim _encoderSim{_encoder};
 };
 
-TEST(SimArenaLifecycleTest, GetInstanceCreatesAndReusesArenaAfterShutdown) {
+TEST_CASE("Get instance creates and reuses arena after shutdown", "[SimArena]") {
   SimulationTestSession session;
-  ASSERT_FALSE(SimArena::HasActive());
+  REQUIRE_FALSE(SimArena::HasActive());
   auto& first = SimArena::GetInstance();
   const auto world = ArenaAccess::GetWorld(first);
-  EXPECT_EQ(&first, &SimArena::GetInstance());
+  CHECK(&first == &SimArena::GetInstance());
   first.Shutdown();
-  EXPECT_FALSE(b2World_IsValid(world));
+  CHECK_FALSE(b2World_IsValid(world));
   auto& next = SimArena::GetInstance();
-  EXPECT_TRUE(b2World_IsValid(ArenaAccess::GetWorld(next)));
+  CHECK(b2World_IsValid(ArenaAccess::GetWorld(next)));
   next.Shutdown();
 }
 
-TEST_F(ArenaTest, ConstructsEmptyPlanarWorldAndRejectsSecondArena) {
-  EXPECT_EQ(&SimArena::GetInstance(), &_arena);
-  EXPECT_TRUE(frc::sim::IsTimingPaused());
-  EXPECT_EQ(_arena.GetCurrentTick(), 0u);
-  EXPECT_EQ(frc::Timer::GetFPGATimestamp(), units::second_t{0});
-  EXPECT_EQ(frc::RobotController::GetFPGATime(), 0u);
-  EXPECT_TRUE(_arena.GetEvents().empty());
+TEST_CASE_METHOD(
+  ArenaTest, "Constructs empty planar world and rejects second arena", "[SimArena]") {
+  CHECK(&SimArena::GetInstance() == &_arena);
+  CHECK(wpi::sim::IsTimingPaused());
+  CHECK(_arena.GetCurrentTick() == 0u);
+  CHECK(_session.GetElapsedNanoseconds() == 0);
+  CHECK(_arena.GetEvents().empty());
   const auto world = ArenaAccess::GetWorld(_arena);
-  ASSERT_TRUE(b2World_IsValid(world));
-  EXPECT_EQ(b2World_GetCounters(world).bodyCount, 0);
-  EXPECT_EQ(b2World_GetGravity(world).x, 0.0f);
-  EXPECT_EQ(b2World_GetGravity(world).y, 0.0f);
-  EXPECT_THROW(SimArena other, std::logic_error);
-  EXPECT_EQ(&SimArena::GetInstance(), &_arena);
+  REQUIRE(b2World_IsValid(world));
+  CHECK(b2World_GetCounters(world).bodyCount == 0);
+  CHECK(b2World_GetGravity(world).x == 0.0f);
+  CHECK(b2World_GetGravity(world).y == 0.0f);
+  CHECK_THROWS_AS(SimArena{}, std::logic_error);
+  CHECK(&SimArena::GetInstance() == &_arena);
 }
 
-TEST_F(ArenaTest, HarnessAdvancesHALAndPhysicsInTwentyMillisecondTicks) {
+TEST_CASE_METHOD(
+  ArenaTest, "Harness advances HAL and physics in twenty millisecond ticks", "[SimArena]") {
   auto body = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
   b2Body_SetLinearVelocity(body, {1.0f, 0.0f});
   StepTicks(0);
-  EXPECT_EQ(_arena.GetCurrentTick(), 0u);
+  CHECK(_arena.GetCurrentTick() == 0u);
   StepTicks(50);
-  EXPECT_EQ(_arena.GetCurrentTick(), 50u);
-  EXPECT_EQ(frc::Timer::GetFPGATimestamp(), units::second_t{1});
-  EXPECT_EQ(frc::RobotController::GetFPGATime(), 1000000u);
-  EXPECT_NEAR(b2Body_GetPosition(body).x, 1.0f, 1e-5f);
-  EXPECT_GE(_arena.GetLastTickWallTime(), units::second_t{0});
+  CHECK(_arena.GetCurrentTick() == 50u);
+  CHECK(_session.GetElapsedNanoseconds() == 1'000'000'000);
+  CHECK_THAT(b2Body_GetPosition(body).x, WithinAbs(1.0f, 1e-5f));
+  CHECK(_arena.GetLastTickWallTime() >= wpi::units::second_t{0});
 }
 
-TEST_F(ArenaTest, UsesFivePhysicsSubstepsPerRobotTick) {
+TEST_CASE_METHOD(ArenaTest, "Uses five physics substeps per robot tick", "[SimArena]") {
   auto definition = b2DefaultWorldDef();
   definition.gravity = {0.0f, 0.0f};
   const auto reference = b2CreateWorld(&definition);
@@ -132,179 +135,186 @@ TEST_F(ArenaTest, UsesFivePhysicsSubstepsPerRobotTick) {
   _arena.Step();
   b2World_Step(reference, 0.020f, 5);
   b2World_Step(coarse, 0.020f, 1);
-  EXPECT_FLOAT_EQ(b2Body_GetPosition(actualBody).x, b2Body_GetPosition(referenceBody).x);
-  EXPECT_FLOAT_EQ(
-    b2Body_GetLinearVelocity(actualBody).x, b2Body_GetLinearVelocity(referenceBody).x);
-  EXPECT_GT(std::abs(b2Body_GetPosition(actualBody).x - b2Body_GetPosition(coarseBody).x), 0.001f);
+  CHECK_THAT(b2Body_GetPosition(actualBody).x, WithinULP(b2Body_GetPosition(referenceBody).x, 4));
+  CHECK_THAT(b2Body_GetLinearVelocity(actualBody).x,
+    WithinULP(b2Body_GetLinearVelocity(referenceBody).x, 4));
+  CHECK(std::abs(b2Body_GetPosition(actualBody).x - b2Body_GetPosition(coarseBody).x) > 0.001f);
   b2DestroyWorld(reference);
   b2DestroyWorld(coarse);
 }
 
-TEST_F(ArenaTest, ArenaStepDoesNotAdvanceHALRunCommandsOrWriteSensors) {
+TEST_CASE_METHOD(
+  ArenaTest, "Arena step does not advance HAL run commands or write sensors", "[SimArena]") {
   const auto body = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
   DrivebaseProbe subsystem{body};
   int executions = 0;
-  auto command = frc2::cmd::Run([&] { ++executions; }, {&subsystem});
-  command.Schedule();
+  auto command = wpi::cmd::Run([&] { ++executions; }, {&subsystem});
+  wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
   b2Body_SetLinearVelocity(body, {1.0f, 0.0f});
-  const auto halTime = frc::RobotController::GetFPGATime();
+  const auto halTime = wpi::RobotController::GetTime();
   _arena.Step();
-  EXPECT_EQ(frc::RobotController::GetFPGATime(), halTime);
-  EXPECT_EQ(executions, 0);
-  EXPECT_EQ(subsystem.simulationCalls, 0);
-  EXPECT_DOUBLE_EQ(subsystem.GetDistance(), 0.0);
-  EXPECT_NEAR(b2Body_GetPosition(body).x, 0.020f, 1e-6f);
+  CHECK(wpi::RobotController::GetTime() == halTime);
+  CHECK(executions == 0);
+  CHECK(subsystem.simulationCalls == 0);
+  CHECK(subsystem.GetDistance() == 0.0);
+  CHECK_THAT(b2Body_GetPosition(body).x, WithinAbs(0.020f, 1e-6f));
   command.Cancel();
 }
 
-TEST_F(ArenaTest, SubsystemOwnsSensorFeedbackAndConsumesPreviousArenaState) {
+TEST_CASE_METHOD(
+  ArenaTest, "Subsystem owns sensor feedback and consumes previous arena state", "[SimArena]") {
   const auto body = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
   DrivebaseProbe subsystem{body};
-  auto command = frc2::cmd::Run([&] { subsystem.requestedSpeed = 1.0f; }, {&subsystem});
-  command.Schedule();
+  auto command = wpi::cmd::Run([&] { subsystem.requestedSpeed = 1.0f; }, {&subsystem});
+  wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
   Step();  // Subsystem runs before Execute, so it still applies zero speed.
-  EXPECT_EQ(subsystem.simulationCalls, 1);
-  EXPECT_FLOAT_EQ(b2Body_GetPosition(body).x, 0.0f);
+  CHECK(subsystem.simulationCalls == 1);
+  CHECK(b2Body_GetPosition(body).x == 0.0f);
   Step();  // Subsystem applies speed, then the arena moves the body.
-  EXPECT_NEAR(b2Body_GetPosition(body).x, 0.020f, 1e-6f);
-  EXPECT_DOUBLE_EQ(subsystem.GetDistance(), 0.0);
+  CHECK_THAT(b2Body_GetPosition(body).x, WithinAbs(0.020f, 1e-6f));
+  CHECK(subsystem.GetDistance() == 0.0);
   Step();  // The subsystem copies the previous world position into its encoder.
-  EXPECT_NEAR(subsystem.GetDistance(), 0.020, 0.0001);
-  EXPECT_NEAR(b2Body_GetPosition(body).x, 0.040f, 1e-6f);
-  EXPECT_EQ(subsystem.simulationCalls, 3);
+  CHECK_THAT(subsystem.GetDistance(), WithinAbs(0.020, 0.0001));
+  CHECK_THAT(b2Body_GetPosition(body).x, WithinAbs(0.040f, 1e-6f));
+  CHECK(subsystem.simulationCalls == 3);
   command.Cancel();
 }
 
-TEST_F(ArenaTest, ArenaResetOnlyReplacesWorldAndEvents) {
+TEST_CASE_METHOD(ArenaTest, "Arena reset only replaces world and events", "[SimArena]") {
   ProbeSubsystem subsystem;
-  auto command = frc2::cmd::Run([] {}, {&subsystem});
-  command.Schedule();
+  auto command = wpi::cmd::Run([] {}, {&subsystem});
+  wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
   const auto oldWorld = ArenaAccess::GetWorld(_arena);
   const auto oldBody = AddBox(oldWorld, 0.0f);
   int polls = 0;
-  frc2::CommandScheduler::GetInstance().GetDefaultButtonLoop()->Bind([&] { ++polls; });
+  wpi::cmd::CommandScheduler::GetInstance().GetDefaultButtonLoop()->Bind([&] { ++polls; });
   StepTicks(3);
   _arena.Reset();
-  EXPECT_TRUE(command.IsScheduled());
-  EXPECT_TRUE(frc::RobotState::IsEnabled());
-  EXPECT_EQ(frc::RobotController::GetFPGATime(), 60000u);
-  EXPECT_FALSE(b2World_IsValid(oldWorld));
-  EXPECT_FALSE(b2Body_IsValid(oldBody));
-  EXPECT_EQ(b2World_GetCounters(ArenaAccess::GetWorld(_arena)).bodyCount, 0);
-  EXPECT_EQ(_arena.GetCurrentTick(), 0u);
-  EXPECT_TRUE(_arena.GetEvents().empty());
+  CHECK(command.IsScheduled());
+  CHECK(wpi::RobotState::IsEnabled());
+  CHECK(_session.GetElapsedNanoseconds() == 60'000'000);
+  CHECK_FALSE(b2World_IsValid(oldWorld));
+  CHECK_FALSE(b2Body_IsValid(oldBody));
+  CHECK(b2World_GetCounters(ArenaAccess::GetWorld(_arena)).bodyCount == 0);
+  CHECK(_arena.GetCurrentTick() == 0u);
+  CHECK(_arena.GetEvents().empty());
   Step();
-  EXPECT_EQ(subsystem.periodicCalls, 4);
-  EXPECT_EQ(polls, 4);
-  EXPECT_EQ(_arena.GetEvents().front().sequence, 0u);
+  CHECK(subsystem.periodicCalls == 4);
+  CHECK(polls == 4);
+  CHECK(_arena.GetEvents().front().sequence == 0u);
   _session.Reset();
 }
 
-TEST_F(ArenaTest, HarnessResetRemovesWorldCommandsBindingsRegistrationsAndTime) {
+TEST_CASE_METHOD(
+  ArenaTest, "Harness reset removes world commands bindings registrations and time", "[SimArena]") {
   ProbeSubsystem subsystem;
   bool interrupted = false;
-  auto command = frc2::cmd::RunEnd([] {}, [&] { interrupted = true; }, {&subsystem});
-  command.Schedule();
+  auto command = wpi::cmd::RunEnd([] {}, [&] { interrupted = true; }, {&subsystem});
+  wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
   const auto oldBody = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
   int polls = 0;
-  frc2::CommandScheduler::GetInstance().GetDefaultButtonLoop()->Bind([&] { ++polls; });
+  wpi::cmd::CommandScheduler::GetInstance().GetDefaultButtonLoop()->Bind([&] { ++polls; });
   StepTicks(3);
   ResetSimulation();
-  EXPECT_TRUE(interrupted);
-  EXPECT_FALSE(command.IsScheduled());
-  EXPECT_FALSE(b2Body_IsValid(oldBody));
-  EXPECT_EQ(_arena.GetCurrentTick(), 0u);
-  EXPECT_EQ(frc::RobotController::GetFPGATime(), 0u);
-  EXPECT_TRUE(_arena.GetEvents().empty());
-  EXPECT_TRUE(frc::RobotState::IsDisabled());
+  CHECK(interrupted);
+  CHECK_FALSE(command.IsScheduled());
+  CHECK_FALSE(b2Body_IsValid(oldBody));
+  CHECK(_arena.GetCurrentTick() == 0u);
+  CHECK(_session.GetElapsedNanoseconds() == 0);
+  CHECK(_arena.GetEvents().empty());
+  CHECK(wpi::RobotState::IsDisabled());
   Step();
-  EXPECT_EQ(polls, 3);
-  EXPECT_EQ(subsystem.periodicCalls, 3);
+  CHECK(polls == 3);
+  CHECK(subsystem.periodicCalls == 3);
 }
 
-TEST_F(ArenaTest, HarnessCancelsDefaultCommandsAndPreventsReschedulingFromEnd) {
+TEST_CASE_METHOD(
+  ArenaTest, "Harness cancels default commands and prevents rescheduling from end", "[SimArena]") {
   ProbeSubsystem subsystem;
   bool interrupted = false;
-  auto replacement = frc2::cmd::Run([] {});
-  subsystem.SetDefaultCommand(frc2::cmd::RunEnd([] {},
+  auto replacement = wpi::cmd::Run([] {});
+  subsystem.SetDefaultCommand(wpi::cmd::RunEnd([] {},
     [&] {
       interrupted = true;
-      replacement.Schedule();
+      wpi::cmd::CommandScheduler::GetInstance().Schedule(replacement);
     },
     {&subsystem}));
   Step();
-  EXPECT_TRUE(subsystem.GetDefaultCommand()->IsScheduled());
+  CHECK(subsystem.GetDefaultCommand()->IsScheduled());
   ResetSimulation();
-  EXPECT_TRUE(interrupted);
-  EXPECT_FALSE(replacement.IsScheduled());
-  EXPECT_EQ(subsystem.GetDefaultCommand(), nullptr);
+  CHECK(interrupted);
+  CHECK_FALSE(replacement.IsScheduled());
+  CHECK(subsystem.GetDefaultCommand() == nullptr);
   Step();
-  EXPECT_EQ(subsystem.periodicCalls, 1);
+  CHECK(subsystem.periodicCalls == 1);
 }
 
-TEST_F(ArenaTest, CommandTimeoutsUseHarnessTime) {
-  auto command = frc2::cmd::Wait(units::second_t{0.090});
-  command.Schedule();
+TEST_CASE_METHOD(ArenaTest, "Command timeouts use harness time", "[SimArena]") {
+  auto command = wpi::cmd::Wait(wpi::units::second_t{0.090});
+  wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
   StepTicks(4);
-  EXPECT_TRUE(command.IsScheduled());
+  CHECK(command.IsScheduled());
   Step();
-  EXPECT_FALSE(command.IsScheduled());
-  EXPECT_EQ(frc::RobotController::GetFPGATime(), 100000u);
+  CHECK_FALSE(command.IsScheduled());
+  CHECK(_session.GetElapsedNanoseconds() == 100'000'000);
 }
 
-TEST_F(ArenaTest, HarnessRequiresResetAfterRecursiveOrFailedTick) {
-  EXPECT_THROW(_session.Step([&] { Step(); }), std::logic_error);
-  EXPECT_THROW(Step(), std::logic_error);
+TEST_CASE_METHOD(ArenaTest, "Harness requires reset after recursive or failed tick", "[SimArena]") {
+  CHECK_THROWS_AS(_session.Step([&] { Step(); }), std::logic_error);
+  CHECK_THROWS_AS(Step(), std::logic_error);
   ResetSimulation();
-  EXPECT_THROW(_session.Step([&] { _session.Reset(); }), std::logic_error);
+  CHECK_THROWS_AS(_session.Step([&] { _session.Reset(); }), std::logic_error);
   ResetSimulation();
-  EXPECT_THROW(
+  CHECK_THROWS_AS(
     _session.Step([] { throw std::runtime_error("subsystem failure"); }), std::runtime_error);
-  EXPECT_THROW(Step(), std::logic_error);
+  CHECK_THROWS_AS(Step(), std::logic_error);
   ResetSimulation();
-  EXPECT_NO_THROW(Step());
+  CHECK_NOTHROW(Step());
 }
 
-TEST_F(ArenaTest, OwnsEventTextAndUsesHALTimestampIndependentlyOfStepCount) {
+TEST_CASE_METHOD(
+  ArenaTest, "Owns event text and uses HAL timestamp independently of step count", "[SimArena]") {
+  const auto startTime = wpi::Timer::GetTimestamp();
   std::string name = "created";
   _arena.RecordEvent(name);
   name = "changed";
-  frc::sim::StepTimingAsync(units::second_t{0.125});
+  wpi::sim::StepTimingAsync(wpi::units::second_t{0.125});
   _arena.Step();
   _arena.RecordEvent("physics-complete");
-  EXPECT_EQ(_arena.GetEvents()[0].name, "created");
-  EXPECT_EQ(_arena.GetEvents()[0].time, units::second_t{0});
-  EXPECT_EQ(_arena.GetEvents()[1].sequence, 1u);
-  EXPECT_EQ(_arena.GetEvents()[1].tick, 1u);
-  EXPECT_EQ(_arena.GetEvents()[1].time, units::second_t{0.125});
+  CHECK(_arena.GetEvents()[0].name == "created");
+  CHECK(_arena.GetEvents()[0].time == startTime);
+  CHECK(_arena.GetEvents()[1].sequence == 1u);
+  CHECK(_arena.GetEvents()[1].tick == 1u);
+  CHECK_THAT((_arena.GetEvents()[1].time - startTime).value(), WithinAbs(0.125, 1e-6));
   _arena.Reset();
-  EXPECT_EQ(_arena.GetCurrentTick(), 0u);
-  EXPECT_EQ(frc::Timer::GetFPGATimestamp(), units::second_t{0.125});
-  EXPECT_THROW(_arena.RecordEvent(""), std::invalid_argument);
+  CHECK(_arena.GetCurrentTick() == 0u);
+  CHECK(_session.GetElapsedNanoseconds() == 125'000'000);
+  CHECK_THROWS_AS(_arena.RecordEvent(""), std::invalid_argument);
 }
 
-TEST_F(ArenaTest, ArenaAllowsRunningHALClockButHarnessRequiresPausedClock) {
-  frc::sim::ResumeTiming();
-  EXPECT_NO_THROW(_arena.Step());
-  EXPECT_FALSE(frc::sim::IsTimingPaused());
-  EXPECT_THROW(Step(), std::logic_error);
+TEST_CASE_METHOD(
+  ArenaTest, "Arena allows running HAL clock but harness requires paused clock", "[SimArena]") {
+  wpi::sim::ResumeTiming();
+  CHECK_NOTHROW(_arena.Step());
+  CHECK_FALSE(wpi::sim::IsTimingPaused());
+  CHECK_THROWS_AS(Step(), std::logic_error);
   ResetSimulation();
-  EXPECT_NO_THROW(Step());
+  CHECK_NOTHROW(Step());
 }
 
-TEST(SimArenaLifecycleTest, ArenaLifecyclePreservesSchedulerDriverStationAndClock) {
+TEST_CASE("Arena lifecycle preserves scheduler driver station and clock", "[SimArena]") {
   SimulationTestSession session;
-  frc::sim::StepTiming(units::second_t{0.5});
-  frc::sim::DriverStationSim::SetDsAttached(true);
-  frc::sim::DriverStationSim::SetEnabled(true);
-  frc::sim::DriverStationSim::NotifyNewData();
+  wpi::sim::StepTiming(wpi::units::second_t{0.5});
+  wpi::sim::DriverStationSim::SetDsAttached(true);
+  wpi::sim::DriverStationSim::SetEnabled(true);
+  wpi::sim::DriverStationSim::NotifyNewData();
   int executions = 0;
   int polls = 0;
-  class EmptySubsystem : public frc2::SubsystemBase {};
+  class EmptySubsystem : public wpi::cmd::SubsystemBase {};
   EmptySubsystem subsystem;
-  auto command = frc2::cmd::Run([&] { ++executions; }, {&subsystem});
-  command.Schedule();
-  auto& scheduler = frc2::CommandScheduler::GetInstance();
+  auto command = wpi::cmd::Run([&] { ++executions; }, {&subsystem});
+  wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
+  auto& scheduler = wpi::cmd::CommandScheduler::GetInstance();
   scheduler.GetDefaultButtonLoop()->Bind([&] { ++polls; });
   b2WorldId world{};
   b2BodyId body{};
@@ -314,135 +324,137 @@ TEST(SimArenaLifecycleTest, ArenaLifecyclePreservesSchedulerDriverStationAndCloc
     body = AddBox(world, 0.0f);
     arena.Step();
   }
-  EXPECT_FALSE(b2World_IsValid(world));
-  EXPECT_FALSE(b2Body_IsValid(body));
-  EXPECT_FALSE(SimArena::HasActive());
-  EXPECT_TRUE(command.IsScheduled());
-  EXPECT_TRUE(frc::RobotState::IsEnabled());
-  EXPECT_TRUE(frc::sim::IsTimingPaused());
-  EXPECT_EQ(frc::RobotController::GetFPGATime(), 500000u);
-  EXPECT_EQ(executions, 0);
+  CHECK_FALSE(b2World_IsValid(world));
+  CHECK_FALSE(b2Body_IsValid(body));
+  CHECK_FALSE(SimArena::HasActive());
+  CHECK(command.IsScheduled());
+  CHECK(wpi::RobotState::IsEnabled());
+  CHECK(wpi::sim::IsTimingPaused());
+  CHECK(session.GetElapsedNanoseconds() == 500'000'000);
+  CHECK(executions == 0);
   scheduler.Run();
-  EXPECT_EQ(executions, 1);
-  EXPECT_EQ(polls, 1);
+  CHECK(executions == 1);
+  CHECK(polls == 1);
   session.Shutdown();
 }
 
-TEST(SimArenaLifecycleTest, HarnessTeardownRestoresTimingModeAndCancelsCommands) {
+TEST_CASE("Harness teardown restores timing mode and cancels commands", "[SimArena]") {
   for (bool paused : {false, true}) {
     if (paused) {
-      frc::sim::PauseTiming();
+      wpi::sim::PauseTiming();
     } else {
-      frc::sim::ResumeTiming();
+      wpi::sim::ResumeTiming();
     }
     bool interrupted = false;
-    auto command = frc2::cmd::RunEnd([] {}, [&] { interrupted = true; });
+    auto command = wpi::cmd::RunEnd([] {}, [&] { interrupted = true; });
     {
       SimulationTestSession session;
-      frc::sim::DriverStationSim::SetDsAttached(true);
-      frc::sim::DriverStationSim::SetEnabled(true);
-      frc::sim::DriverStationSim::NotifyNewData();
-      command.Schedule();
-      EXPECT_THROW(SimulationTestSession other, std::logic_error);
+      wpi::sim::DriverStationSim::SetDsAttached(true);
+      wpi::sim::DriverStationSim::SetEnabled(true);
+      wpi::sim::DriverStationSim::NotifyNewData();
+      wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
+      CHECK_THROWS_AS(SimulationTestSession{}, std::logic_error);
     }
-    EXPECT_TRUE(interrupted);
-    EXPECT_FALSE(command.IsScheduled());
-    EXPECT_EQ(frc::sim::IsTimingPaused(), paused);
-    if (paused) {
-      EXPECT_EQ(frc::RobotController::GetFPGATime(), 0u);
-    }
+    CHECK(interrupted);
+    CHECK_FALSE(command.IsScheduled());
+    CHECK(wpi::sim::IsTimingPaused() == paused);
   }
-  frc::sim::ResumeTiming();
+  wpi::sim::ResumeTiming();
 }
 
-TEST_F(ArenaTest, ShutdownIsIdempotentAndOldArenaCannotDisturbNewSession) {
+TEST_CASE_METHOD(
+  ArenaTest, "Shutdown is idempotent and old arena cannot disturb new session", "[SimArena]") {
   _arena.Shutdown();
-  EXPECT_FALSE(SimArena::HasActive());
-  EXPECT_THROW(_arena.Step(), std::logic_error);
-  EXPECT_THROW(_arena.Reset(), std::logic_error);
+  CHECK_FALSE(SimArena::HasActive());
+  CHECK_THROWS_AS(_arena.Step(), std::logic_error);
+  CHECK_THROWS_AS(_arena.Reset(), std::logic_error);
   SimArena next;
   _arena.Shutdown();
-  EXPECT_EQ(&SimArena::GetInstance(), &next);
-  EXPECT_NO_THROW(next.Step());
+  CHECK(&SimArena::GetInstance() == &next);
+  CHECK_NOTHROW(next.Step());
 }
 
+// Catch2 destroys these members before ArenaTest's destructor runs,
+// so cancel commands here while the subsystem still exists.
 class OwnedSubsystemTest : public ArenaTest {
  protected:
-  ~OwnedSubsystemTest() override {
-    EXPECT_TRUE(_interrupted);
-    EXPECT_EQ(&SimArena::GetInstance(), &_arena);
-    EXPECT_FALSE(_command->IsScheduled());
-    EXPECT_TRUE(b2Body_IsValid(_body));
+  ~OwnedSubsystemTest() {
+    _session.Shutdown();
+    CHECK(_interrupted);
+    CHECK(&SimArena::GetInstance() == &_arena);
+    CHECK_FALSE(_command->IsScheduled());
+    CHECK(b2Body_IsValid(_body));
     b2DestroyBody(_body);
   }
   ProbeSubsystem _subsystem;
   b2BodyId _body = AddBox(ArenaAccess::GetWorld(_arena), 0.0f);
   bool _interrupted = false;
-  std::optional<frc2::CommandPtr> _command;
+  std::optional<wpi::cmd::CommandPtr> _command;
 };
 
-TEST_F(OwnedSubsystemTest, FixtureCancelsBeforeDerivedMembersAreDestroyed) {
-  _command.emplace(frc2::cmd::RunEnd([] {},
+TEST_CASE_METHOD(OwnedSubsystemTest,
+  "Derived fixture cancels commands before its members are destroyed", "[SimArena]") {
+  _command.emplace(wpi::cmd::RunEnd([] {},
     [&] {
-      EXPECT_EQ(&SimArena::GetInstance(), &_arena);
+      CHECK(&SimArena::GetInstance() == &_arena);
       _subsystem.output = 0;
       _interrupted = true;
     },
     {&_subsystem}));
-  _command->Schedule();
+  wpi::cmd::CommandScheduler::GetInstance().Schedule(*_command);
   Step();
-  ASSERT_TRUE(_command->IsScheduled());
+  REQUIRE(_command->IsScheduled());
 }
 
-TEST(RobotSimulationTest, SimulationPeriodicStepsArenaAfterRobotPeriodicScheduler) {
+TEST_CASE("Simulation periodic steps arena after robot periodic scheduler", "[SimArena]") {
   SimulationTestSession session;
   SimArena arena;
-  frc::sim::DriverStationSim::SetDsAttached(true);
-  frc::sim::DriverStationSim::SetEnabled(true);
-  frc::sim::DriverStationSim::NotifyNewData();
+  wpi::sim::DriverStationSim::SetDsAttached(true);
+  wpi::sim::DriverStationSim::SetEnabled(true);
+  wpi::sim::DriverStationSim::NotifyNewData();
   {
     Robot robot;
     ProbeSubsystem subsystem;
     const auto body = AddBox(ArenaAccess::GetWorld(arena), 0.0f);
     int executions = 0;
-    auto command = frc2::cmd::Run(
+    auto command = wpi::cmd::Run(
       [&] {
         ++executions;
-        EXPECT_EQ(arena.GetCurrentTick(), static_cast<std::uint64_t>(executions - 1));
-        EXPECT_EQ(subsystem.periodicCalls, executions);
+        CHECK(arena.GetCurrentTick() == static_cast<std::uint64_t>(executions - 1));
+        CHECK(subsystem.periodicCalls == executions);
         arena.RecordEvent("command");
         b2Body_SetLinearVelocity(body, {1.0f, 0.0f});
       },
       {&subsystem});
-    command.Schedule();
+    wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
     for (int tick = 1; tick <= 3; ++tick) {
       session.Step([&] {
         robot.RobotPeriodic();
-        EXPECT_EQ(arena.GetCurrentTick(), static_cast<std::uint64_t>(tick - 1));
+        CHECK(arena.GetCurrentTick() == static_cast<std::uint64_t>(tick - 1));
         robot.SimulationPeriodic();
       });
-      EXPECT_EQ(arena.GetCurrentTick(), static_cast<std::uint64_t>(tick));
-      EXPECT_EQ(executions, tick);
-      EXPECT_EQ(subsystem.periodicCalls, tick);
-      EXPECT_EQ(frc::RobotController::GetFPGATime(), tick * 20000u);
-      EXPECT_NEAR(b2Body_GetPosition(body).x, tick * 0.020f, 1e-6f);
+      CHECK(arena.GetCurrentTick() == static_cast<std::uint64_t>(tick));
+      CHECK(executions == tick);
+      CHECK(subsystem.periodicCalls == tick);
+      CHECK(session.GetElapsedNanoseconds() == tick * 20'000'000LL);
+      CHECK_THAT(b2Body_GetPosition(body).x, WithinAbs(tick * 0.020f, 1e-6f));
     }
     const std::vector<std::string> expected{"periodic", "simulation", "command"};
-    ASSERT_EQ(arena.GetEvents().size(), 9u);
+    REQUIRE(arena.GetEvents().size() == 9u);
     for (std::size_t index = 0; index < arena.GetEvents().size(); ++index) {
-      EXPECT_EQ(arena.GetEvents()[index].name, expected[index % 3]);
-      EXPECT_EQ(arena.GetEvents()[index].tick, index / 3);
+      CHECK(arena.GetEvents()[index].name == expected[index % 3]);
+      CHECK(arena.GetEvents()[index].tick == index / 3);
     }
     command.Cancel();
-    frc::sim::ResumeTiming();
+    wpi::sim::ResumeTiming();
     robot.RobotPeriodic();
-    EXPECT_EQ(arena.GetCurrentTick(), 3u);
+    CHECK(arena.GetCurrentTick() == 3u);
     robot.SimulationPeriodic();
-    EXPECT_FALSE(frc::sim::IsTimingPaused());
-    EXPECT_EQ(arena.GetCurrentTick(), 4u);
+    CHECK_FALSE(wpi::sim::IsTimingPaused());
+    CHECK(arena.GetCurrentTick() == 4u);
     session.Shutdown();
   }
-  EXPECT_EQ(&SimArena::GetInstance(), &arena);
+  CHECK(&SimArena::GetInstance() == &arena);
 }
 
 struct ScenarioResult {
@@ -455,6 +467,7 @@ ScenarioResult RunScenario(float speed) {
   SimulationTestSession session;
   SimArena arena;
   ProbeSubsystem subsystem;
+  const auto startTime = wpi::Timer::GetTimestamp();
   const auto world = ArenaAccess::GetWorld(arena);
   AddBox(world, 3.0f, b2_staticBody);
   const auto moving = AddBox(world, 0.0f);
@@ -469,40 +482,43 @@ ScenarioResult RunScenario(float speed) {
       arena.RecordEvent("contact-end");
     }
   }
-  EXPECT_EQ(frc::RobotController::GetFPGATime(), 15000000u);
+  CHECK(session.GetElapsedNanoseconds() == 15'000'000'000);
   ScenarioResult result{{arena.GetEvents().begin(), arena.GetEvents().end()},
     b2Body_GetPosition(moving), b2Body_GetLinearVelocity(moving)};
+  // WPILib's simulated clock keeps counting between sessions, so make event
+  // times relative to this run's start before comparing runs. Round to whole
+  // microseconds (the clock's resolution) to remove tiny subtraction errors.
+  for (auto& event : result.events) {
+    const double microseconds = std::round((event.time - startTime).value() * 1e6);
+    event.time = wpi::units::second_t{microseconds / 1e6};
+  }
   session.Shutdown();
   return result;
 }
 
 void ExpectEquivalent(const ScenarioResult& first, const ScenarioResult& second) {
-  EXPECT_EQ(first.events, second.events);
-  EXPECT_NEAR(first.position.x, second.position.x, 1e-6f);
-  EXPECT_NEAR(first.position.y, second.position.y, 1e-6f);
-  EXPECT_NEAR(first.velocity.x, second.velocity.x, 1e-6f);
-  EXPECT_NEAR(first.velocity.y, second.velocity.y, 1e-6f);
+  CHECK(first.events == second.events);
+  CHECK_THAT(first.position.x, WithinAbs(second.position.x, 1e-6f));
+  CHECK_THAT(first.position.y, WithinAbs(second.position.y, 1e-6f));
+  CHECK_THAT(first.velocity.x, WithinAbs(second.velocity.x, 1e-6f));
+  CHECK_THAT(first.velocity.y, WithinAbs(second.velocity.y, 1e-6f));
 }
 
-TEST(SimArenaDeterminismTest, RepeatedAndReversedScenariosHaveEquivalentStateAndEventOrder) {
-  const auto started = std::chrono::steady_clock::now();
+TEST_CASE("Repeated and reversed scenarios have equivalent state and event order", "[SimArena]") {
   const auto firstA = RunScenario(1.0f);
-  const double elapsed =
-    std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-  RecordProperty("fifteen_second_scenario_wall_seconds", std::to_string(elapsed));
   const auto firstB = RunScenario(2.0f);
   const auto reversedB = RunScenario(2.0f);
   const auto reversedA = RunScenario(1.0f);
   ExpectEquivalent(firstA, reversedA);
   ExpectEquivalent(firstB, reversedB);
-  EXPECT_NE(firstA.events, firstB.events);
-  EXPECT_NEAR(firstA.position.x, 2.0f, 0.02f);
-  EXPECT_NEAR(firstA.velocity.x, 0.0f, 1e-5f);
+  CHECK(firstA.events != firstB.events);
+  CHECK_THAT(firstA.position.x, WithinAbs(2.0f, 0.02f));
+  CHECK_THAT(firstA.velocity.x, WithinAbs(0.0f, 1e-5f));
   bool sawContact = false;
   for (const auto& event : firstA.events) {
     sawContact |= event.name == "contact-begin";
   }
-  EXPECT_TRUE(sawContact);
+  CHECK(sawContact);
 }
 
 }  // namespace

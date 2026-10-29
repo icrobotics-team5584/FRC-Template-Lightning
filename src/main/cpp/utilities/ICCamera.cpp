@@ -8,14 +8,13 @@
 #include "utilities/PoseHandler.h"
 
 ICCamera::ICCamera(
-  std::string_view name, frc::Transform3d botToCam, frc::AprilTagFieldLayout tagMap)
+  std::string_view name, wpi::math::Transform3d botToCam, wpi::fields::Field tagMap)
   : _camName(name),
     _botToCam(botToCam),
     _tagMap(std::move(tagMap)),
     _cam(name),
     _camSim(&_cam),
-    _poseEstimator(_tagMap, _botToCam) {
-}
+    _poseEstimator(_tagMap, _botToCam) {}
 
 void ICCamera::Update() {
   logger::Log("Vision/" + _camName + "/Is Connected", _cam.IsConnected());
@@ -43,7 +42,7 @@ const std::string& ICCamera::GetCamName() {
   return _camName;
 }
 
-frc::Transform3d ICCamera::GetBotToCam() {
+wpi::math::Transform3d ICCamera::GetBotToCam() {
   return _botToCam;
 }
 
@@ -59,21 +58,21 @@ std::optional<photon::EstimatedRobotPose> ICCamera::GetLatestEstPose() {
   return _latestEstPose;
 }
 
-std::optional<frc::Transform3d> ICCamera::CalculateRobotToCamera(
-  photon::PhotonPipelineResult& result, frc::Transform3d robotToTag) {
-  std::optional<frc::Transform3d> robotToCamera = std::nullopt;
+std::optional<wpi::math::Transform3d> ICCamera::CalculateRobotToCamera(
+  photon::PhotonPipelineResult& result, wpi::math::Transform3d robotToTag) {
+  std::optional<wpi::math::Transform3d> robotToCamera = std::nullopt;
 
   if (result.HasTargets()) {
     auto target = result.GetBestTarget();
-    frc::Transform3d cameraToTag = target.GetBestCameraToTarget();
-    frc::Transform3d tagToCamera = cameraToTag.Inverse();
+    wpi::math::Transform3d cameraToTag = target.GetBestCameraToTarget();
+    wpi::math::Transform3d tagToCamera = cameraToTag.Inverse();
     robotToCamera = robotToTag + tagToCamera;
   }
 
   return robotToCamera;
 }
 
-void ICCamera::CalibrateRobotToCamera(frc::Transform3d robotToTag) {
+void ICCamera::CalibrateRobotToCamera(wpi::math::Transform3d robotToTag) {
   if (!_latestResults.empty()) {
     auto calcResult = CalculateRobotToCamera(_latestResults.back(), robotToTag);
     logger::Log("Vision/RobotToCamera/" + _camName + "/Result received", calcResult.has_value());
@@ -84,14 +83,14 @@ void ICCamera::CalibrateRobotToCamera(frc::Transform3d robotToTag) {
       logger::Log("Vision/RobotToCamera/" + _camName + "/Y", robotToCamera.Y());
       logger::Log("Vision/RobotToCamera/" + _camName + "/Z", robotToCamera.Z());
       logger::Log("Vision/RobotToCamera/" + _camName + "/~X_Roll",
-        robotToCamera.Rotation().X().convert<units::degree>());
+        robotToCamera.Rotation().X().convert<wpi::units::degree>());
       logger::Log("Vision/RobotToCamera/" + _camName + "/~Y_Pitch",
-        robotToCamera.Rotation().Y().convert<units::degree>());
+        robotToCamera.Rotation().Y().convert<wpi::units::degree>());
       logger::Log("Vision/RobotToCamera/" + _camName + "/~Z_Yaw",
-        robotToCamera.Rotation().Z().convert<units::degree>());
+        robotToCamera.Rotation().Z().convert<wpi::units::degree>());
 
       auto estimatedLeftCamPose =
-        frc::Pose3d{PoseHandler::GetInstance().GetPose()}.TransformBy(robotToCamera);
+        wpi::math::Pose3d{PoseHandler::GetInstance().GetPose()}.TransformBy(robotToCamera);
       logger::FieldDisplay::GetInstance().DisplayPose(
         "Estimated-" + _camName + "-Pose", estimatedLeftCamPose.ToPose2d());
     }

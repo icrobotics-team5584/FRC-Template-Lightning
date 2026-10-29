@@ -1,17 +1,22 @@
-#include <frc/smartdashboard/SmartDashboard.h>
+#include "utilities/KrakenIO.h"
+
+#include "utilities/Dashboard.h"
+#include "utilities/Logger.h"
+
+#include <wpi/units/angle.hpp>
+#include <wpi/units/math.hpp>
 
 #include <ctre/phoenix6/controls/PositionTorqueCurrentFOC.hpp>
 #include <ctre/phoenix6/core/CoreTalonFX.hpp>
 #include <ctre/phoenix6/signals/SpnEnums.hpp>
-#include <units/angle.h>
-#include <units/math.h>
-#include <utilities/KrakenIO.h>
-#include <utilities/Logger.h>
+
+#include "Constants.h"
 
 const bool FOCstate = true;
 
-KrakenIO::KrakenIO(int turnCanID, int driveCanID, int encoderCanID, units::turn_t cancoderMagOffset)
-  : _canTurnMotor(turnCanID), _canDriveMotor(driveCanID) {}
+KrakenIO::KrakenIO(wpi::CANPort canPort, int turnCanID, int driveCanID, int encoderCanID,
+  wpi::units::turn_t cancoderMagOffset)
+  : _canTurnMotor(turnCanID, canPort), _canDriveMotor(driveCanID, canPort) {}
 
 void KrakenIO::ConfigTurnMotor() {
   _configTurnMotor.Feedback.SensorToMechanismRatio = TURNING_GEAR_RATIO;
@@ -33,13 +38,13 @@ void KrakenIO::ConfigTurnMotor() {
   _canTurnMotor.GetConfigurator().Apply(_configTurnMotor);
 }
 
-void KrakenIO::SetDesiredAngle(units::degree_t angle) {
+void KrakenIO::SetDesiredAngle(wpi::units::degree_t angle) {
   _canTurnMotor.SetControl(
     ctre::phoenix6::controls::PositionVoltage(angle).WithEnableFOC(FOCstate));
   _desiredAngle = angle;
 }
 
-void KrakenIO::SetAngle(units::turn_t angle) {
+void KrakenIO::SetAngle(wpi::units::turn_t angle) {
   _canTurnMotor.SetPosition(angle);
 }
 
@@ -51,12 +56,14 @@ void KrakenIO::SendSensorsToDash() {
   logger::LogFalcon(turnMotorName, _canTurnMotor);
 }
 
-void KrakenIO::SetDesiredVelocity(units::meters_per_second_t velocity, units::newton_t forceFF) {
-  units::turns_per_second_t turnsPerSec = (velocity.value() / WHEEL_CIRCUMFERENCE.value()) * 1_tps;
-  units::newton_meter_t torque = forceFF * WHEEL_RADIUS;
+void KrakenIO::SetDesiredSpeed(
+  wpi::units::meters_per_second_t speed, wpi::units::newton_t forceFF) {
+  wpi::units::turns_per_second_t turnsPerSec =
+    (speed.value() / WHEEL_CIRCUMFERENCE.value()) * 1_tps;
+  wpi::units::newton_meter_t torque = forceFF * WHEEL_RADIUS;
 
   // solve for voltage with 0 speed bc/ speed voltage clac is already handled
-  units::volt_t torqueVoltageFF = _driveMotorModel.Voltage(torque, 0_tps);
+  wpi::units::volt_t torqueVoltageFF = _driveMotorModel.Voltage(torque, 0_tps);
 
   torqueVoltageFF *= logger::Tune("swerve/volatgeFF enabled", true);
   _canDriveMotor.SetControl(
@@ -65,26 +72,26 @@ void KrakenIO::SetDesiredVelocity(units::meters_per_second_t velocity, units::ne
 
   logger::Log("swerve/drive " + std::to_string(_canDriveMotor.GetDeviceID()) + " torqueVoltage",
     torqueVoltageFF);
-  _desiredSpeed = velocity;
+  _desiredSpeed = speed;
 }
 
-void KrakenIO::DriveStraightVolts(units::volt_t volts) {
+void KrakenIO::DriveStraightVolts(wpi::units::volt_t volts) {
   SetDesiredAngle(0_deg);
   _canDriveMotor.SetControl(ctre::phoenix6::controls::VoltageOut{volts});
 }
 
 void KrakenIO::StopMotors() {
-  _canDriveMotor.Set(0);
-  _canTurnMotor.Set(0);
+  _canDriveMotor.SetThrottle(0);
+  _canTurnMotor.SetThrottle(0);
 }
 
 void KrakenIO::SetNeutralMode(bool brakeModeToggle) {
   if (brakeModeToggle) {
-    _canDriveMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Brake);
-    _canTurnMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Brake);
+    _canDriveMotor.ConfigNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Brake);
+    _canTurnMotor.ConfigNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Brake);
   } else {
-    _canDriveMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Coast);
-    _canTurnMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Coast);
+    _canDriveMotor.ConfigNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Coast);
+    _canTurnMotor.ConfigNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Coast);
   }
 }
 
@@ -109,47 +116,47 @@ void KrakenIO::ConfigDriveMotor() {
   _canDriveMotor.GetConfigurator().Apply(_configDriveMotor);
 }
 
-frc::SwerveModulePosition KrakenIO::GetPosition() {
+wpi::math::SwerveModulePosition KrakenIO::GetPosition() {
   auto wheelRot = ctre::phoenix6::BaseStatusSignal::GetLatencyCompensatedValue(
     _canDriveMotor.GetPosition(), _canDriveMotor.GetVelocity());
-  units::meter_t distance = (WHEEL_CIRCUMFERENCE.value() * wheelRot.value()) * 1_m;
+  wpi::units::meter_t distance = (WHEEL_CIRCUMFERENCE.value() * wheelRot.value()) * 1_m;
   return {distance, GetAngle()};
 }
 
-frc::Rotation2d KrakenIO::GetAngle() {
-  units::radian_t turnAngle = _canTurnMotor.GetPosition().GetValue();
+wpi::math::Rotation2d KrakenIO::GetAngle() {
+  wpi::units::radian_t turnAngle = _canTurnMotor.GetPosition().GetValue();
   return turnAngle;
 }
 
-frc::Rotation2d KrakenIO::GetDesiredAngle() {
+wpi::math::Rotation2d KrakenIO::GetDesiredAngle() {
   return _desiredAngle;
 }
 
-units::meters_per_second_t KrakenIO::GetSpeed() {
+wpi::units::meters_per_second_t KrakenIO::GetSpeed() {
   return (_canDriveMotor.GetVelocity().GetValue().value() * WHEEL_CIRCUMFERENCE.value()) * 1_mps;
 }
 
-units::meters_per_second_t KrakenIO::GetDesiredSpeed() {
+wpi::units::meters_per_second_t KrakenIO::GetDesiredSpeed() {
   return _desiredSpeed;
 }
 
-units::volt_t KrakenIO::GetDriveVoltage() {
+wpi::units::volt_t KrakenIO::GetDriveVoltage() {
   return _canDriveMotor.GetMotorVoltage().GetValue();
 }
 
-frc::SwerveModuleState KrakenIO::GetState() {
+wpi::math::SwerveModuleVelocity KrakenIO::GetVelocity() {
   return {GetSpeed(), GetAngle()};
 }
 
-frc::SwerveModuleState KrakenIO::GetDesiredState() {
+wpi::math::SwerveModuleVelocity KrakenIO::GetDesiredVelocity() {
   return {GetDesiredSpeed(), GetDesiredAngle()};
 }
 
-units::radian_t KrakenIO::GetDrivenRotations() {
+wpi::units::radian_t KrakenIO::GetDrivenRotations() {
   return _canDriveMotor.GetPosition().GetValue();
 }
 
-void KrakenIO::UpdateSim(units::second_t deltaTime) {
+void KrakenIO::UpdateSim(wpi::units::second_t deltaTime) {
   // Drive motor
   auto& driveState = _canDriveMotor.GetSimState();
   _driveMotorSim.SetInputVoltage(driveState.GetMotorVoltage());

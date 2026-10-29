@@ -1,7 +1,7 @@
 #include "simulation/SimArena.h"
 
-#include <frc/RobotBase.h>
-#include <frc/Timer.h>
+#include <wpi/framework/RobotBase.hpp>
+#include <wpi/system/Timer.hpp>
 
 #include <box2d/box2d.h>
 #include <chrono>
@@ -60,7 +60,7 @@ void SimArena::Reset() {
   _world = std::make_unique<World>();
   _events.clear();
   _tick = 0;
-  _lastTickWallTime = units::second_t{0};
+  _lastTickWallTime = wpi::units::second_t{0};
 }
 
 void SimArena::Shutdown() {
@@ -70,19 +70,19 @@ void SimArena::Shutdown() {
   _world.reset();
   _events.clear();
   _tick = 0;
-  _lastTickWallTime = units::second_t{0};
+  _lastTickWallTime = wpi::units::second_t{0};
   _active = nullptr;
 }
 
 void SimArena::Step() {
-  if (frc::RobotBase::IsReal()) {
+  if (wpi::RobotBase::IsReal()) {
     return;
   }
   RequireRunning();
   const auto started = std::chrono::steady_clock::now();
   b2World_Step(_world->id, static_cast<float>(ROBOT_PERIOD.value()), PHYSICS_SUBSTEPS);
   ++_tick;
-  _lastTickWallTime = units::second_t{
+  _lastTickWallTime = wpi::units::second_t{
     std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()};
 }
 
@@ -91,8 +91,8 @@ void SimArena::RecordEvent(std::string_view name) {
   if (name.empty()) {
     throw std::invalid_argument("SimArena: event name must not be empty");
   }
-  _events.push_back({static_cast<std::uint64_t>(_events.size()), _tick,
-    frc::Timer::GetFPGATimestamp(), std::string{name}});
+  _events.push_back({static_cast<std::uint64_t>(_events.size()), _tick, wpi::Timer::GetTimestamp(),
+    std::string{name}});
 }
 
 b2WorldId detail::ArenaAccess::GetWorld(SimArena& arena) {

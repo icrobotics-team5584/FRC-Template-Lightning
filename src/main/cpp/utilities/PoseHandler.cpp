@@ -5,7 +5,7 @@
 
 PoseHandler::PoseHandler() = default;
 
-frc::Pose2d PoseHandler::GetPose() {
+wpi::math::Pose2d PoseHandler::GetPose() {
   auto pose = _poseEstimator.GetEstimatedPosition();
   return {std::clamp(pose.X(), drivebaseConfig::CENTRE_TO_BUMPER_EDGE,
             icGeometry::FIELD_LENGTH - drivebaseConfig::CENTRE_TO_BUMPER_EDGE),
@@ -14,26 +14,28 @@ frc::Pose2d PoseHandler::GetPose() {
     pose.Rotation()};
 }
 
-frc::Pose2d PoseHandler::GetSimPose() {
+wpi::math::Pose2d PoseHandler::GetSimPose() {
   return _simPoseEstimator.GetEstimatedPosition();
 }
 
-void PoseHandler::SetPose(frc::Pose2d pose, wpi::array<frc::SwerveModulePosition, 4U> states) {
-  _poseEstimator.ResetPosition(pose.Rotation().Degrees(), states, pose);
-  _simPoseEstimator.ResetPosition(pose.Rotation().Degrees(), states, pose);
+void PoseHandler::SetPose(
+  wpi::math::Pose2d pose, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions) {
+  _poseEstimator.ResetPosition(pose.Rotation().Degrees(), positions, pose);
+  _simPoseEstimator.ResetPosition(pose.Rotation().Degrees(), positions, pose);
 }
 
 void PoseHandler::AddOdometryMeasurement(
-  frc::Rotation2d angle, wpi::array<frc::SwerveModulePosition, 4U> states) {
-  _poseEstimator.Update(angle, states);
+  wpi::math::Rotation2d angle, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions) {
+  _poseEstimator.Update(angle, positions);
   logger::FieldDisplay::GetInstance().SetRobotPose(GetPose());
   logger::FieldDisplay::GetInstance().DisplayPose(
     "Unclamped Robot Pose", _poseEstimator.GetEstimatedPosition());
 }
 
-void PoseHandler::AddSimOdometryMeasurement(frc::Rotation2d angle,
-  wpi::array<frc::SwerveModulePosition, 4U> states, bool resetHeading, frc::Rotation2d heading) {
-  _simPoseEstimator.Update(angle, states);
+void PoseHandler::AddSimOdometryMeasurement(wpi::math::Rotation2d angle,
+  wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions, bool resetHeading,
+  wpi::math::Rotation2d heading) {
+  _simPoseEstimator.Update(angle, positions);
   if (resetHeading) {
     _simPoseEstimator.ResetRotation(heading);
   }
@@ -42,7 +44,7 @@ void PoseHandler::AddSimOdometryMeasurement(frc::Rotation2d angle,
 }
 
 void PoseHandler::AddVisionMeasurement(
-  frc::Pose2d pose, units::second_t timeStamp, wpi::array<double, 3> dev) {
+  wpi::math::Pose2d pose, wpi::units::second_t timeStamp, wpi::util::array<double, 3> dev) {
   _poseEstimator.AddVisionMeasurement(pose, timeStamp, dev);
   logger::FieldDisplay::GetInstance().SetRobotPose(GetPose());
 }

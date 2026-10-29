@@ -2,57 +2,59 @@
 
 #include "utilities/Logger.h"
 
-#include <frc/DriverStation.h>
-#include <frc/geometry/Pose2d.h>
+#include <wpi/driverstation/Alliance.hpp>
+#include <wpi/driverstation/MatchState.hpp>
+#include <wpi/driverstation/MatchType.hpp>
+#include <wpi/driverstation/RobotState.hpp>
+#include <wpi/math/geometry/Pose2d.hpp>
+#include <wpi/units/angle.hpp>
+#include <wpi/units/length.hpp>
 
 #include <cmath>
-#include <units/angle.h>
-#include <units/length.h>
 
 namespace icGeometry {
-frc::Pose2d XPoseFlip(frc::Pose2d pose) {
-  units::meter_t xdiff = units::math::abs(FIELD_LENGTH / 2 - pose.X());
-  units::meter_t x =
+wpi::math::Pose2d XPoseFlip(wpi::math::Pose2d pose) {
+  wpi::units::meter_t xdiff = wpi::units::math::abs(FIELD_LENGTH / 2 - pose.X());
+  wpi::units::meter_t x =
     (pose.X() < FIELD_LENGTH / 2) ? FIELD_LENGTH / 2 + xdiff : FIELD_LENGTH / 2 - xdiff;
-  return frc::Pose2d(x, pose.Y(), frc::Rotation2d{180_deg} - pose.Rotation());
+  return wpi::math::Pose2d(x, pose.Y(), wpi::math::Rotation2d{180_deg} - pose.Rotation());
 }
 
-frc::Translation3d XTranslationFlip(frc::Translation3d translation3d) {
-  units::meter_t xdiff = units::math::abs(FIELD_LENGTH / 2 - translation3d.X());
-  units::meter_t x =
+wpi::math::Translation3d XTranslationFlip(wpi::math::Translation3d translation3d) {
+  wpi::units::meter_t xdiff = wpi::units::math::abs(FIELD_LENGTH / 2 - translation3d.X());
+  wpi::units::meter_t x =
     (translation3d.X() < FIELD_LENGTH / 2) ? FIELD_LENGTH / 2 + xdiff : FIELD_LENGTH / 2 - xdiff;
-  return frc::Translation3d(x, translation3d.Y(), translation3d.Z());
+  return wpi::math::Translation3d(x, translation3d.Y(), translation3d.Z());
 }
 
-frc::Pose2d YPoseFlip(frc::Pose2d pose) {
-  units::meter_t ydiff = units::math::abs(FIELD_WIDTH / 2 - pose.Y());
-  units::meter_t y =
+wpi::math::Pose2d YPoseFlip(wpi::math::Pose2d pose) {
+  wpi::units::meter_t ydiff = wpi::units::math::abs(FIELD_WIDTH / 2 - pose.Y());
+  wpi::units::meter_t y =
     (pose.Y() < FIELD_WIDTH / 2) ? FIELD_WIDTH / 2 + ydiff : FIELD_WIDTH / 2 - ydiff;
-  return frc::Pose2d(pose.X(), y, -pose.Rotation());
+  return wpi::math::Pose2d(pose.X(), y, -pose.Rotation());
 }
 
-frc::Pose2d XYPoseFlip(frc::Pose2d pose) {
+wpi::math::Pose2d XYPoseFlip(wpi::math::Pose2d pose) {
   return YPoseFlip(XPoseFlip(pose));
 }
 
-frc::Rotation2d PoseDirection(frc::Pose2d origin, frc::Pose2d destination) {
+wpi::math::Rotation2d PoseDirection(wpi::math::Pose2d origin, wpi::math::Pose2d destination) {
   double x = (origin.X() - destination.X()).value();
   double y = (origin.Y() - destination.Y()).value();
-  return frc::Rotation2d(static_cast<units::angle::radian_t>(std::tan(y / x)));
+  return wpi::math::Rotation2d(static_cast<wpi::units::angle::radian_t>(std::tan(y / x)));
 }
 
-frc::Pose2d GetFieldRelativePose(frc::Pose2d allianceRelativePose) {
-  frc::Pose2d pose = allianceRelativePose;
+wpi::math::Pose2d GetFieldRelativePose(wpi::math::Pose2d allianceRelativePose) {
+  wpi::math::Pose2d pose = allianceRelativePose;
 
-  if (frc::DriverStation::GetAlliance().value_or(frc::DriverStation::kBlue) ==
-      frc::DriverStation::kRed) {
+  if (wpi::MatchState::GetAlliance().value_or(wpi::Alliance::BLUE) == wpi::Alliance::RED) {
     pose = icGeometry::XYPoseFlip(allianceRelativePose);
   }
 
   return pose;
 };
 
-std::function<frc::Pose2d()> MaybeFlip(frc::Pose2d pose, bool shouldFlip) {
+std::function<wpi::math::Pose2d()> MaybeFlip(wpi::math::Pose2d pose, bool shouldFlip) {
   return [pose, shouldFlip] {
     if (shouldFlip) {
       return icGeometry::YPoseFlip(pose);
@@ -61,9 +63,10 @@ std::function<frc::Pose2d()> MaybeFlip(frc::Pose2d pose, bool shouldFlip) {
   };
 }
 
-frc::Translation2d MaybeTranslationFlip(frc::Translation2d translation, bool shouldFlip) {
+wpi::math::Translation2d MaybeTranslationFlip(
+  wpi::math::Translation2d translation, bool shouldFlip) {
   if (shouldFlip) {
-    return frc::Translation2d{translation.X(), FIELD_WIDTH - translation.Y()};
+    return wpi::math::Translation2d{translation.X(), FIELD_WIDTH - translation.Y()};
   }
   return translation;
 }

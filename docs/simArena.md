@@ -61,7 +61,7 @@ subsequent calls. Tests can instead construct a scoped `SimArena`; the accessor
 returns that instance while it is active. Only one arena may be active at once.
 Use the arena from one thread.
 
-WPILib owns time. Read it with `frc::Timer::GetFPGATimestamp()`.
+WPILib owns time. Read it with `wpi::Timer::GetTimestamp()`.
 `RecordEvent(name)` copies the event name with that timestamp, an emission sequence
 number, and the number of completed physics steps. `GetCurrentTick()` is a step
 counter, not a separate clock.
