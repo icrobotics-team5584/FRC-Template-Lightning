@@ -141,7 +141,7 @@ jobs:
             echo "committed=false" >> "$GITHUB_OUTPUT"
           else
             git add -u
-            git commit -m "refactor: apply clang-tidy auto-fixes"
+            git commit -m "refactor: apply clang-tidy auto-fixes [skip ci]"
             git push
             echo "committed=true" >> "$GITHUB_OUTPUT"
           fi
