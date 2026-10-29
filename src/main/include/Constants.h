@@ -4,7 +4,7 @@
 
 #include <ctre/phoenix6/CANBus.hpp>
 
-namespace can_0 {
+namespace can0 {
 constexpr wpi::CANPort PORT = wpi::CANPort::CAN_S0;
 
 constexpr int DRIVEBASE_FRONT_RIGHT_DRIVE = 1;
@@ -28,10 +28,10 @@ constexpr int PIGEON_2 = 13;
 constexpr int PDH = 40;
 }  // namespace can_0
 
-namespace can_1 {}
-namespace can_2 {}
-namespace can_3 {}
-namespace can_4 {}
+
+
+
+
 
 namespace dio {
 constexpr int BRAKE_COAST_BUTTON = 0;

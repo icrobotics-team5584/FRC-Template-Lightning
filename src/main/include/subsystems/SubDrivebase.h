@@ -102,23 +102,23 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
     std::optional<std::array<wpi::units::newton_t, 4>> yForceFeedforwards = std::nullopt);
 
   // Gyro
-  ctre::phoenix6::hardware::Pigeon2 _gyro{can_0::PIGEON_2, can_0::PORT};
+  ctre::phoenix6::hardware::Pigeon2 _gyro{can0::PIGEON_2, can0::PORT};
 
   // Coast button
   wpi::DigitalInput _toggleBrakeCoast{dio::BRAKE_COAST_BUTTON};
 
   // Swerve
-  SwerveModule _frontLeft{can_0::PORT, can_0::DRIVEBASE_FRONT_LEFT_DRIVE,
-    can_0::DRIVEBASE_FRONT_LEFT_TURN, can_0::DRIVEBASE_FRONT_LEFT_ENCODER,
+  SwerveModule _frontLeft{can0::PORT, can0::DRIVEBASE_FRONT_LEFT_DRIVE,
+    can0::DRIVEBASE_FRONT_LEFT_TURN, can0::DRIVEBASE_FRONT_LEFT_ENCODER,
     drivebaseConfig::FRONT_LEFT_MAG_OFFSET};
-  SwerveModule _frontRight{can_0::PORT, can_0::DRIVEBASE_FRONT_RIGHT_DRIVE,
-    can_0::DRIVEBASE_FRONT_RIGHT_TURN, can_0::DRIVEBASE_FRONT_RIGHT_ENCODER,
+  SwerveModule _frontRight{can0::PORT, can0::DRIVEBASE_FRONT_RIGHT_DRIVE,
+    can0::DRIVEBASE_FRONT_RIGHT_TURN, can0::DRIVEBASE_FRONT_RIGHT_ENCODER,
     drivebaseConfig::FRONT_RIGHT_MAG_OFFSET};
-  SwerveModule _backLeft{can_0::PORT, can_0::DRIVEBASE_BACK_LEFT_DRIVE,
-    can_0::DRIVEBASE_BACK_LEFT_TURN, can_0::DRIVEBASE_BACK_LEFT_ENCODER,
+  SwerveModule _backLeft{can0::PORT, can0::DRIVEBASE_BACK_LEFT_DRIVE,
+    can0::DRIVEBASE_BACK_LEFT_TURN, can0::DRIVEBASE_BACK_LEFT_ENCODER,
     drivebaseConfig::BACK_LEFT_MAG_OFFSET};
-  SwerveModule _backRight{can_0::PORT, can_0::DRIVEBASE_BACK_RIGHT_DRIVE,
-    can_0::DRIVEBASE_BACK_RIGHT_TURN, can_0::DRIVEBASE_BACK_RIGHT_ENCODER,
+  SwerveModule _backRight{can0::PORT, can0::DRIVEBASE_BACK_RIGHT_DRIVE,
+    can0::DRIVEBASE_BACK_RIGHT_TURN, can0::DRIVEBASE_BACK_RIGHT_ENCODER,
     drivebaseConfig::BACK_RIGHT_MAG_OFFSET};
 
   wpi::math::SwerveDriveKinematics<4> _kinematics{drivebaseConfig::FL_POSITION,
