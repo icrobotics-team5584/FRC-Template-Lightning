@@ -17,19 +17,19 @@
 
 #include "Constants.h"
 
-SwerveModule::SwerveModule(int canDriveMotorID, int canTurnMotorID, int canTurnEncoderID,
-  wpi::units::turn_t cancoderMagOffset)
-  : _cancoder(canTurnEncoderID, canbus::DRIVE) {
+SwerveModule::SwerveModule(wpi::CANPort canPort, int canDriveMotorID, int canTurnMotorID,
+  int canTurnEncoderID, wpi::units::turn_t cancoderMagOffset)
+  : _cancoder(canTurnEncoderID, canPort) {
   using namespace ctre::phoenix6::signals;
   using namespace ctre::phoenix6::configs;
 
   // Select IO interface
   if (botVars::GetRobot() == botVars::PRACTICE) {
-    _io =
-      std::make_unique<NeoIO>(canTurnMotorID, canDriveMotorID, canTurnEncoderID, cancoderMagOffset);
+    _io = std::make_unique<NeoIO>(
+      canPort, canTurnMotorID, canDriveMotorID, canTurnEncoderID, cancoderMagOffset);
   } else {
     _io = std::make_unique<KrakenIO>(
-      canTurnMotorID, canDriveMotorID, canTurnEncoderID, cancoderMagOffset);
+      canPort, canTurnMotorID, canDriveMotorID, canTurnEncoderID, cancoderMagOffset);
   }
 
   // Config CANCoder

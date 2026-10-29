@@ -3,6 +3,7 @@
 #include "utilities/ICSparkMax.h"
 #include "utilities/IOSwerve.h"
 
+#include <wpi/hardware/bus/CANPort.hpp>
 #include <wpi/math/controller/PIDController.hpp>
 #include <wpi/math/controller/ProfiledPIDController.hpp>
 #include <wpi/math/controller/SimpleMotorFeedforward.hpp>
@@ -24,7 +25,7 @@
 
 class SwerveModule {
  public:
-  SwerveModule(int canDriveMotorID, int canTurnMotorID, int canTurnEncoderID,
+  SwerveModule(wpi::CANPort canPort, int canDriveMotorID, int canTurnMotorID, int canTurnEncoderID,
     wpi::units::turn_t cancoderMagOffset);
   void SetDesiredVelocity(wpi::math::SwerveModuleVelocity& desiredVelocity,
     wpi::units::newton_t xForceFF = 0_N, wpi::units::newton_t yForceFF = 0_N);

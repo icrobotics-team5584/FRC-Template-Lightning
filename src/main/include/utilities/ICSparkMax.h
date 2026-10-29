@@ -2,6 +2,8 @@
 
 #include "utilities/ICSpark.h"
 
+#include <wpi/hardware/bus/CANPort.hpp>
+
 #include <rev/SparkMax.h>
 
 /**
@@ -10,7 +12,7 @@
  */
 class ICSparkMax : public rev::spark::SparkMax, public ICSpark {
  public:
-  ICSparkMax(int deviceID);
+  ICSparkMax(int deviceID, wpi::CANPort canPort);
   static constexpr int NEO_ENCODER_RESOLUTION = 42;
 
   /**

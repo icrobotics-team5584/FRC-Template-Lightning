@@ -2,8 +2,8 @@
 
 #include "Constants.h"
 
-ICSparkMax::ICSparkMax(int deviceID)
-  : SparkMax(canbus::PORT, deviceID, rev::spark::SparkLowLevel::MotorType::kBrushless),
+ICSparkMax::ICSparkMax(int deviceID, wpi::CANPort canPort)
+  : SparkMax(canPort, deviceID, rev::spark::SparkLowLevel::MotorType::kBrushless),
     ICSpark(this, GetEncoder(), this->configAccessor) {}
 
 void ICSparkMax::Set(double speed) {

@@ -9,8 +9,11 @@
 
 #include "Constants.h"
 
-NeoIO::NeoIO(int turnCanID, int driveCanID, int encoderCanID, wpi::units::turn_t cancoderMagOffset)
-  : _canTurnMotor(turnCanID), _canDriveMotor(driveCanID), _canEncoder(encoderCanID, canbus::DRIVE) {
+NeoIO::NeoIO(wpi::CANPort canPort, int turnCanID, int driveCanID, int encoderCanID,
+  wpi::units::turn_t cancoderMagOffset)
+  : _canTurnMotor(turnCanID, canPort),
+    _canDriveMotor(driveCanID, canPort),
+    _canEncoder(encoderCanID, canPort) {
   dashboard::PutData("swerve/DriveMotor" + std::to_string(driveCanID), &_canDriveMotor);
   dashboard::PutData("swerve/TurnMotor" + std::to_string(turnCanID), &_canTurnMotor);
 }

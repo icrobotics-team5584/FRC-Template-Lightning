@@ -2,6 +2,8 @@
 
 #include "utilities/ICSpark.h"
 
+#include <wpi/hardware/bus/CANPort.hpp>
+
 #include <rev/SparkFlex.h>
 
 /**
@@ -10,7 +12,7 @@
  */
 class ICSparkFlex : public rev::spark::SparkFlex, public ICSpark {
  public:
-  ICSparkFlex(int deviceID);
+  ICSparkFlex(int deviceID, wpi::CANPort canPort);
 
   static constexpr int VORTEX_ENCODER_RESOLUTION = 7168;
 

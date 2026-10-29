@@ -14,9 +14,9 @@
 
 const bool FOCstate = true;
 
-KrakenIO::KrakenIO(
-  int turnCanID, int driveCanID, int encoderCanID, wpi::units::turn_t cancoderMagOffset)
-  : _canTurnMotor(turnCanID, canbus::DRIVE), _canDriveMotor(driveCanID, canbus::DRIVE) {}
+KrakenIO::KrakenIO(wpi::CANPort canPort, int turnCanID, int driveCanID, int encoderCanID,
+  wpi::units::turn_t cancoderMagOffset)
+  : _canTurnMotor(turnCanID, canPort), _canDriveMotor(driveCanID, canPort) {}
 
 void KrakenIO::ConfigTurnMotor() {
   _configTurnMotor.Feedback.SensorToMechanismRatio = TURNING_GEAR_RATIO;

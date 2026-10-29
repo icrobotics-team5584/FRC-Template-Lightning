@@ -2,6 +2,7 @@
 
 #include "utilities/IOSwerve.h"
 
+#include <wpi/hardware/bus/CANPort.hpp>
 #include <wpi/math/system/Models.hpp>
 #include <wpi/units/angle.hpp>
 #include <wpi/units/angular_velocity.hpp>
@@ -17,7 +18,8 @@
 
 class KrakenIO : public SwerveIO {
  public:
-  KrakenIO(int turnCanID, int driveCanID, int encoderCanID, wpi::units::turn_t cancoderMagOffset);
+  KrakenIO(wpi::CANPort canPort, int turnCanID, int driveCanID, int encoderCanID,
+    wpi::units::turn_t cancoderMagOffset);
   void ConfigTurnMotor() override;
   void SetDesiredAngle(wpi::units::degree_t angle) override;
   void SetAngle(wpi::units::turn_t angle) override;

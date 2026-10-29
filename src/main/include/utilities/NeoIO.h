@@ -1,5 +1,7 @@
 #include "utilities/ICSparkMax.h"
 
+#include <wpi/hardware/bus/CANPort.hpp>
+
 #include <ctre/phoenix6/CANcoder.hpp>
 
 #include "Constants.h"
@@ -7,7 +9,8 @@
 
 class NeoIO : public SwerveIO {
  public:
-  NeoIO(int turnCanID, int driveCanID, int encoderCanID, wpi::units::turn_t cancoderMagOffset);
+  NeoIO(wpi::CANPort canPort, int turnCanID, int driveCanID, int encoderCanID,
+    wpi::units::turn_t cancoderMagOffset);
   void ConfigTurnMotor() override;
   void SetDesiredAngle(wpi::units::degree_t angle) override;
   void SetAngle(wpi::units::turn_t angle) override;

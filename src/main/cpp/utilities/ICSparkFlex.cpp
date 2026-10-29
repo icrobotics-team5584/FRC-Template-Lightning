@@ -2,8 +2,8 @@
 
 #include "Constants.h"
 
-ICSparkFlex::ICSparkFlex(int deviceID)
-  : SparkFlex(canbus::PORT, deviceID, rev::spark::SparkLowLevel::MotorType::kBrushless),
+ICSparkFlex::ICSparkFlex(int deviceID, wpi::CANPort canPort)
+  : SparkFlex(canPort, deviceID, rev::spark::SparkLowLevel::MotorType::kBrushless),
     ICSpark(this, GetEncoder(), this->configAccessor) {}
 
 void ICSparkFlex::Set(double speed) {
