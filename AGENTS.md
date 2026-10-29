@@ -23,6 +23,12 @@ Add automated tests for every feature or behavioural change, covering intended
 behaviour, boundaries, and failure cases. Run relevant tests before finishing;
 state any remaining hardware-only validation.
 
+## Devices and replay
+
+Motors are built from `devices/` (eg `TalonFXMotor`, `SparkMotor`) and log their report, intent and config on their own. Our words for these are in `docs/terminology.md`.
+Mode functions (eg `AutonomousInit()`) run before `RobotPeriodic()`, so they see the previous loop's reports. Put code that reads sensors in commands.
+Replay a log file through the robot code with `./gradlew replay -Plog=<path>`.
+
 ## Naming
 
 ### Naming type relationships

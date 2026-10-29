@@ -6,12 +6,18 @@
 
 #include <wpi/commands2/CommandScheduler.hpp>
 
+#include <string_view>
+
+#include "devices/DeviceRegistry.h"
 #include "simulation/SimArena.h"
 
 Robot::Robot() = default;
 
 void Robot::RobotPeriodic() {
+  devices::registry::UpdateAllReports();
+  devices::registry::ApplyAllTunes();
   wpi::cmd::CommandScheduler::GetInstance().Run();
+  devices::registry::UpdateAllLogs();
 }
 
 void Robot::SimulationPeriodic() {
@@ -55,7 +61,16 @@ void Robot::UtilityPeriodic() {}
 void Robot::UtilityExit() {}
 
 #ifndef RUNNING_WPILIB_TESTS
-int main() {
+// Runs the robot. With --log <path>, replays that log file instead.
+int main(int argc, char** argv) {
+  for (int i = 1; i + 1 < argc; i++) {
+    if (std::string_view(argv[i]) == "--log") {
+      if (!LoggedRobot::StartReplay(argv[i + 1])) {
+        return 1;
+      }
+      break;
+    }
+  }
   return wpi::StartRobot<Robot>();
 }
 #endif

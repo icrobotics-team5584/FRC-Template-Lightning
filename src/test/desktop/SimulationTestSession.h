@@ -10,6 +10,7 @@
 #include <functional>
 #include <stdexcept>
 
+#include "LoggedRobot.h"
 #include "simulation/SimArena.h"
 
 namespace simulation {
@@ -50,6 +51,8 @@ class SimulationTestSession final {
       // Don't wait for background timers: a TimedRobot without a running robot
       // loop would never finish that wait. The callback does the periodic work.
       wpi::sim::StepTimingAsync(SimArena::ROBOT_PERIOD);
+      // Under LoggedRobot, the clock only reads the time this loop started, so mark it.
+      LoggedRobot::MarkLoopStart();
       wpi::sim::DriverStationSim::NotifyNewData();
       robotPeriodic();
       _stepping = false;
@@ -120,6 +123,7 @@ class SimulationTestSession final {
   void ResetClockAndDriverStation() {
     wpi::sim::PauseTiming();
     wpi::sim::RestartTiming();
+    LoggedRobot::MarkLoopStart();
     _startTime = wpi::RobotController::GetTime();
     wpi::sim::DriverStationSim::ResetData();
     wpi::sim::DriverStationSim::NotifyNewData();

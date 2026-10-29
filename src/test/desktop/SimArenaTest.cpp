@@ -279,6 +279,8 @@ TEST_CASE_METHOD(
   _arena.RecordEvent(name);
   name = "changed";
   wpi::sim::StepTimingAsync(wpi::units::second_t{0.125});
+  // The clock reads the loop timestamp, which only moves at the start of a loop.
+  LoggedRobot::MarkLoopStart();
   _arena.Step();
   _arena.RecordEvent("physics-complete");
   CHECK(_arena.GetEvents()[0].name == "created");
@@ -305,6 +307,8 @@ TEST_CASE_METHOD(
 TEST_CASE("Arena lifecycle preserves scheduler driver station and clock", "[SimArena]") {
   SimulationTestSession session;
   wpi::sim::StepTiming(wpi::units::second_t{0.5});
+  // The clock reads the loop timestamp, which only moves at the start of a loop.
+  LoggedRobot::MarkLoopStart();
   wpi::sim::DriverStationSim::SetDsAttached(true);
   wpi::sim::DriverStationSim::SetEnabled(true);
   wpi::sim::DriverStationSim::NotifyNewData();

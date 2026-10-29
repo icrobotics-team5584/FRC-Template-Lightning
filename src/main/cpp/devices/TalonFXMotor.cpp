@@ -1,0 +1,309 @@
+#include "devices/TalonFXMotor.h"
+
+#include <wpi/telemetry/TelemetryTable.hpp>
+#include <wpi/units/frequency.hpp>
+#include <wpi/units/math.hpp>
+
+#include <ctre/phoenix6/controls/DutyCycleOut.hpp>
+#include <ctre/phoenix6/controls/MotionMagicVelocityVoltage.hpp>
+#include <ctre/phoenix6/controls/MotionMagicVoltage.hpp>
+#include <ctre/phoenix6/controls/NeutralOut.hpp>
+#include <ctre/phoenix6/controls/PositionVoltage.hpp>
+#include <ctre/phoenix6/controls/VelocityVoltage.hpp>
+#include <ctre/phoenix6/controls/VoltageOut.hpp>
+#include <ctre/phoenix6/core/CoreTalonFX.hpp>
+#include <string>
+
+namespace devices {
+
+namespace {
+
+// Does this control mode use a motion profile?
+bool IsProfiling(const ctre::phoenix6::signals::ControlModeValue& mode) {
+  using CM = ctre::phoenix6::signals::ControlModeValue;
+  switch (mode.value) {
+    // Motion Magic and Motion Magic Expo differ in the profile's shape, not in whether there
+    // is one.
+    case CM::MotionMagicDutyCycle:
+    case CM::MotionMagicDutyCycleFOC:
+    case CM::MotionMagicVoltage:
+    case CM::MotionMagicVoltageFOC:
+    case CM::MotionMagicTorqueCurrentFOC:
+    case CM::MotionMagicExpoDutyCycle:
+    case CM::MotionMagicExpoDutyCycleFOC:
+    case CM::MotionMagicExpoVoltage:
+    case CM::MotionMagicExpoVoltageFOC:
+    case CM::MotionMagicExpoTorqueCurrentFOC:
+    case CM::MotionMagicVelocityDutyCycle:
+    case CM::MotionMagicVelocityDutyCycleFOC:
+    case CM::MotionMagicVelocityVoltage:
+    case CM::MotionMagicVelocityVoltageFOC:
+    case CM::MotionMagicVelocityTorqueCurrentFOC:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool HasNoGains(const auto& slot) {
+  return slot.kP.value() == 0 && slot.kI.value() == 0 && slot.kD.value() == 0 &&
+         slot.kS.value() == 0 && slot.kV.value() == 0 && slot.kA.value() == 0 &&
+         slot.kG.value() == 0;
+}
+
+bool IsSlotEmpty(const ctre::phoenix6::configs::TalonFXConfiguration& config, int slot) {
+  switch (slot) {
+    case 0:
+      return HasNoGains(config.Slot0);
+    case 1:
+      return HasNoGains(config.Slot1);
+    default:
+      return HasNoGains(config.Slot2);
+  }
+}
+
+}  // namespace
+
+TalonFXMotor::TalonFXMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+  const ctre::phoenix6::configs::TalonFXConfiguration& config)
+  : Motor(logPath, "TalonFX", canPort, canId), _talon(canId, ctre::phoenix6::CANBus{canPort}) {
+  AddTunables();
+  ApplyConfig(config);
+
+  // Speed up some status signals we care about
+  ctre::phoenix6::BaseStatusSignal::SetUpdateFrequencyForAll(50_Hz, _torqueCurrent, _supplyCurrent,
+    _deviceTemp, _controlMode, _closedLoopReference, _closedLoopReferenceSlope, _closedLoopError,
+    _faultField);
+
+  _telemetryTable.Log("canPort", static_cast<int>(_canPort));
+  _telemetryTable.Log("canId", _canId);
+
+  _tunables.Publish(_logPath + "/tunable/");
+}
+
+TalonFXMotor::~TalonFXMotor() {
+  // The Talon obeys its last request after this object is gone. Without this, a new
+  // TalonFXMotor on the same CAN ID would carry on from it, eg, part way through a profile.
+  _talon.SetControl(ctre::phoenix6::controls::NeutralOut{});
+}
+
+void TalonFXMotor::UpdateReport() {
+  const ctre::phoenix6::signals::ControlModeValue mode = _controlMode.GetValue();
+
+  _report = TalonFXReport{
+    .common =
+      {
+        .isResponding = ctre::phoenix6::BaseStatusSignal::IsAllGood(_signals),
+        .position = _position.GetValue(),
+        .velocity = _velocity.GetValue(),
+        .appliedVolts = _motorVoltage.GetValue(),
+        .torqueCurrent = _torqueCurrent.GetValue(),
+        .temperature = _deviceTemp.GetValue(),
+      },
+    .supplyCurrent = _supplyCurrent.GetValue(),
+    .phoenixControlMode = std::string{mode.ToString()},
+    .closedLoopReference = _closedLoopReference.GetValue(),
+    .closedLoopError = _closedLoopError.GetValue(),
+    .faultField = _faultField.GetValue(),
+  };
+
+  // The Talon runs the profile itself, so we read its progress rather than stepping it.
+  // The whole report is assigned above, so these stay zero when nothing profiled is running.
+  if (IsProfiling(mode)) {
+    _report.common.profilePositionTarget = wpi::units::turn_t{_closedLoopReference.GetValue()};
+    _report.common.profileVelocityTarget =
+      wpi::units::turns_per_second_t{_closedLoopReferenceSlope.GetValue()};
+  }
+}
+
+void TalonFXMotor::ReplayReport() {
+  _report = TalonFXReport::ReplayFrom(_logPath);
+}
+
+void TalonFXMotor::UpdateLogs() {
+  _telemetryTable.Log("report", _report);
+  _telemetryTable.Log("intent", _intent);
+  _configWriter.UpdateLogs();
+  UpdateEmptySlotAlert(_intent.common, IsSlotEmpty(_config, _intent.common.slot));
+}
+
+void TalonFXMotor::SetVoltage(wpi::units::volt_t volts) {
+  SetControl(ctre::phoenix6::controls::VoltageOut{volts}.WithEnableFOC(true));
+}
+
+void TalonFXMotor::SetDutyCycle(double dutyCycle) {
+  SetControl(ctre::phoenix6::controls::DutyCycleOut{dutyCycle}.WithEnableFOC(true));
+}
+
+void TalonFXMotor::Stop() {
+  SetControl(ctre::phoenix6::controls::NeutralOut{});
+}
+
+void TalonFXMotor::SetPositionTarget(wpi::units::turn_t target, wpi::units::volt_t arbFeedForward) {
+  SetControl(ctre::phoenix6::controls::PositionVoltage{target}
+               .WithSlot(POSITION_SLOT)
+               .WithFeedForward(arbFeedForward)
+               .WithEnableFOC(true));
+}
+
+void TalonFXMotor::SetVelocityTarget(
+  wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward) {
+  SetControl(ctre::phoenix6::controls::VelocityVoltage{target}
+               .WithSlot(VELOCITY_SLOT)
+               .WithFeedForward(arbFeedForward)
+               .WithEnableFOC(true));
+}
+
+void TalonFXMotor::SetProfiledPositionTarget(
+  wpi::units::turn_t target, wpi::units::volt_t arbFeedForward) {
+  SetControl(ctre::phoenix6::controls::MotionMagicVoltage{target}
+               .WithSlot(POSITION_SLOT)
+               .WithFeedForward(arbFeedForward)
+               .WithEnableFOC(true));
+}
+
+void TalonFXMotor::SetProfiledVelocityTarget(
+  wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward) {
+  SetControl(ctre::phoenix6::controls::MotionMagicVelocityVoltage{target}
+               .WithSlot(VELOCITY_SLOT)
+               .WithFeedForward(arbFeedForward)
+               .WithEnableFOC(true));
+}
+
+bool TalonFXMotor::OnPosTarget(wpi::units::turn_t tolerance) const {
+  return wpi::units::math::abs(_report.common.position - _intent.common.positionTarget) < tolerance;
+}
+
+bool TalonFXMotor::OnVelTarget(wpi::units::turns_per_second_t tolerance) const {
+  return wpi::units::math::abs(_report.common.velocity - _intent.common.velocityTarget) < tolerance;
+}
+
+void TalonFXMotor::SetEncoderPosition(wpi::units::turn_t position) {
+  _talon.SetPosition(position);
+}
+
+void TalonFXMotor::ApplyConfig(const ctre::phoenix6::configs::TalonFXConfiguration& config) {
+  _config = config;
+  _tunables.CopyConfigIntoTunables();
+  QueueConfigWrite();
+}
+
+void TalonFXMotor::SetIdleMode(IdleMode mode) {
+  _config.MotorOutput.NeutralMode = mode == IdleMode::BRAKE
+                                      ? ctre::phoenix6::signals::NeutralModeValue::Brake
+                                      : ctre::phoenix6::signals::NeutralModeValue::Coast;
+  // TalonFX::ConfigNeutralMode is the usual way, but it blocks the robot loop on CAN.
+  QueueConfigWrite();
+  _tunables.CopyConfigIntoTunables();
+}
+
+void TalonFXMotor::SetStatorCurrentLimit(wpi::units::ampere_t limit) {
+  _config.CurrentLimits.StatorCurrentLimitEnable = true;
+  _config.CurrentLimits.StatorCurrentLimit = limit;
+  QueueConfigWrite();
+  _tunables.CopyConfigIntoTunables();
+}
+
+void TalonFXMotor::QueueConfigWrite() {
+  LogConfig();
+  // Talons don't have the concept of a "reset" for config writes, so we ignore the reset argument
+  _configWriter.Queue([this, config = _config](
+                        bool /*reset*/) { return _talon.GetConfigurator().Apply(config).IsOK(); });
+}
+
+void TalonFXMotor::AddTunables() {
+  auto addSlot = [this](const std::string& path, auto& slot) {
+    _tunables.Add(path + "/kP", slot.kP);
+    _tunables.Add(path + "/kI", slot.kI);
+    _tunables.Add(path + "/kD", slot.kD);
+    _tunables.Add(path + "/kS", slot.kS);
+    _tunables.Add(path + "/kV", slot.kV);
+    _tunables.Add(path + "/kA", slot.kA);
+    _tunables.Add(path + "/kG", slot.kG);
+  };
+  addSlot("Slot0", _config.Slot0);
+  addSlot("Slot1", _config.Slot1);
+  addSlot("Slot2", _config.Slot2);
+  _tunables.Add(
+    "MotionMagic/MotionMagicCruiseVelocity", _config.MotionMagic.MotionMagicCruiseVelocity);
+  _tunables.Add("MotionMagic/MotionMagicAcceleration", _config.MotionMagic.MotionMagicAcceleration);
+
+  _tunables.Add(
+    "MotorOutput/NeutralModeIsBrake",
+    [this] {
+      return _config.MotorOutput.NeutralMode == ctre::phoenix6::signals::NeutralModeValue::Brake;
+    },
+    [this](bool brake) {
+      _config.MotorOutput.NeutralMode = brake ? ctre::phoenix6::signals::NeutralModeValue::Brake
+                                              : ctre::phoenix6::signals::NeutralModeValue::Coast;
+    });
+  _tunables.Add("CurrentLimits/StatorCurrentLimit", _config.CurrentLimits.StatorCurrentLimit);
+  _tunables.Add(
+    "CurrentLimits/StatorCurrentLimitEnable", _config.CurrentLimits.StatorCurrentLimitEnable);
+}
+
+void TalonFXMotor::LogConfig() {
+  auto log = [this](std::string_view name, const auto& value) {
+    _telemetryTable.Log("config/" + std::string(name), value);
+  };
+  _tunables.Log(_telemetryTable, "config/");
+
+  const auto& motorOutput = _config.MotorOutput;
+  log("MotorOutput/Inverted", std::string{motorOutput.Inverted.ToString()});
+  log("MotorOutput/NeutralMode", std::string{motorOutput.NeutralMode.ToString()});
+  const auto& currentLimits = _config.CurrentLimits;
+  log("CurrentLimits/SupplyCurrentLimit", currentLimits.SupplyCurrentLimit);
+  log("CurrentLimits/SupplyCurrentLimitEnable", currentLimits.SupplyCurrentLimitEnable);
+  log("Feedback/SensorToMechanismRatio", _config.Feedback.SensorToMechanismRatio);
+  const auto& softLimits = _config.SoftwareLimitSwitch;
+  log("SoftwareLimitSwitch/ForwardSoftLimitEnable", softLimits.ForwardSoftLimitEnable);
+  log("SoftwareLimitSwitch/ForwardSoftLimitThreshold", softLimits.ForwardSoftLimitThreshold);
+  log("SoftwareLimitSwitch/ReverseSoftLimitEnable", softLimits.ReverseSoftLimitEnable);
+  log("SoftwareLimitSwitch/ReverseSoftLimitThreshold", softLimits.ReverseSoftLimitThreshold);
+}
+
+void TalonFXMotor::ApplyTunes() {
+  if (_tunables.CopyTunesIntoConfig()) {
+    QueueConfigWrite();
+  }
+}
+
+wpi::units::volt_t TalonFXMotor::GetSimVoltage() {
+  return _talon.GetSimState().GetMotorVoltage();
+}
+
+void TalonFXMotor::IterateSim(
+  wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) {
+  ctre::phoenix6::sim::TalonFXSimState& sim = _talon.GetSimState();
+  sim.SetSupplyVoltage(12_V);
+  // Phoenix's sim state wants raw rotor units, the passed in values are mechanism units.
+  const double gearRatio = _config.Feedback.SensorToMechanismRatio;
+  sim.SetRotorVelocity(velocity * gearRatio);
+  sim.SetRawRotorPosition(position * gearRatio);
+}
+
+std::span<ctre::phoenix6::BaseStatusSignal* const> TalonFXMotor::GetPhoenixSignals() const {
+  return _signals;
+}
+
+void* TalonFXMotor::Raw() {
+  return &_talon;
+}
+
+wpi::units::turn_t TalonFXMotor::GetPosition() const {
+  return _report.common.position;
+}
+wpi::units::turns_per_second_t TalonFXMotor::GetVelocity() const {
+  return _report.common.velocity;
+}
+wpi::units::ampere_t TalonFXMotor::GetTorqueCurrent() const {
+  return _report.common.torqueCurrent;
+}
+wpi::units::ampere_t TalonFXMotor::GetSupplyCurrent() const {
+  return _report.supplyCurrent;
+}
+wpi::units::celsius_t TalonFXMotor::GetTemperature() const {
+  return _report.common.temperature;
+}
+
+}  // namespace devices

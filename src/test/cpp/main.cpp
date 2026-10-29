@@ -3,6 +3,8 @@
 #include <catch2/catch_session.hpp>
 #include <string_view>
 
+#include "harness/Harness.h"
+
 namespace {
 
 // Listing tests doesn't run them, so it doesn't need the HAL.
@@ -22,6 +24,7 @@ bool IsCatchListCommand(int argc, char** argv) {
 int main(int argc, char** argv) {
   if (!IsCatchListCommand(argc, argv)) {
     HAL_Initialize();
+    harness::Setup();
   }
   return Catch::Session().run(argc, argv);
 }
