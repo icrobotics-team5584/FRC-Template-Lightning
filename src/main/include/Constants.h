@@ -28,11 +28,6 @@ constexpr int PIGEON_2 = 13;
 constexpr int PDH = 40;
 }  // namespace can0
 
-
-
-
-
-
 namespace dio {
 constexpr int BRAKE_COAST_BUTTON = 0;
 }
