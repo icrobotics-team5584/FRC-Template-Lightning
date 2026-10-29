@@ -136,6 +136,20 @@ def run_clang_tidy(program: Path, database: Path, file: str, fix: bool) -> tuple
     return result.returncode == 0, output
 
 
+# Runs clang-tidy on each file, printing progress as each one finishes.
+# Returns {file: (passed, output)}. Each file takes around 20-40 seconds.
+def run_on_files(
+    program: Path, database: Path, files: list[str], fix: bool, workers: int | None
+) -> dict[str, tuple[bool, str]]:
+    results = {}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        outcomes = pool.map(lambda f: run_clang_tidy(program, database, f, fix), files)
+        for count, (file, outcome) in enumerate(zip(files, outcomes), start=1):
+            print(f"  [{count}/{len(files)}] {file}")
+            results[file] = outcome
+    return results
+
+
 def main() -> int:
     # Print each line straight away, so CI logs show progress in the right order.
     sys.stdout.reconfigure(line_buffering=True)
@@ -154,15 +168,18 @@ def main() -> int:
     database = make_compile_database(builtin_headers)
 
     print(f"Running clang-tidy on {len(files)} file(s)...")
-    # --fix runs one file at a time, so two files can't edit a shared header at once.
-    workers = 1 if args.fix else os.cpu_count()
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        results = list(pool.map(lambda f: run_clang_tidy(program, database, f, args.fix), files))
+    results = run_on_files(program, database, files, fix=False, workers=os.cpu_count())
+    failed = [file for file, (passed, _) in results.items() if not passed]
 
-    failed = [file for file, (passed, _) in zip(files, results) if not passed]
-    for file, (passed, output) in zip(files, results):
-        if not passed:
-            print(f"\n== {file} ==\n{output.strip()}")
+    if args.fix and failed:
+        # Fixing runs one file at a time, so two files can't edit a shared header at once.
+        # Only files with problems are re-run, since fixing every file one by one is very slow.
+        print(f"Fixing {len(failed)} file(s), one at a time...")
+        results.update(run_on_files(program, database, failed, fix=True, workers=1))
+        failed = [file for file in failed if not results[file][0]]
+
+    for file in failed:
+        print(f"\n== {file} ==\n{results[file][1].strip()}")
 
     if not failed:
         print(f"\nAll {len(files)} file(s) passed clang-tidy.")
