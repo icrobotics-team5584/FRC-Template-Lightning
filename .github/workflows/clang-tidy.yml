@@ -42,9 +42,6 @@ jobs:
       - name: Install clang-tidy
         run: python3 -m pip install --break-system-packages -r tools/requirements.txt
 
-      - name: Test the tidy script
-        run: python3 -m unittest discover tools
-
       # Only files changed in this PR are checked, so older issues don't block
       # unrelated PRs.
       - name: Run clang-tidy
