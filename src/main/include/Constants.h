@@ -6,7 +6,7 @@
 
 namespace can_0 {
 constexpr wpi::CANPort PORT = wpi::CANPort::CAN_S0;
-    
+
 constexpr int DRIVEBASE_FRONT_RIGHT_DRIVE = 1;
 constexpr int DRIVEBASE_FRONT_RIGHT_TURN = 2;
 constexpr int DRIVEBASE_FRONT_RIGHT_ENCODER = 3;
