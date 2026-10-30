@@ -75,7 +75,7 @@ constexpr rev::spark::ClosedLoopSlot VELOCITY_REV_SLOT =
 
 ICSpark::ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CANPort canPort,
   int canId, std::unique_ptr<rev::spark::SparkBase> spark, const wpi::math::DCMotor& motorModel,
-  const ICSparkConfig& config, const spark::EncoderPort& encoderPort)
+  const ICSparkConfig& config, const SparkEncoderPort& encoderPort)
   : ICMotor(logPath, deviceType, canPort, canId),
     _spark(std::move(spark)),
     _motorModel(motorModel),
@@ -228,13 +228,13 @@ void ICSpark::SetEncoderPosition(wpi::units::turn_t position) {
   _spark->GetEncoder().SetPosition((position * _config.gearRatio).value());
 }
 
-void ICSpark::ApplyConfig(const ICSparkConfig& config, const spark::EncoderPort& encoderPort) {
+void ICSpark::ApplyConfig(const ICSparkConfig& config, const SparkEncoderPort& encoderPort) {
   // Checked before keeping any of it, so a rejected config changes nothing.
-  spark::CheckConversion(config);
+  CheckConversion(config);
 
   _config = config;
-  spark::FillIcDefaults(_config);
-  spark::FillLoggedRevDefaults(_config);
+  FillIcDefaults(_config);
+  FillLoggedRevDefaults(_config);
   _encoderPort = encoderPort;
   _tunables.CopyConfigIntoTunables();
   QueueConfigWrite(rev::ResetMode::kResetSafeParameters);
@@ -245,7 +245,7 @@ void ICSpark::QueueConfigWrite(rev::ResetMode resetMode) {
   // Always the whole config, so a newer write replacing a pending one loses nothing.
   // A shared_ptr, as std::function has to be copyable.
   std::shared_ptr<rev::spark::SparkBaseConfig> revConfig =
-    spark::MakeRevConfig(_config, _encoderPort);
+    MakeRevConfig(_config, _encoderPort);
 
   _configWriter.Queue(
     [this, revConfig](bool reset) {

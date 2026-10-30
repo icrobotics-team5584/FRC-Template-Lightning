@@ -60,9 +60,9 @@ class ICSpark : public ICMotor {
   // Each model passes in its own REV device and encoder port, then applies the config.
   ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CANPort canPort, int canId,
     std::unique_ptr<rev::spark::SparkBase> spark, const wpi::math::DCMotor& motorModel,
-    const ICSparkConfig& config, const spark::EncoderPort& encoderPort);
+    const ICSparkConfig& config, const SparkEncoderPort& encoderPort);
   // Throws invalid_argument if the conversion to motor units is invalid.
-  void ApplyConfig(const ICSparkConfig& config, const spark::EncoderPort& encoderPort);
+  void ApplyConfig(const ICSparkConfig& config, const SparkEncoderPort& encoderPort);
 
  private:
   // Logs the config and queues it to be written. A reset sticks until a write that reset lands,
@@ -88,7 +88,7 @@ class ICSpark : public ICMotor {
 
   // The applied config, with IC's defaults filled in.
   ICSparkConfig _config;
-  spark::EncoderPort _encoderPort;
+  SparkEncoderPort _encoderPort;
 
   SparkReport _report{};
   SparkIntent _intent{};

@@ -3,7 +3,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace devices::spark {
+namespace devices {
 
 namespace {
 
@@ -350,7 +350,7 @@ void FillLoggedRevDefaults(ICSparkConfig& config) {
 }
 
 std::unique_ptr<rev::spark::SparkBaseConfig> MakeRevConfig(
-  const ICSparkConfig& base, const EncoderPort& encoderPort) {
+  const ICSparkConfig& base, const SparkEncoderPort& encoderPort) {
   if (const auto* encoder = std::get_if<ICSparkMaxConfig::AlternateEncoder>(&encoderPort)) {
     auto revConfig = std::make_unique<rev::spark::SparkMaxConfig>();
     FillBase(base, *revConfig);
@@ -364,4 +364,4 @@ std::unique_ptr<rev::spark::SparkBaseConfig> MakeRevConfig(
   return revConfig;
 }
 
-}  // namespace devices::spark
+}  // namespace devices
