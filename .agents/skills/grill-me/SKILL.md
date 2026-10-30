@@ -7,10 +7,10 @@ Interview the user relentlessly until you reach a shared understanding. Map this
 
 Work the tree in rounds. The frontier is every decision whose prerequisites are already settled: the questions you can ask now without guessing at answers you haven't heard yet. Ask the whole frontier in one round: number each question and give your recommended answer. Then wait for the user's answers before the next round.
 
-Architecture questions should make use of diagrams where appropriate. Data flow, call stack sequences and separation of concerns are important to plan out before implementing, and they benefit a lot from diagrams. Draw them as ```mermaid blocks.
 
 Format a round like so:
 
+```
 ❓ **Q1** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
 
 ➡️ <your recommended answer>
@@ -18,7 +18,7 @@ Format a round like so:
 ---
 
 ❓ **Q2** - **<question title>**: <question body, might be multiple paragraphs, including multiple choices>
-<mermaid diagram to demonstrate options, if it helps>
+
 ➡️ <your recommended answer>
 
 Do not ask sub-questions or multi-part questions, just split them up into different questions. Its much easier to think about that way.
