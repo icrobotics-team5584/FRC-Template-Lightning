@@ -31,8 +31,8 @@ enum class ControlType : uint8_t {
   VELOCITY_TARGET,
   PROFILED_POSITION_TARGET,
   PROFILED_VELOCITY_TARGET,
-  OTHER,  // Something specific to a vendor, eg, CTRE's follow mode. Vendor implementations of Motor
-          // log more detail.
+  OTHER,  // Something specific to a vendor, eg, CTRE's follow mode. Vendor implementations of
+          // ICMotor log more detail.
 };
 
 // The type of output the motor controller is using to acheive its control intents.

@@ -1,4 +1,4 @@
-// The CTRE motor behind the devices::Motor interface.
+// The CTRE motor behind the devices::ICMotor interface.
 #pragma once
 
 #include <array>
@@ -9,17 +9,17 @@
 
 #include "devices/ConfigTunables.h"
 #include "devices/ConfigWriter.h"
-#include "devices/Motor.h"
+#include "devices/ICMotor.h"
 #include "devices/TalonFXIntent.h"
 #include "devices/TalonFXReport.h"
 
 namespace devices {
 
-class TalonFXMotor : public Motor {
+class ICTalonFX : public ICMotor {
  public:
-  TalonFXMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+  ICTalonFX(std::string_view logPath, wpi::CANPort canPort, int canId,
     const ctre::phoenix6::configs::TalonFXConfiguration& config);
-  ~TalonFXMotor() override;
+  ~ICTalonFX() override;
 
   void SetVoltage(wpi::units::volt_t volts) override;
   void SetDutyCycle(double dutyCycle) override;
@@ -45,6 +45,7 @@ class TalonFXMotor : public Motor {
 
   wpi::units::turn_t GetPosition() const override;
   wpi::units::turns_per_second_t GetVelocity() const override;
+  wpi::units::volt_t GetAppliedVoltage() const override;
   wpi::units::ampere_t GetTorqueCurrent() const override;
   wpi::units::ampere_t GetSupplyCurrent() const;
   wpi::units::celsius_t GetTemperature() const override;

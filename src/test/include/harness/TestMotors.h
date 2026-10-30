@@ -7,18 +7,18 @@
 #include <string_view>
 
 namespace devices {
-class Motor;
+class ICMotor;
 }
 
 namespace testMotors {
 
-std::unique_ptr<devices::Motor> MakeKraken(std::string_view logPath, int canId);
-std::unique_ptr<devices::Motor> MakeVortex(std::string_view logPath, int canId);
-std::unique_ptr<devices::Motor> MakeNeo(std::string_view logPath, int canId);
+std::unique_ptr<devices::ICMotor> MakeKraken(std::string_view logPath, int canId);
+std::unique_ptr<devices::ICMotor> MakeVortex(std::string_view logPath, int canId);
+std::unique_ptr<devices::ICMotor> MakeNeo(std::string_view logPath, int canId);
 
 struct Vendor {
   const char* name;
-  std::unique_ptr<devices::Motor> (*makeMotor)(std::string_view logPath, int canId);
+  std::unique_ptr<devices::ICMotor> (*makeMotor)(std::string_view logPath, int canId);
 };
 
 inline constexpr std::array<Vendor, 3> VENDORS{{

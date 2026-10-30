@@ -17,9 +17,9 @@
 #include <thread>
 
 #include "LoggedRobot.h"
+#include "devices/ICSpark.h"
+#include "devices/ICTalonFX.h"
 #include "devices/SparkConfig.h"
-#include "devices/SparkMotor.h"
-#include "devices/TalonFXMotor.h"
 #include "harness/Harness.h"
 
 namespace {
@@ -91,7 +91,7 @@ devices::spark::FlexConfig MakeSparkConfig() {
 }
 
 TEST_CASE("AppliesADashboardTuneToTheTalon", "[ConfigTune]") {
-  devices::TalonFXMotor motor{"TuneTalon", wpi::CANPort::CAN_S2, 7, MakeTalonConfig()};
+  devices::ICTalonFX motor{"TuneTalon", wpi::CANPort::CAN_S2, 7, MakeTalonConfig()};
   auto* talon = motor.As<ctre::phoenix6::hardware::TalonFX>();
   talon->GetConfigurator().DefaultTimeoutSeconds = 1_s;
   wpi::nt::DoublePublisher kP = MakeDashboard("TuneTalon", "Slot0/kP");
@@ -114,7 +114,7 @@ TEST_CASE("AppliesADashboardTuneToTheTalon", "[ConfigTune]") {
 }
 
 TEST_CASE("AppliesADashboardTuneToTheSpark", "[ConfigTune]") {
-  devices::SparkFlexMotor motor{"TuneSpark", wpi::CANPort::CAN_S2, 8, MakeSparkConfig()};
+  devices::ICSparkFlex motor{"TuneSpark", wpi::CANPort::CAN_S2, 8, MakeSparkConfig()};
   auto& actual = motor.As<rev::spark::SparkFlex>()->configAccessor;
   wpi::nt::DoublePublisher p = MakeDashboard("TuneSpark", "closedLoop/slot0/p");
 
@@ -154,8 +154,8 @@ TEST_CASE("KeepsACodeChangeUnderReplay", "[ConfigTune]") {
   constexpr std::string_view STALL_LIMIT =
     "Telemetry/CodeChange/config/smartCurrentLimit/stallLimit";
   auto run = [] {
-    devices::SparkFlexMotor motor{"CodeChange", wpi::CANPort::CAN_S2, 9, MakeSparkConfig()};
-    devices::Motor& common = motor;
+    devices::ICSparkFlex motor{"CodeChange", wpi::CANPort::CAN_S2, 9, MakeSparkConfig()};
+    devices::ICMotor& common = motor;
     for (int loop = 0; loop < 5; loop++) {
       if (loop == 2) {
         common.SetStatorCurrentLimit(30_A);
@@ -180,7 +180,7 @@ TEST_CASE("KeepsACodeChangeUnderReplay", "[ConfigTune]") {
 TEST_CASE("ReplaysADashboardTune", "[ConfigTune]") {
   constexpr std::string_view P = "Telemetry/ReplayTune/config/closedLoop/slot0/p";
   auto run = [](double tunedValue) {
-    devices::SparkFlexMotor motor{"ReplayTune", wpi::CANPort::CAN_S2, 10, MakeSparkConfig()};
+    devices::ICSparkFlex motor{"ReplayTune", wpi::CANPort::CAN_S2, 10, MakeSparkConfig()};
     wpi::nt::DoublePublisher dashboard = MakeDashboard("ReplayTune", "closedLoop/slot0/p");
     for (int loop = 0; loop < 5; loop++) {
       if (loop == 2) {

@@ -1,4 +1,4 @@
-#include "devices/TalonFXMotor.h"
+#include "devices/ICTalonFX.h"
 
 #include <wpi/telemetry/TelemetryTable.hpp>
 #include <wpi/units/frequency.hpp>
@@ -64,9 +64,9 @@ bool IsSlotEmpty(const ctre::phoenix6::configs::TalonFXConfiguration& config, in
 
 }  // namespace
 
-TalonFXMotor::TalonFXMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+ICTalonFX::ICTalonFX(std::string_view logPath, wpi::CANPort canPort, int canId,
   const ctre::phoenix6::configs::TalonFXConfiguration& config)
-  : Motor(logPath, "TalonFX", canPort, canId), _talon(canId, ctre::phoenix6::CANBus{canPort}) {
+  : ICMotor(logPath, "TalonFX", canPort, canId), _talon(canId, ctre::phoenix6::CANBus{canPort}) {
   AddTunables();
   ApplyConfig(config);
 
@@ -81,13 +81,13 @@ TalonFXMotor::TalonFXMotor(std::string_view logPath, wpi::CANPort canPort, int c
   _tunables.Publish(_logPath + "/tunable/");
 }
 
-TalonFXMotor::~TalonFXMotor() {
+ICTalonFX::~ICTalonFX() {
   // The Talon obeys its last request after this object is gone. Without this, a new
-  // TalonFXMotor on the same CAN ID would carry on from it, eg, part way through a profile.
+  // ICTalonFX on the same CAN ID would carry on from it, eg, part way through a profile.
   _talon.SetControl(ctre::phoenix6::controls::NeutralOut{});
 }
 
-void TalonFXMotor::UpdateReport() {
+void ICTalonFX::UpdateReport() {
   const ctre::phoenix6::signals::ControlModeValue mode = _controlMode.GetValue();
 
   _report = TalonFXReport{
@@ -116,79 +116,79 @@ void TalonFXMotor::UpdateReport() {
   }
 }
 
-void TalonFXMotor::ReplayReport() {
+void ICTalonFX::ReplayReport() {
   _report = TalonFXReport::ReplayFrom(_logPath);
 }
 
-void TalonFXMotor::UpdateLogs() {
+void ICTalonFX::UpdateLogs() {
   _telemetryTable.Log("report", _report);
   _telemetryTable.Log("intent", _intent);
   _configWriter.UpdateLogs();
   UpdateEmptySlotAlert(_intent.common, IsSlotEmpty(_config, _intent.common.slot));
 }
 
-void TalonFXMotor::SetVoltage(wpi::units::volt_t volts) {
+void ICTalonFX::SetVoltage(wpi::units::volt_t volts) {
   SetControl(ctre::phoenix6::controls::VoltageOut{volts}.WithEnableFOC(true));
 }
 
-void TalonFXMotor::SetDutyCycle(double dutyCycle) {
+void ICTalonFX::SetDutyCycle(double dutyCycle) {
   SetControl(ctre::phoenix6::controls::DutyCycleOut{dutyCycle}.WithEnableFOC(true));
 }
 
-void TalonFXMotor::Stop() {
+void ICTalonFX::Stop() {
   SetControl(ctre::phoenix6::controls::NeutralOut{});
 }
 
-void TalonFXMotor::SetPositionTarget(wpi::units::turn_t target, wpi::units::volt_t arbFeedForward) {
+void ICTalonFX::SetPositionTarget(wpi::units::turn_t target, wpi::units::volt_t arbFeedForward) {
   SetControl(ctre::phoenix6::controls::PositionVoltage{target}
-               .WithSlot(POSITION_SLOT)
-               .WithFeedForward(arbFeedForward)
-               .WithEnableFOC(true));
+      .WithSlot(POSITION_SLOT)
+      .WithFeedForward(arbFeedForward)
+      .WithEnableFOC(true));
 }
 
-void TalonFXMotor::SetVelocityTarget(
+void ICTalonFX::SetVelocityTarget(
   wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward) {
   SetControl(ctre::phoenix6::controls::VelocityVoltage{target}
-               .WithSlot(VELOCITY_SLOT)
-               .WithFeedForward(arbFeedForward)
-               .WithEnableFOC(true));
+      .WithSlot(VELOCITY_SLOT)
+      .WithFeedForward(arbFeedForward)
+      .WithEnableFOC(true));
 }
 
-void TalonFXMotor::SetProfiledPositionTarget(
+void ICTalonFX::SetProfiledPositionTarget(
   wpi::units::turn_t target, wpi::units::volt_t arbFeedForward) {
   SetControl(ctre::phoenix6::controls::MotionMagicVoltage{target}
-               .WithSlot(POSITION_SLOT)
-               .WithFeedForward(arbFeedForward)
-               .WithEnableFOC(true));
+      .WithSlot(POSITION_SLOT)
+      .WithFeedForward(arbFeedForward)
+      .WithEnableFOC(true));
 }
 
-void TalonFXMotor::SetProfiledVelocityTarget(
+void ICTalonFX::SetProfiledVelocityTarget(
   wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward) {
   SetControl(ctre::phoenix6::controls::MotionMagicVelocityVoltage{target}
-               .WithSlot(VELOCITY_SLOT)
-               .WithFeedForward(arbFeedForward)
-               .WithEnableFOC(true));
+      .WithSlot(VELOCITY_SLOT)
+      .WithFeedForward(arbFeedForward)
+      .WithEnableFOC(true));
 }
 
-bool TalonFXMotor::OnPosTarget(wpi::units::turn_t tolerance) const {
+bool ICTalonFX::OnPosTarget(wpi::units::turn_t tolerance) const {
   return wpi::units::math::abs(_report.common.position - _intent.common.positionTarget) < tolerance;
 }
 
-bool TalonFXMotor::OnVelTarget(wpi::units::turns_per_second_t tolerance) const {
+bool ICTalonFX::OnVelTarget(wpi::units::turns_per_second_t tolerance) const {
   return wpi::units::math::abs(_report.common.velocity - _intent.common.velocityTarget) < tolerance;
 }
 
-void TalonFXMotor::SetEncoderPosition(wpi::units::turn_t position) {
+void ICTalonFX::SetEncoderPosition(wpi::units::turn_t position) {
   _talon.SetPosition(position);
 }
 
-void TalonFXMotor::ApplyConfig(const ctre::phoenix6::configs::TalonFXConfiguration& config) {
+void ICTalonFX::ApplyConfig(const ctre::phoenix6::configs::TalonFXConfiguration& config) {
   _config = config;
   _tunables.CopyConfigIntoTunables();
   QueueConfigWrite();
 }
 
-void TalonFXMotor::SetIdleMode(IdleMode mode) {
+void ICTalonFX::SetIdleMode(IdleMode mode) {
   _config.MotorOutput.NeutralMode = mode == IdleMode::BRAKE
                                       ? ctre::phoenix6::signals::NeutralModeValue::Brake
                                       : ctre::phoenix6::signals::NeutralModeValue::Coast;
@@ -197,21 +197,21 @@ void TalonFXMotor::SetIdleMode(IdleMode mode) {
   _tunables.CopyConfigIntoTunables();
 }
 
-void TalonFXMotor::SetStatorCurrentLimit(wpi::units::ampere_t limit) {
+void ICTalonFX::SetStatorCurrentLimit(wpi::units::ampere_t limit) {
   _config.CurrentLimits.StatorCurrentLimitEnable = true;
   _config.CurrentLimits.StatorCurrentLimit = limit;
   QueueConfigWrite();
   _tunables.CopyConfigIntoTunables();
 }
 
-void TalonFXMotor::QueueConfigWrite() {
+void ICTalonFX::QueueConfigWrite() {
   LogConfig();
   // Talons don't have the concept of a "reset" for config writes, so we ignore the reset argument
   _configWriter.Queue([this, config = _config](
                         bool /*reset*/) { return _talon.GetConfigurator().Apply(config).IsOK(); });
 }
 
-void TalonFXMotor::AddTunables() {
+void ICTalonFX::AddTunables() {
   auto addSlot = [this](const std::string& path, auto& slot) {
     _tunables.Add(path + "/kP", slot.kP);
     _tunables.Add(path + "/kI", slot.kI);
@@ -242,7 +242,7 @@ void TalonFXMotor::AddTunables() {
     "CurrentLimits/StatorCurrentLimitEnable", _config.CurrentLimits.StatorCurrentLimitEnable);
 }
 
-void TalonFXMotor::LogConfig() {
+void ICTalonFX::LogConfig() {
   auto log = [this](std::string_view name, const auto& value) {
     _telemetryTable.Log("config/" + std::string(name), value);
   };
@@ -262,18 +262,17 @@ void TalonFXMotor::LogConfig() {
   log("SoftwareLimitSwitch/ReverseSoftLimitThreshold", softLimits.ReverseSoftLimitThreshold);
 }
 
-void TalonFXMotor::ApplyTunes() {
+void ICTalonFX::ApplyTunes() {
   if (_tunables.CopyTunesIntoConfig()) {
     QueueConfigWrite();
   }
 }
 
-wpi::units::volt_t TalonFXMotor::GetSimVoltage() {
+wpi::units::volt_t ICTalonFX::GetSimVoltage() {
   return _talon.GetSimState().GetMotorVoltage();
 }
 
-void TalonFXMotor::IterateSim(
-  wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) {
+void ICTalonFX::IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) {
   ctre::phoenix6::sim::TalonFXSimState& sim = _talon.GetSimState();
   sim.SetSupplyVoltage(12_V);
   // Phoenix's sim state wants raw rotor units, the passed in values are mechanism units.
@@ -282,27 +281,30 @@ void TalonFXMotor::IterateSim(
   sim.SetRawRotorPosition(position * gearRatio);
 }
 
-std::span<ctre::phoenix6::BaseStatusSignal* const> TalonFXMotor::GetPhoenixSignals() const {
+std::span<ctre::phoenix6::BaseStatusSignal* const> ICTalonFX::GetPhoenixSignals() const {
   return _signals;
 }
 
-void* TalonFXMotor::Raw() {
+void* ICTalonFX::Raw() {
   return &_talon;
 }
 
-wpi::units::turn_t TalonFXMotor::GetPosition() const {
+wpi::units::turn_t ICTalonFX::GetPosition() const {
   return _report.common.position;
 }
-wpi::units::turns_per_second_t TalonFXMotor::GetVelocity() const {
+wpi::units::turns_per_second_t ICTalonFX::GetVelocity() const {
   return _report.common.velocity;
 }
-wpi::units::ampere_t TalonFXMotor::GetTorqueCurrent() const {
+wpi::units::volt_t ICTalonFX::GetAppliedVoltage() const {
+  return _report.common.appliedVolts;
+}
+wpi::units::ampere_t ICTalonFX::GetTorqueCurrent() const {
   return _report.common.torqueCurrent;
 }
-wpi::units::ampere_t TalonFXMotor::GetSupplyCurrent() const {
+wpi::units::ampere_t ICTalonFX::GetSupplyCurrent() const {
   return _report.supplyCurrent;
 }
-wpi::units::celsius_t TalonFXMotor::GetTemperature() const {
+wpi::units::celsius_t ICTalonFX::GetTemperature() const {
   return _report.common.temperature;
 }
 

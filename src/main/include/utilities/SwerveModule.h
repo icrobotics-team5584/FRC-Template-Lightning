@@ -1,6 +1,5 @@
 #pragma once
 
-#include "utilities/ICSparkMax.h"
 #include "utilities/IOSwerve.h"
 
 #include <wpi/hardware/bus/CANPort.hpp>

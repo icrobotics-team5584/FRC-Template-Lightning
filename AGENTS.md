@@ -25,7 +25,7 @@ state any remaining hardware-only validation.
 
 ## Devices and replay
 
-Motors are built from `devices/` (eg `TalonFXMotor`, `SparkMotor`) and log their report, intent and config on their own. A log file produced with these can be
+Motors are built from `devices/` (eg `ICTalonFX`, `ICSpark`) and log their report, intent and config on their own. A log file produced with these can be
 replayed through the robot code with `./gradlew replay -Plog=<path>`.
 
 ## Naming
@@ -35,7 +35,7 @@ A type name must match the relationship the code actually has. If the name
 implies an is-a or has-a that the types do not have, the name is wrong, however
 natural it reads.
 A base class or interface is named after the thing every subclass **is**.
-`TalonFXMotor : Motor` reads true: a TalonFX motor is a motor.
+`ICTalonFX : ICMotor` reads true: a TalonFX motor is a motor.
 
 ### Naming functions
 Almost always use a verb: elevator.MoveUp() is better than elevator.Up().

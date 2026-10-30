@@ -322,7 +322,7 @@ void CheckConversion(const BaseConfig& config) {
 }
 
 void FillIcDefaults(BaseConfig& config) {
-  // The frames SparkMotor::UpdateReport reads, at the 20 ms robot loop rate.
+  // The frames ICSpark::UpdateReport reads, at the 20 ms robot loop rate.
   constexpr wpi::units::millisecond_t DEFAULT_PERIOD{20};
   BaseConfig::Signals& signals = config.signals;
   FillIfUnset(signals.faultsPeriod, DEFAULT_PERIOD);

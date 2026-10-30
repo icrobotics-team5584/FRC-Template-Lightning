@@ -20,10 +20,10 @@
 #include <string>
 
 #include "devices/DeviceRegistry.h"
+#include "devices/ICSpark.h"
+#include "devices/ICTalonFX.h"
 #include "devices/MotorIntent.h"
 #include "devices/SparkConfig.h"
-#include "devices/SparkMotor.h"
-#include "devices/TalonFXMotor.h"
 #include "harness/Harness.h"
 #include "harness/TestMotors.h"
 
@@ -105,7 +105,7 @@ TEST_CASE("AlertsWhileATargetUsesASlotWithNoGains", "[EmptySlot]") {
   sparkConfig.base.closedLoop.slot0.p = 1;
   const bool isTalon = GENERATE(true, false);
   CAPTURE(isTalon);
-  std::unique_ptr<devices::Motor> motor =
+  std::unique_ptr<devices::ICMotor> motor =
     isTalon ? devices::MakeMotor("EmptySlot", wpi::CANPort::CAN_S2, 47, talonConfig)
             : devices::MakeMotor("EmptySlot", wpi::CANPort::CAN_S2, 47, sparkConfig);
 

@@ -1,4 +1,4 @@
-#include "devices/SparkMotor.h"
+#include "devices/ICSpark.h"
 
 #include <wpi/driverstation/RobotState.hpp>
 #include <wpi/telemetry/TelemetryTable.hpp>
@@ -73,10 +73,10 @@ constexpr rev::spark::ClosedLoopSlot VELOCITY_REV_SLOT =
 
 }  // namespace
 
-SparkMotor::SparkMotor(std::string_view logPath, std::string_view deviceType, wpi::CANPort canPort,
+ICSpark::ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CANPort canPort,
   int canId, std::unique_ptr<rev::spark::SparkBase> spark, const wpi::math::DCMotor& motorModel,
   const spark::BaseConfig& config, const spark::EncoderPort& encoderPort)
-  : Motor(logPath, deviceType, canPort, canId),
+  : ICMotor(logPath, deviceType, canPort, canId),
     _spark(std::move(spark)),
     _motorModel(motorModel),
     _sim(_spark.get(), &_motorModel) {
@@ -92,29 +92,29 @@ SparkMotor::SparkMotor(std::string_view logPath, std::string_view deviceType, wp
   _tunables.Publish(_logPath + "/tunable/");
 }
 
-SparkMaxMotor::SparkMaxMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+ICSparkMax::ICSparkMax(std::string_view logPath, wpi::CANPort canPort, int canId,
   const spark::MaxConfig& config, const wpi::math::DCMotor& motorModel)
-  : SparkMotor(logPath, "SparkMax", canPort, canId,
+  : ICSpark(logPath, "SparkMax", canPort, canId,
       std::make_unique<rev::spark::SparkMax>(
         canPort, canId, rev::spark::SparkLowLevel::MotorType::kBrushless),
       motorModel, config.base, config.alternateEncoder) {}
 
-SparkFlexMotor::SparkFlexMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+ICSparkFlex::ICSparkFlex(std::string_view logPath, wpi::CANPort canPort, int canId,
   const spark::FlexConfig& config, const wpi::math::DCMotor& motorModel)
-  : SparkMotor(logPath, "SparkFlex", canPort, canId,
+  : ICSpark(logPath, "SparkFlex", canPort, canId,
       std::make_unique<rev::spark::SparkFlex>(
         canPort, canId, rev::spark::SparkLowLevel::MotorType::kBrushless),
       motorModel, config.base, config.externalEncoder) {}
 
-void SparkMaxMotor::ApplyConfig(const spark::MaxConfig& config) {
-  SparkMotor::ApplyConfig(config.base, config.alternateEncoder);
+void ICSparkMax::ApplyConfig(const spark::MaxConfig& config) {
+  ICSpark::ApplyConfig(config.base, config.alternateEncoder);
 }
 
-void SparkFlexMotor::ApplyConfig(const spark::FlexConfig& config) {
-  SparkMotor::ApplyConfig(config.base, config.externalEncoder);
+void ICSparkFlex::ApplyConfig(const spark::FlexConfig& config) {
+  ICSpark::ApplyConfig(config.base, config.externalEncoder);
 }
 
-void SparkMotor::UpdateReport() {
+void ICSpark::UpdateReport() {
   const wpi::units::turn_t motorPosition{_spark->GetEncoder().GetPosition().Get()};
   const wpi::units::revolutions_per_minute_t motorVelocity{
     _spark->GetEncoder().GetVelocity().Get()};
@@ -154,18 +154,18 @@ void SparkMotor::UpdateReport() {
   }
 }
 
-void SparkMotor::ReplayReport() {
+void ICSpark::ReplayReport() {
   _report = SparkReport::ReplayFrom(_logPath);
 }
 
-void SparkMotor::UpdateLogs() {
+void ICSpark::UpdateLogs() {
   _telemetryTable.Log("report", _report);
   _telemetryTable.Log("intent", _intent);
   _configWriter.UpdateLogs();
   UpdateEmptySlotAlert(_intent.common, IsSlotEmpty(_config.closedLoop, _intent.common.slot));
 }
 
-void SparkMotor::SetSetpoint(double setpoint, RevControlType type, rev::spark::ClosedLoopSlot slot,
+void ICSpark::SetSetpoint(double setpoint, RevControlType type, rev::spark::ClosedLoopSlot slot,
   wpi::units::volt_t arbFeedForward) {
   _intent = MakeIntent(setpoint, type, slot, arbFeedForward);
 
@@ -181,55 +181,54 @@ void SparkMotor::SetSetpoint(double setpoint, RevControlType type, rev::spark::C
   _spark->GetClosedLoopController().SetSetpoint(motorSetpoint, type, slot, arbFeedForward.value());
 }
 
-void SparkMotor::SetVoltage(wpi::units::volt_t volts) {
+void ICSpark::SetVoltage(wpi::units::volt_t volts) {
   SetSetpoint(volts.value(), RevControlType::kVoltage);
 }
 
-void SparkMotor::SetDutyCycle(double dutyCycle) {
+void ICSpark::SetDutyCycle(double dutyCycle) {
   SetSetpoint(dutyCycle, RevControlType::kDutyCycle);
 }
 
 // REV has no neutral control type. Zero output lets the configured idle mode take over.
-void SparkMotor::Stop() {
+void ICSpark::Stop() {
   _intent = {.common = {.controlType = ControlType::NEUTRAL}, .revControlType = "StopMotor"};
   _spark->StopMotor();
 }
 
-void SparkMotor::SetPositionTarget(wpi::units::turn_t target, wpi::units::volt_t arbFeedForward) {
+void ICSpark::SetPositionTarget(wpi::units::turn_t target, wpi::units::volt_t arbFeedForward) {
   SetSetpoint(target.value(), RevControlType::kPosition, POSITION_REV_SLOT, arbFeedForward);
 }
 
-void SparkMotor::SetVelocityTarget(
+void ICSpark::SetVelocityTarget(
   wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward) {
   SetSetpoint(target.value(), RevControlType::kVelocity, VELOCITY_REV_SLOT, arbFeedForward);
 }
 
-void SparkMotor::SetProfiledPositionTarget(
+void ICSpark::SetProfiledPositionTarget(
   wpi::units::turn_t target, wpi::units::volt_t arbFeedForward) {
   SetSetpoint(
     target.value(), RevControlType::kMAXMotionPositionControl, POSITION_REV_SLOT, arbFeedForward);
 }
 
-void SparkMotor::SetProfiledVelocityTarget(
+void ICSpark::SetProfiledVelocityTarget(
   wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward) {
   SetSetpoint(
     target.value(), RevControlType::kMAXMotionVelocityControl, VELOCITY_REV_SLOT, arbFeedForward);
 }
 
-bool SparkMotor::OnPosTarget(wpi::units::turn_t tolerance) const {
+bool ICSpark::OnPosTarget(wpi::units::turn_t tolerance) const {
   return wpi::units::math::abs(_report.common.position - _intent.common.positionTarget) < tolerance;
 }
 
-bool SparkMotor::OnVelTarget(wpi::units::turns_per_second_t tolerance) const {
+bool ICSpark::OnVelTarget(wpi::units::turns_per_second_t tolerance) const {
   return wpi::units::math::abs(_report.common.velocity - _intent.common.velocityTarget) < tolerance;
 }
 
-void SparkMotor::SetEncoderPosition(wpi::units::turn_t position) {
+void ICSpark::SetEncoderPosition(wpi::units::turn_t position) {
   _spark->GetEncoder().SetPosition((position * _config.gearRatio).value());
 }
 
-void SparkMotor::ApplyConfig(
-  const spark::BaseConfig& config, const spark::EncoderPort& encoderPort) {
+void ICSpark::ApplyConfig(const spark::BaseConfig& config, const spark::EncoderPort& encoderPort) {
   // Checked before keeping any of it, so a rejected config changes nothing.
   spark::CheckConversion(config);
 
@@ -241,7 +240,7 @@ void SparkMotor::ApplyConfig(
   QueueConfigWrite(rev::ResetMode::kResetSafeParameters);
 }
 
-void SparkMotor::QueueConfigWrite(rev::ResetMode resetMode) {
+void ICSpark::QueueConfigWrite(rev::ResetMode resetMode) {
   LogConfig();
   // Always the whole config, so a newer write replacing a pending one loses nothing.
   // A shared_ptr, as std::function has to be copyable.
@@ -262,13 +261,13 @@ void SparkMotor::QueueConfigWrite(rev::ResetMode resetMode) {
     resetMode == rev::ResetMode::kResetSafeParameters);
 }
 
-void SparkMotor::SetIdleMode(IdleMode mode) {
+void ICSpark::SetIdleMode(IdleMode mode) {
   _config.idleMode = ToRevIdleMode(mode);
   QueueConfigWrite(rev::ResetMode::kNoResetSafeParameters);
   _tunables.CopyConfigIntoTunables();
 }
 
-void SparkMotor::SetStatorCurrentLimit(wpi::units::ampere_t limit) {
+void ICSpark::SetStatorCurrentLimit(wpi::units::ampere_t limit) {
   // REV takes whole amperes. Rounding down means the motor never exceeds the requested limit.
   const wpi::units::ampere_t wholeAmps = wpi::units::math::floor(limit);
   _config.smartCurrentLimit = {.stallLimit = wholeAmps, .freeLimit = wholeAmps};
@@ -276,7 +275,7 @@ void SparkMotor::SetStatorCurrentLimit(wpi::units::ampere_t limit) {
   _tunables.CopyConfigIntoTunables();
 }
 
-void SparkMotor::LogConfig() {
+void ICSpark::LogConfig() {
   auto log = [this](std::string_view name, const auto& value) {
     _telemetryTable.Log("config/" + std::string(name), value);
   };
@@ -306,7 +305,7 @@ void SparkMotor::LogConfig() {
   logIfSet("softLimit/reverseSoftLimitEnabled", _config.softLimit.reverseSoftLimitEnabled);
 }
 
-void SparkMotor::AddTunables() {
+void ICSpark::AddTunables() {
   auto addSharedSlotFields = [this](const std::string& path, auto& slot) {
     _tunables.Add(path + "/p", slot.p);
     _tunables.Add(path + "/i", slot.i);
@@ -348,17 +347,17 @@ void SparkMotor::AddTunables() {
     });
 }
 
-void SparkMotor::ApplyTunes() {
+void ICSpark::ApplyTunes() {
   if (_tunables.CopyTunesIntoConfig()) {
     QueueConfigWrite(rev::ResetMode::kNoResetSafeParameters);
   }
 }
 
-wpi::units::volt_t SparkMotor::GetSimVoltage() {
+wpi::units::volt_t ICSpark::GetSimVoltage() {
   return wpi::units::volt_t{_sim.GetAppliedOutput() * _sim.GetBusVoltage()};
 }
 
-void SparkMotor::IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) {
+void ICSpark::IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) {
   // Called once per 20 ms robot loop.
   wpi::units::second_t dt = 20_ms;
   wpi::units::revolutions_per_minute_t rpm = velocity * _config.gearRatio;
@@ -369,20 +368,23 @@ void SparkMotor::IterateSim(wpi::units::turns_per_second_t velocity, wpi::units:
 }
 
 // dynamic_cast to void* finds the SparkMax or SparkFlex itself, which As<T>() casts to.
-void* SparkMotor::Raw() {
+void* ICSpark::Raw() {
   return dynamic_cast<void*>(_spark.get());
 }
 
-wpi::units::turn_t SparkMotor::GetPosition() const {
+wpi::units::turn_t ICSpark::GetPosition() const {
   return _report.common.position;
 }
-wpi::units::turns_per_second_t SparkMotor::GetVelocity() const {
+wpi::units::turns_per_second_t ICSpark::GetVelocity() const {
   return _report.common.velocity;
 }
-wpi::units::ampere_t SparkMotor::GetTorqueCurrent() const {
+wpi::units::volt_t ICSpark::GetAppliedVoltage() const {
+  return _report.common.appliedVolts;
+}
+wpi::units::ampere_t ICSpark::GetTorqueCurrent() const {
   return _report.common.torqueCurrent;
 }
-wpi::units::celsius_t SparkMotor::GetTemperature() const {
+wpi::units::celsius_t ICSpark::GetTemperature() const {
   return _report.common.temperature;
 }
 

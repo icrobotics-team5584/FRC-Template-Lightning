@@ -1,6 +1,6 @@
-// devices::Motor is an interface of functions that all motors, regardless of vendor,
+// devices::ICMotor is an interface of functions that all motors, regardless of vendor,
 // can implement. MakeMotor builds the one.
-// A subsystem can hold a std::unique_ptr<Motor> to choose between vendors.
+// A subsystem can hold a std::unique_ptr<ICMotor> to choose between vendors.
 #pragma once
 
 #include <wpi/hardware/bus/CANPort.hpp>
@@ -37,9 +37,9 @@ enum class IdleMode { COAST, BRAKE };
 constexpr int POSITION_SLOT = 0;
 constexpr int VELOCITY_SLOT = 1;
 
-class Motor : public Device {
+class ICMotor : public Device {
  public:
-  ~Motor() override;
+  ~ICMotor() override;
 
   // Control requests. All use voltage output, except the explicit duty cycle request.
   virtual void SetVoltage(wpi::units::volt_t volts) = 0;
@@ -68,6 +68,7 @@ class Motor : public Device {
   // Reads come from the logged report, never straight off the hardware.
   virtual wpi::units::turn_t GetPosition() const = 0;
   virtual wpi::units::turns_per_second_t GetVelocity() const = 0;
+  virtual wpi::units::volt_t GetAppliedVoltage() const = 0;
   virtual wpi::units::ampere_t GetTorqueCurrent() const = 0;
   virtual wpi::units::celsius_t GetTemperature() const = 0;
 
@@ -84,7 +85,7 @@ class Motor : public Device {
   }
 
  protected:
-  Motor(std::string_view logPath, std::string_view deviceType, wpi::CANPort canPort, int canId);
+  ICMotor(std::string_view logPath, std::string_view deviceType, wpi::CANPort canPort, int canId);
 
   virtual void* Raw() = 0;
 
@@ -100,11 +101,11 @@ class Motor : public Device {
 };
 
 // Builds the controller named by the config type
-std::unique_ptr<Motor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
   const ctre::phoenix6::configs::TalonFXConfiguration& config);
-std::unique_ptr<Motor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
   const spark::MaxConfig& config, const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NEO());
-std::unique_ptr<Motor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
   const spark::FlexConfig& config,
   const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NeoVortex());
 

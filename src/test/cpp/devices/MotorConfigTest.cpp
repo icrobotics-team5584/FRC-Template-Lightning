@@ -13,9 +13,9 @@
 #include <thread>
 #include <type_traits>
 
+#include "devices/ICSpark.h"
+#include "devices/ICTalonFX.h"
 #include "devices/SparkConfig.h"
-#include "devices/SparkMotor.h"
-#include "devices/TalonFXMotor.h"
 #include "harness/Harness.h"
 
 namespace {
@@ -57,7 +57,7 @@ TEST_CASE("ScalesGainsAndLimitsToMotorUnits", "[SparkGearRatio]") {
   config.base.closedLoop.slot1.feedForward.kV = 0.9;
   config.base.softLimit.forwardSoftLimit = 3_tr;
 
-  devices::SparkFlexMotor motor{
+  devices::ICSparkFlex motor{
     "SparkScaling", wpi::CANPort::CAN_S2, 56, devices::spark::FlexConfig{}};
   motor.ApplyConfig(config);
   harness::WaitForConfigWrites();
@@ -76,7 +76,7 @@ TEST_CASE("ScalesGainsAndLimitsToMotorUnits", "[SparkGearRatio]") {
   CHECK_THAT(actual.softLimit.GetForwardSoftLimit(), Catch::Matchers::WithinAbs(27.0, 1e-6));
 }
 
-void CheckSimUnits(devices::Motor& motor) {
+void CheckSimUnits(devices::ICMotor& motor) {
   // Let the status signals and encoder filters settle through the normal periodic.
   for (int i = 0; i < 25; ++i) {
     motor.IterateSim(2_tps, 3_tr);
@@ -87,30 +87,27 @@ void CheckSimUnits(devices::Motor& motor) {
 }
 
 // These are compile-time API guarantees, including rejection through the shared interface.
-static_assert(CanConstruct<devices::TalonFXMotor, ctre::phoenix6::configs::TalonFXConfiguration>);
-static_assert(CanConstruct<devices::SparkMaxMotor, devices::spark::MaxConfig>);
-static_assert(CanConstruct<devices::SparkFlexMotor, devices::spark::FlexConfig>);
-static_assert(!CanConstruct<devices::TalonFXMotor, devices::spark::MaxConfig>);
-static_assert(!CanConstruct<devices::TalonFXMotor, devices::spark::FlexConfig>);
-static_assert(!CanConstruct<devices::SparkMaxMotor, ctre::phoenix6::configs::TalonFXConfiguration>);
-static_assert(
-  !CanConstruct<devices::SparkFlexMotor, ctre::phoenix6::configs::TalonFXConfiguration>);
-static_assert(!CanConstruct<devices::SparkMaxMotor, devices::spark::FlexConfig>);
-static_assert(!CanConstruct<devices::SparkFlexMotor, devices::spark::MaxConfig>);
-static_assert(CanApplyConfig<devices::TalonFXMotor, ctre::phoenix6::configs::TalonFXConfiguration>);
-static_assert(CanApplyConfig<devices::SparkMaxMotor, devices::spark::MaxConfig>);
-static_assert(CanApplyConfig<devices::SparkFlexMotor, devices::spark::FlexConfig>);
-static_assert(!CanApplyConfig<devices::TalonFXMotor, devices::spark::MaxConfig>);
-static_assert(!CanApplyConfig<devices::TalonFXMotor, devices::spark::FlexConfig>);
-static_assert(
-  !CanApplyConfig<devices::SparkMaxMotor, ctre::phoenix6::configs::TalonFXConfiguration>);
-static_assert(
-  !CanApplyConfig<devices::SparkFlexMotor, ctre::phoenix6::configs::TalonFXConfiguration>);
-static_assert(!CanApplyConfig<devices::SparkMaxMotor, devices::spark::FlexConfig>);
-static_assert(!CanApplyConfig<devices::SparkFlexMotor, devices::spark::MaxConfig>);
-static_assert(!CanApplyConfig<devices::Motor, ctre::phoenix6::configs::TalonFXConfiguration>);
-static_assert(!CanApplyConfig<devices::Motor, devices::spark::MaxConfig>);
-static_assert(!CanApplyConfig<devices::Motor, devices::spark::FlexConfig>);
+static_assert(CanConstruct<devices::ICTalonFX, ctre::phoenix6::configs::TalonFXConfiguration>);
+static_assert(CanConstruct<devices::ICSparkMax, devices::spark::MaxConfig>);
+static_assert(CanConstruct<devices::ICSparkFlex, devices::spark::FlexConfig>);
+static_assert(!CanConstruct<devices::ICTalonFX, devices::spark::MaxConfig>);
+static_assert(!CanConstruct<devices::ICTalonFX, devices::spark::FlexConfig>);
+static_assert(!CanConstruct<devices::ICSparkMax, ctre::phoenix6::configs::TalonFXConfiguration>);
+static_assert(!CanConstruct<devices::ICSparkFlex, ctre::phoenix6::configs::TalonFXConfiguration>);
+static_assert(!CanConstruct<devices::ICSparkMax, devices::spark::FlexConfig>);
+static_assert(!CanConstruct<devices::ICSparkFlex, devices::spark::MaxConfig>);
+static_assert(CanApplyConfig<devices::ICTalonFX, ctre::phoenix6::configs::TalonFXConfiguration>);
+static_assert(CanApplyConfig<devices::ICSparkMax, devices::spark::MaxConfig>);
+static_assert(CanApplyConfig<devices::ICSparkFlex, devices::spark::FlexConfig>);
+static_assert(!CanApplyConfig<devices::ICTalonFX, devices::spark::MaxConfig>);
+static_assert(!CanApplyConfig<devices::ICTalonFX, devices::spark::FlexConfig>);
+static_assert(!CanApplyConfig<devices::ICSparkMax, ctre::phoenix6::configs::TalonFXConfiguration>);
+static_assert(!CanApplyConfig<devices::ICSparkFlex, ctre::phoenix6::configs::TalonFXConfiguration>);
+static_assert(!CanApplyConfig<devices::ICSparkMax, devices::spark::FlexConfig>);
+static_assert(!CanApplyConfig<devices::ICSparkFlex, devices::spark::MaxConfig>);
+static_assert(!CanApplyConfig<devices::ICMotor, ctre::phoenix6::configs::TalonFXConfiguration>);
+static_assert(!CanApplyConfig<devices::ICMotor, devices::spark::MaxConfig>);
+static_assert(!CanApplyConfig<devices::ICMotor, devices::spark::FlexConfig>);
 
 template <typename Motor, typename Config, typename Native>
 void CheckSparkConfig() {
@@ -123,7 +120,7 @@ void CheckSparkConfig() {
   config.base.limitSwitch.forwardLimitSwitchTriggerBehavior =
     rev::spark::LimitSwitchConfig::Behavior::kStopMovingMotor;
   Motor motor{"SparkConfig", wpi::CANPort::CAN_S2, 55, Config{}};
-  devices::Motor& common = motor;
+  devices::ICMotor& common = motor;
   auto* spark = motor.template As<Native>();
   auto& actual = spark->configAccessor;
   harness::WaitForConfigWrites();

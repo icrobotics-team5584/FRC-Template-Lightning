@@ -1,4 +1,4 @@
-// Shared controls for SPARK MAX and Flex. Construct a SparkMaxMotor or SparkFlexMotor.
+// Shared controls for SPARK MAX and Flex. Construct a ICSparkMax or ICSparkFlex.
 #pragma once
 
 #include <wpi/math/system/DCMotor.hpp>
@@ -10,14 +10,14 @@
 
 #include "devices/ConfigTunables.h"
 #include "devices/ConfigWriter.h"
-#include "devices/Motor.h"
+#include "devices/ICMotor.h"
 #include "devices/SparkConfig.h"
 #include "devices/SparkIntent.h"
 #include "devices/SparkReport.h"
 
 namespace devices {
 
-class SparkMotor : public Motor {
+class ICSpark : public ICMotor {
  public:
   void SetVoltage(wpi::units::volt_t volts) override;
   void SetDutyCycle(double dutyCycle) override;
@@ -41,6 +41,7 @@ class SparkMotor : public Motor {
 
   wpi::units::turn_t GetPosition() const override;
   wpi::units::turns_per_second_t GetVelocity() const override;
+  wpi::units::volt_t GetAppliedVoltage() const override;
   wpi::units::ampere_t GetTorqueCurrent() const override;
   wpi::units::celsius_t GetTemperature() const override;
 
@@ -57,7 +58,7 @@ class SparkMotor : public Motor {
 
  protected:
   // Each model passes in its own REV device and encoder port, then applies the config.
-  SparkMotor(std::string_view logPath, std::string_view deviceType, wpi::CANPort canPort, int canId,
+  ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CANPort canPort, int canId,
     std::unique_ptr<rev::spark::SparkBase> spark, const wpi::math::DCMotor& motorModel,
     const spark::BaseConfig& config, const spark::EncoderPort& encoderPort);
   // Throws invalid_argument if the conversion to motor units is invalid.
@@ -98,7 +99,7 @@ class SparkMotor : public Motor {
   ConfigWriter _configWriter{_logPath};
 };
 
-class SparkMaxMotor final : public SparkMotor {
+class ICSparkMax final : public ICSpark {
  public:
   /**
    * Create a Spark MAX motor controller
@@ -110,7 +111,7 @@ class SparkMaxMotor final : public SparkMotor {
    * @param motorModel For simulation and for calculating torque current. Do not include gearbox
    * (ie, don't use .WithReduction())
    */
-  SparkMaxMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+  ICSparkMax(std::string_view logPath, wpi::CANPort canPort, int canId,
     const spark::MaxConfig& config,
     const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NEO());
 
@@ -119,7 +120,7 @@ class SparkMaxMotor final : public SparkMotor {
   void ApplyConfig(const spark::MaxConfig& config);
 };
 
-class SparkFlexMotor final : public SparkMotor {
+class ICSparkFlex final : public ICSpark {
  public:
   /**
    * Create a Spark Flex motor controller
@@ -131,7 +132,7 @@ class SparkFlexMotor final : public SparkMotor {
    * @param motorModel For simulation and for calculating torque current. Do not include gearbox
    * (ie, don't use .WithReduction())
    */
-  SparkFlexMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+  ICSparkFlex(std::string_view logPath, wpi::CANPort canPort, int canId,
     const spark::FlexConfig& config,
     const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NeoVortex());
 

@@ -128,9 +128,9 @@ struct BaseConfig {
       MAXMotion maxMotion;
     };
 
-    // Used by Motor's position targets.
+    // Used by ICMotor's position targets.
     PositionSlot slot0;
-    // Used by Motor's velocity targets.
+    // Used by ICMotor's velocity targets.
     VelocitySlot slot1;
     PositionSlot slot2;
     VelocitySlot slot3;
@@ -247,7 +247,7 @@ struct FlexConfig {
 // Spark's ApplyConfig calls this for you.
 void FillIcDefaults(BaseConfig& config);
 
-// Fill the unset fields SparkMotor logs with REV's own defaults, so every logged field has a known
+// Fill the unset fields ICSpark logs with REV's own defaults, so every logged field has a known
 // value. Doesn't change what the SPARK runs: ApplyConfig resets these fields to REV's defaults
 // anyway.
 // Spark's ApplyConfig calls this for you.

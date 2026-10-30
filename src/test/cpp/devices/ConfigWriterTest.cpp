@@ -6,8 +6,8 @@
 #include <rev/SparkFlex.h>
 
 #include "devices/ConfigWriter.h"
+#include "devices/ICSpark.h"
 #include "devices/SparkConfig.h"
-#include "devices/SparkMotor.h"
 #include "harness/Harness.h"
 
 namespace {

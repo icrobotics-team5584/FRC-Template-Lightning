@@ -19,7 +19,7 @@
 #include <system_error>
 #include <vector>
 
-#include "devices/Motor.h"
+#include "devices/ICMotor.h"
 #include "harness/Harness.h"
 #include "harness/TestMotors.h"
 
@@ -35,6 +35,7 @@ constexpr wpi::units::second_t LOOP = 20_ms;
 struct Reading {
   double position;
   double velocity;
+  double appliedVoltage;
   double torqueCurrent;
 
   bool operator==(const Reading&) const = default;
@@ -43,7 +44,7 @@ struct Reading {
 // Records a short run and returns what the motor reported on each loop.
 std::vector<Reading> RecordARun() {
   std::vector<Reading> readings;
-  std::unique_ptr<devices::Motor> motor = testMotors::MakeKraken(MOTOR_PATH, CAN_ID);
+  std::unique_ptr<devices::ICMotor> motor = testMotors::MakeKraken(MOTOR_PATH, CAN_ID);
   motor->SetVoltage(3_V);
   for (int loop = 0; loop < LOOPS; loop++) {
     // Nothing drives a bare motor's simulation, so the test turns the rotor itself. Without
@@ -53,7 +54,7 @@ std::vector<Reading> RecordARun() {
     motor->IterateSim(wpi::units::turns_per_second_t{1.0 * loop}, wpi::units::turn_t{0.25 * loop});
     harness::RunFor(LOOP);
     readings.push_back({motor->GetPosition().value(), motor->GetVelocity().value(),
-      motor->GetTorqueCurrent().value()});
+      motor->GetAppliedVoltage().value(), motor->GetTorqueCurrent().value()});
   }
   return readings;
 }
@@ -95,14 +96,16 @@ TEST_CASE("ReadsBackTheRecordedReport", "[ReplayTest]") {
   // the comparison below pass with the read path ripped out.
   INFO("the recorded run never moved");
   REQUIRE(recorded.front() != recorded.back());
+  // The run asked for 3 V, so the recorded applied voltage should show it.
+  CHECK_THAT(recorded.back().appliedVoltage, Catch::Matchers::WithinAbs(3.0, 0.1));
 
-  std::unique_ptr<devices::Motor> motor = testMotors::MakeKraken(MOTOR_PATH, CAN_ID);
+  std::unique_ptr<devices::ICMotor> motor = testMotors::MakeKraken(MOTOR_PATH, CAN_ID);
   harness::replay::StartPlayback(filePath);
 
   for (int loop = 0; loop < LOOPS; loop++) {
     harness::RunFor(LOOP);
     const Reading replayed{motor->GetPosition().value(), motor->GetVelocity().value(),
-      motor->GetTorqueCurrent().value()};
+      motor->GetAppliedVoltage().value(), motor->GetTorqueCurrent().value()};
     INFO("on loop " << loop);
     CHECK(replayed == recorded[loop]);
   }
@@ -131,7 +134,7 @@ TEST_CASE("ReplaysEachLoopAtItsRecordedTime", "[ReplayTest]") {
 TEST_CASE("KeepsTheDefaultForAFieldNeverLogged", "[ReplayTest]") {
   const std::string filePath = WriteLogWithOnlyPosition(LOOPS);
 
-  std::unique_ptr<devices::Motor> motor = testMotors::MakeKraken(MOTOR_PATH, CAN_ID);
+  std::unique_ptr<devices::ICMotor> motor = testMotors::MakeKraken(MOTOR_PATH, CAN_ID);
   harness::replay::StartPlayback(filePath);
   harness::RunFor(LOOP);
 
