@@ -168,16 +168,7 @@ model {
     }
 }
 
-// Phoenix simulates CAN in real time, so a test run that shares the CPU with the compiler can
-// lose config writes and reads. Tests wait until nothing is left to compile or link.
-tasks.withType(org.gradle.nativeplatform.test.tasks.RunTestExecutable).configureEach {
-    mustRunAfter tasks.withType(org.gradle.language.nativeplatform.tasks.AbstractNativeCompileTask)
-    mustRunAfter tasks.withType(org.gradle.nativeplatform.tasks.AbstractLinkTask)
-}
-
 // Replays a log file through the robot code: ./gradlew replay -Plog=<path>
-// Runs the launch script the install task writes, which finds the shared libraries the same way
-// on Windows and Linux.
 def desktopPlatform = wpi.platforms.desktop
 def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
 
@@ -197,8 +188,8 @@ tasks.register('replay', Exec) {
 }
 
 // The CI build: ./gradlew ciBuild
-// `build` compiles the robot code six times (robot, desktop and tests, each in debug and release).
-// CI builds only the three it uses, which halves its compile time.
+// `build` compiles the robot code many times (robot, desktop and tests, each in debug and release).
+// CI builds only the three it uses, which halves its compile time compared to a full build.
 tasks.register('ciBuild') {
     description = 'Builds the release robot program, runs the debug tests and installs the desktop program for replay.'
     dependsOn 'wpilibUserProgramLinuxsystemcoreReleaseExecutable'
