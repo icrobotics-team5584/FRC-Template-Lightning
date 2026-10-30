@@ -185,9 +185,7 @@ wpi::cmd::CommandPtr SubDrivebase::Drive(
   const std::function<wpi::math::ChassisVelocities()>& velocities, bool fieldOriented) {
   return Run([this, velocities, fieldOriented] {
     Drive(velocities(), fieldOriented);
-  }).FinallyDo([this] {
-    Drive({0_mps, 0_mps, 0_deg_per_s}, false);
-  });
+  }).FinallyDo([this] { Drive({0_mps, 0_mps, 0_deg_per_s}, false); });
 }
 
 wpi::cmd::CommandPtr SubDrivebase::LockWheelsInXShape() {

@@ -244,8 +244,7 @@ void ICSpark::QueueConfigWrite(rev::ResetMode resetMode) {
   LogConfig();
   // Always the whole config, so a newer write replacing a pending one loses nothing.
   // A shared_ptr, as std::function has to be copyable.
-  std::shared_ptr<rev::spark::SparkBaseConfig> revConfig =
-    MakeRevConfig(_config, _encoderPort);
+  std::shared_ptr<rev::spark::SparkBaseConfig> revConfig = MakeRevConfig(_config, _encoderPort);
 
   _configWriter.Queue(
     [this, revConfig](bool reset) {
