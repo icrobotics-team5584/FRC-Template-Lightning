@@ -140,9 +140,6 @@ model {
                     srcDir 'src/test/cpp'
                     include '**/*.cpp'
                 }
-                exportedHeaders {
-                    srcDir 'src/test/include'
-                }
             }
 
             // Enable run tasks for this component
