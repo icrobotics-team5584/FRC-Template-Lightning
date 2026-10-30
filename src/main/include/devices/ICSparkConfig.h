@@ -23,10 +23,11 @@
 #include <rev/config/SparkMaxConfig.h>
 #include <variant>
 
-namespace devices::spark {
+namespace devices {
 
-// Everything both SPARK models share. MaxConfig and FlexConfig add their own encoder port.
-struct BaseConfig {
+// Everything both SPARK models share. ICSparkMaxConfig and ICSparkFlexConfig add their own encoder
+// port.
+struct ICSparkConfig {
   struct AbsoluteEncoder {
     std::optional<bool> inverted;
     std::optional<wpi::units::turn_t> zeroOffset;
@@ -218,7 +219,7 @@ struct BaseConfig {
 };
 
 // The two models differ only in their auxiliary encoder port.
-struct MaxConfig {
+struct ICSparkMaxConfig {
   struct AlternateEncoder {
     std::optional<int> countsPerRevolution;
     std::optional<bool> inverted;
@@ -226,11 +227,11 @@ struct MaxConfig {
     std::optional<wpi::units::millisecond_t> measurementPeriod;
   };
 
-  BaseConfig base;
+  ICSparkConfig base;
   AlternateEncoder alternateEncoder;
 };
 
-struct FlexConfig {
+struct ICSparkFlexConfig {
   struct ExternalEncoder {
     std::optional<int> countsPerRevolution;
     std::optional<bool> inverted;
@@ -238,31 +239,36 @@ struct FlexConfig {
     std::optional<wpi::units::millisecond_t> measurementPeriod;
   };
 
-  BaseConfig base;
+  ICSparkConfig base;
   ExternalEncoder externalEncoder;
 };
+
+}  // namespace devices
+
+namespace devices::spark {
 
 // Fill a config's unset fields with IC's preferred defaults. A few signals are sped up to every
 // 20ms.
 // Spark's ApplyConfig calls this for you.
-void FillIcDefaults(BaseConfig& config);
+void FillIcDefaults(ICSparkConfig& config);
 
 // Fill the unset fields ICSpark logs with REV's own defaults, so every logged field has a known
 // value. Doesn't change what the SPARK runs: ApplyConfig resets these fields to REV's defaults
 // anyway.
 // Spark's ApplyConfig calls this for you.
-void FillLoggedRevDefaults(BaseConfig& config);
+void FillLoggedRevDefaults(ICSparkConfig& config);
 
 // Throws invalid_argument if gearRatio or voltageCompensation isn't finite and positive, as the
 // conversion to motor units needs both.
-void CheckConversion(const BaseConfig& config);
+void CheckConversion(const ICSparkConfig& config);
 
 // The auxiliary encoder port, the only part of a config that differs between the two models.
-using EncoderPort = std::variant<MaxConfig::AlternateEncoder, FlexConfig::ExternalEncoder>;
+using EncoderPort =
+  std::variant<ICSparkMaxConfig::AlternateEncoder, ICSparkFlexConfig::ExternalEncoder>;
 
 // REVLib's config for every set field, converted to motor units. A SparkMaxConfig or
 // SparkFlexConfig, to match the encoder port. Throws like CheckConversion.
 std::unique_ptr<rev::spark::SparkBaseConfig> MakeRevConfig(
-  const BaseConfig& base, const EncoderPort& encoderPort);
+  const ICSparkConfig& base, const EncoderPort& encoderPort);
 
 }  // namespace devices::spark

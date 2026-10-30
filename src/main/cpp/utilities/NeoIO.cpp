@@ -8,8 +8,8 @@
 
 namespace {
 
-devices::spark::MaxConfig MakeTurnConfig() {
-  devices::spark::MaxConfig config;
+devices::ICSparkMaxConfig MakeTurnConfig() {
+  devices::ICSparkMaxConfig config;
   config.base.gearRatio = NeoIO::TURNING_GEAR_RATIO;
   config.base.smartCurrentLimit = {.stallLimit = 40_A};
   config.base.closedLoop.slot0.p = NeoIO::TURN_P;
@@ -22,8 +22,8 @@ devices::spark::MaxConfig MakeTurnConfig() {
   return config;
 }
 
-devices::spark::MaxConfig MakeDriveConfig() {
-  devices::spark::MaxConfig config;
+devices::ICSparkMaxConfig MakeDriveConfig() {
+  devices::ICSparkMaxConfig config;
   config.base.gearRatio = NeoIO::DRIVE_GEAR_RATIO;
   config.base.smartCurrentLimit = {.stallLimit = 40_A};
   config.base.closedLoop.slot1.p = NeoIO::DRIVE_P;

@@ -84,7 +84,7 @@ Not everything needs this detail though. Also a good example (caveat is useful f
 ```
 // Writes the whole config. Can be called again later, eg, to retune.
 // Throws if the config names a different motor than this one was built with.
-void ApplyConfig(const spark::FlexConfig& config);
+void ApplyConfig(const ICSparkFlexConfig& config);
 ```
 
 Bad example (Doesn't explain the function, explains how the function works with info not relevant to the caller):

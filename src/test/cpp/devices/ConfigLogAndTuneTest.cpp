@@ -18,8 +18,8 @@
 
 #include "LoggedRobot.h"
 #include "devices/ICSpark.h"
+#include "devices/ICSparkConfig.h"
 #include "devices/ICTalonFX.h"
-#include "devices/SparkConfig.h"
 #include "harness/Harness.h"
 
 namespace {
@@ -78,9 +78,9 @@ ctre::phoenix6::configs::TalonFXConfiguration MakeTalonConfig() {
   return config;
 }
 
-devices::spark::FlexConfig MakeSparkConfig() {
-  devices::spark::FlexConfig config;
-  devices::spark::BaseConfig& base = config.base;
+devices::ICSparkFlexConfig MakeSparkConfig() {
+  devices::ICSparkFlexConfig config;
+  devices::ICSparkConfig& base = config.base;
   base.gearRatio = 9.0;
   base.inverted = true;
   base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;

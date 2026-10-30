@@ -3,7 +3,7 @@
 #include <ctre/phoenix6/core/CoreTalonFX.hpp>
 
 #include "devices/ICMotor.h"
-#include "devices/SparkConfig.h"
+#include "devices/ICSparkConfig.h"
 
 namespace testMotors {
 
@@ -13,11 +13,11 @@ std::unique_ptr<devices::ICMotor> MakeKraken(std::string_view logPath, int canId
 }
 
 std::unique_ptr<devices::ICMotor> MakeVortex(std::string_view logPath, int canId) {
-  return devices::MakeMotor(logPath, wpi::CANPort::CAN_S2, canId, devices::spark::FlexConfig{});
+  return devices::MakeMotor(logPath, wpi::CANPort::CAN_S2, canId, devices::ICSparkFlexConfig{});
 }
 
 std::unique_ptr<devices::ICMotor> MakeNeo(std::string_view logPath, int canId) {
-  return devices::MakeMotor(logPath, wpi::CANPort::CAN_S2, canId, devices::spark::MaxConfig{});
+  return devices::MakeMotor(logPath, wpi::CANPort::CAN_S2, canId, devices::ICSparkMaxConfig{});
 }
 
 }  // namespace testMotors

@@ -11,7 +11,7 @@
 #include "devices/ConfigTunables.h"
 #include "devices/ConfigWriter.h"
 #include "devices/ICMotor.h"
-#include "devices/SparkConfig.h"
+#include "devices/ICSparkConfig.h"
 #include "devices/SparkIntent.h"
 #include "devices/SparkReport.h"
 
@@ -60,9 +60,9 @@ class ICSpark : public ICMotor {
   // Each model passes in its own REV device and encoder port, then applies the config.
   ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CANPort canPort, int canId,
     std::unique_ptr<rev::spark::SparkBase> spark, const wpi::math::DCMotor& motorModel,
-    const spark::BaseConfig& config, const spark::EncoderPort& encoderPort);
+    const ICSparkConfig& config, const spark::EncoderPort& encoderPort);
   // Throws invalid_argument if the conversion to motor units is invalid.
-  void ApplyConfig(const spark::BaseConfig& config, const spark::EncoderPort& encoderPort);
+  void ApplyConfig(const ICSparkConfig& config, const spark::EncoderPort& encoderPort);
 
  private:
   // Logs the config and queues it to be written. A reset sticks until a write that reset lands,
@@ -87,7 +87,7 @@ class ICSpark : public ICMotor {
   rev::spark::SparkSim _sim;
 
   // The applied config, with IC's defaults filled in.
-  spark::BaseConfig _config;
+  ICSparkConfig _config;
   spark::EncoderPort _encoderPort;
 
   SparkReport _report{};
@@ -112,12 +112,12 @@ class ICSparkMax final : public ICSpark {
    * (ie, don't use .WithReduction())
    */
   ICSparkMax(std::string_view logPath, wpi::CANPort canPort, int canId,
-    const spark::MaxConfig& config,
+    const ICSparkMaxConfig& config,
     const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NEO());
 
   // Resets safe parameters and writes the full config.
   // Any SPARK write made while the robot is disabled is also persisted to flash.
-  void ApplyConfig(const spark::MaxConfig& config);
+  void ApplyConfig(const ICSparkMaxConfig& config);
 };
 
 class ICSparkFlex final : public ICSpark {
@@ -133,12 +133,12 @@ class ICSparkFlex final : public ICSpark {
    * (ie, don't use .WithReduction())
    */
   ICSparkFlex(std::string_view logPath, wpi::CANPort canPort, int canId,
-    const spark::FlexConfig& config,
+    const ICSparkFlexConfig& config,
     const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NeoVortex());
 
   // Resets safe parameters and writes the full config.
   // Any SPARK write made while the robot is disabled is also persisted to flash.
-  void ApplyConfig(const spark::FlexConfig& config);
+  void ApplyConfig(const ICSparkFlexConfig& config);
 };
 
 }  // namespace devices

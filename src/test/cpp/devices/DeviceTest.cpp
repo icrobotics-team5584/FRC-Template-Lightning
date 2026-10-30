@@ -22,8 +22,8 @@
 #include "devices/DeviceRegistry.h"
 #include "devices/ICMotor.h"
 #include "devices/ICSpark.h"
+#include "devices/ICSparkConfig.h"
 #include "devices/ICTalonFX.h"
-#include "devices/SparkConfig.h"
 #include "harness/Harness.h"
 #include "harness/TestMotors.h"
 

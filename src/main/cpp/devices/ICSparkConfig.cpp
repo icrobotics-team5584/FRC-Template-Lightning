@@ -1,4 +1,4 @@
-#include "devices/SparkConfig.h"
+#include "devices/ICSparkConfig.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -66,7 +66,7 @@ void FillSharedSlotFields(const auto& from, double errorScale, double gearRatio,
   }
 }
 
-void FillPositionSlot(const BaseConfig::ClosedLoop::PositionSlot& from,
+void FillPositionSlot(const ICSparkConfig::ClosedLoop::PositionSlot& from,
   rev::spark::ClosedLoopConfig& to, ClosedLoopSlot slot, double gearRatio,
   wpi::units::volt_t voltageCompensation) {
   FillSharedSlotFields(from, gearRatio, gearRatio, voltageCompensation, to, slot);
@@ -100,7 +100,7 @@ void FillPositionSlot(const BaseConfig::ClosedLoop::PositionSlot& from,
   }
 }
 
-void FillVelocitySlot(const BaseConfig::ClosedLoop::VelocitySlot& from,
+void FillVelocitySlot(const ICSparkConfig::ClosedLoop::VelocitySlot& from,
   rev::spark::ClosedLoopConfig& to, ClosedLoopSlot slot, double gearRatio,
   wpi::units::volt_t voltageCompensation) {
   FillSharedSlotFields(from, wpi::units::revolutions_per_minute_t{1_tps * gearRatio}.value(),
@@ -110,7 +110,7 @@ void FillVelocitySlot(const BaseConfig::ClosedLoop::VelocitySlot& from,
   }
 }
 
-void FillClosedLoop(const BaseConfig::ClosedLoop& from, rev::spark::ClosedLoopConfig& to,
+void FillClosedLoop(const ICSparkConfig::ClosedLoop& from, rev::spark::ClosedLoopConfig& to,
   double gearRatio, wpi::units::volt_t voltageCompensation) {
   FillPositionSlot(from.slot0, to, ClosedLoopSlot::kSlot0, gearRatio, voltageCompensation);
   FillVelocitySlot(from.slot1, to, ClosedLoopSlot::kSlot1, gearRatio, voltageCompensation);
@@ -127,7 +127,7 @@ void FillClosedLoop(const BaseConfig::ClosedLoop& from, rev::spark::ClosedLoopCo
   }
 }
 
-void FillBase(const BaseConfig& from, rev::spark::SparkBaseConfig& to) {
+void FillBase(const ICSparkConfig& from, rev::spark::SparkBaseConfig& to) {
   CheckConversion(from);
   const double gearRatio = from.gearRatio;
   const wpi::units::volt_t voltageCompensation = from.voltageCompensation;
@@ -159,7 +159,7 @@ void FillBase(const BaseConfig& from, rev::spark::SparkBaseConfig& to) {
     to.Follow(from.follow->leaderCanId, from.follow->invert);
   }
 
-  const BaseConfig::AbsoluteEncoder& absolute = from.absoluteEncoder;
+  const ICSparkConfig::AbsoluteEncoder& absolute = from.absoluteEncoder;
   if (absolute.inverted) {
     to.absoluteEncoder.Inverted(*absolute.inverted);
   }
@@ -185,7 +185,7 @@ void FillBase(const BaseConfig& from, rev::spark::SparkBaseConfig& to) {
 
   FillClosedLoop(from.closedLoop, to.closedLoop, gearRatio, voltageCompensation);
 
-  const BaseConfig::Encoder& encoder = from.encoder;
+  const ICSparkConfig::Encoder& encoder = from.encoder;
   if (encoder.countsPerRevolution) {
     to.encoder.CountsPerRevolution(*encoder.countsPerRevolution);
   }
@@ -200,7 +200,7 @@ void FillBase(const BaseConfig& from, rev::spark::SparkBaseConfig& to) {
       std::lround(encoder.quadratureMeasurementPeriod->value()));
   }
 
-  const BaseConfig::LimitSwitch& limit = from.limitSwitch;
+  const ICSparkConfig::LimitSwitch& limit = from.limitSwitch;
   if (limit.forwardLimitSwitchTriggerBehavior) {
     to.limitSwitch.ForwardLimitSwitchTriggerBehavior(*limit.forwardLimitSwitchTriggerBehavior);
   }
@@ -225,7 +225,7 @@ void FillBase(const BaseConfig& from, rev::spark::SparkBaseConfig& to) {
     to.limitSwitch.LimitSwitchPositionSensor(*limit.limitSwitchPositionSensor);
   }
 
-  const BaseConfig::Signals& signals = from.signals;
+  const ICSparkConfig::Signals& signals = from.signals;
   if (signals.faultsPeriod) {
     to.signals.FaultsPeriodMs(std::lround(signals.faultsPeriod->value()));
   }
@@ -241,7 +241,7 @@ void FillBase(const BaseConfig& from, rev::spark::SparkBaseConfig& to) {
       std::lround(signals.maxMotionSetpointVelocityPeriod->value()));
   }
 
-  const BaseConfig::SoftLimit& soft = from.softLimit;
+  const ICSparkConfig::SoftLimit& soft = from.softLimit;
   if (soft.forwardSoftLimit) {
     to.softLimit.ForwardSoftLimit(soft.forwardSoftLimit->value() * gearRatio);
   }
@@ -257,7 +257,7 @@ void FillBase(const BaseConfig& from, rev::spark::SparkBaseConfig& to) {
 }
 
 void FillAlternateEncoder(
-  const MaxConfig::AlternateEncoder& from, rev::spark::AlternateEncoderConfig& to) {
+  const ICSparkMaxConfig::AlternateEncoder& from, rev::spark::AlternateEncoderConfig& to) {
   if (from.countsPerRevolution) {
     to.CountsPerRevolution(*from.countsPerRevolution);
   }
@@ -273,7 +273,7 @@ void FillAlternateEncoder(
 }
 
 void FillExternalEncoder(
-  const FlexConfig::ExternalEncoder& from, rev::spark::ExternalEncoderConfig& to) {
+  const ICSparkFlexConfig::ExternalEncoder& from, rev::spark::ExternalEncoderConfig& to) {
   if (from.countsPerRevolution) {
     to.CountsPerRevolution(*from.countsPerRevolution);
   }
@@ -299,20 +299,20 @@ void FillLoggedSharedSlotDefaults(auto& slot) {
   FillIfUnset(slot.maxMotion.maxAcceleration, wpi::units::turns_per_second_squared_t{0});
 }
 
-void FillLoggedSlotDefaults(BaseConfig::ClosedLoop::PositionSlot& slot) {
+void FillLoggedSlotDefaults(ICSparkConfig::ClosedLoop::PositionSlot& slot) {
   FillLoggedSharedSlotDefaults(slot);
   // Not kG or kCos. REV uses whichever of the two was written last, so writing a default for one
   // would switch off the other.
   FillIfUnset(slot.maxMotion.cruiseVelocity, 0_tps);
 }
 
-void FillLoggedSlotDefaults(BaseConfig::ClosedLoop::VelocitySlot& slot) {
+void FillLoggedSlotDefaults(ICSparkConfig::ClosedLoop::VelocitySlot& slot) {
   FillLoggedSharedSlotDefaults(slot);
 }
 
 }  // namespace
 
-void CheckConversion(const BaseConfig& config) {
+void CheckConversion(const ICSparkConfig& config) {
   if (!std::isfinite(config.gearRatio) || config.gearRatio <= 0.0) {
     throw std::invalid_argument("A Spark's gear ratio must be finite and positive");
   }
@@ -321,17 +321,17 @@ void CheckConversion(const BaseConfig& config) {
   }
 }
 
-void FillIcDefaults(BaseConfig& config) {
+void FillIcDefaults(ICSparkConfig& config) {
   // The frames ICSpark::UpdateReport reads, at the 20 ms robot loop rate.
   constexpr wpi::units::millisecond_t DEFAULT_PERIOD{20};
-  BaseConfig::Signals& signals = config.signals;
+  ICSparkConfig::Signals& signals = config.signals;
   FillIfUnset(signals.faultsPeriod, DEFAULT_PERIOD);
   FillIfUnset(signals.warningsPeriod, DEFAULT_PERIOD);
   FillIfUnset(signals.maxMotionSetpointPositionPeriod, DEFAULT_PERIOD);
   FillIfUnset(signals.maxMotionSetpointVelocityPeriod, DEFAULT_PERIOD);
 }
 
-void FillLoggedRevDefaults(BaseConfig& config) {
+void FillLoggedRevDefaults(ICSparkConfig& config) {
   FillIfUnset(config.inverted, false);
   FillIfUnset(config.smartCurrentLimit, {.stallLimit = 80_A,
                                           .freeLimit = 20_A,
@@ -342,7 +342,7 @@ void FillLoggedRevDefaults(BaseConfig& config) {
   FillLoggedSlotDefaults(config.closedLoop.slot2);
   FillLoggedSlotDefaults(config.closedLoop.slot3);
 
-  BaseConfig::SoftLimit& softLimit = config.softLimit;
+  ICSparkConfig::SoftLimit& softLimit = config.softLimit;
   FillIfUnset(softLimit.forwardSoftLimit, 0_tr);
   FillIfUnset(softLimit.forwardSoftLimitEnabled, false);
   FillIfUnset(softLimit.reverseSoftLimit, 0_tr);
@@ -350,8 +350,8 @@ void FillLoggedRevDefaults(BaseConfig& config) {
 }
 
 std::unique_ptr<rev::spark::SparkBaseConfig> MakeRevConfig(
-  const BaseConfig& base, const EncoderPort& encoderPort) {
-  if (const auto* encoder = std::get_if<MaxConfig::AlternateEncoder>(&encoderPort)) {
+  const ICSparkConfig& base, const EncoderPort& encoderPort) {
+  if (const auto* encoder = std::get_if<ICSparkMaxConfig::AlternateEncoder>(&encoderPort)) {
     auto revConfig = std::make_unique<rev::spark::SparkMaxConfig>();
     FillBase(base, *revConfig);
     FillAlternateEncoder(*encoder, revConfig->alternateEncoder);
@@ -360,7 +360,7 @@ std::unique_ptr<rev::spark::SparkBaseConfig> MakeRevConfig(
   auto revConfig = std::make_unique<rev::spark::SparkFlexConfig>();
   FillBase(base, *revConfig);
   FillExternalEncoder(
-    std::get<FlexConfig::ExternalEncoder>(encoderPort), revConfig->externalEncoder);
+    std::get<ICSparkFlexConfig::ExternalEncoder>(encoderPort), revConfig->externalEncoder);
   return revConfig;
 }
 

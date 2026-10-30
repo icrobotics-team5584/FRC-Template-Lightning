@@ -45,15 +45,15 @@ bool HasNoSharedGains(const auto& slot) {
          IsZero(slot.feedForward.kV) && IsZero(slot.feedForward.kA);
 }
 
-bool HasNoGains(const spark::BaseConfig::ClosedLoop::VelocitySlot& slot) {
+bool HasNoGains(const ICSparkConfig::ClosedLoop::VelocitySlot& slot) {
   return HasNoSharedGains(slot);
 }
 
-bool HasNoGains(const spark::BaseConfig::ClosedLoop::PositionSlot& slot) {
+bool HasNoGains(const ICSparkConfig::ClosedLoop::PositionSlot& slot) {
   return HasNoSharedGains(slot) && IsZero(slot.feedForward.kG) && IsZero(slot.feedForward.kCos);
 }
 
-bool IsSlotEmpty(const spark::BaseConfig::ClosedLoop& closedLoop, int slot) {
+bool IsSlotEmpty(const ICSparkConfig::ClosedLoop& closedLoop, int slot) {
   switch (slot) {
     case 0:
       return HasNoGains(closedLoop.slot0);
@@ -75,7 +75,7 @@ constexpr rev::spark::ClosedLoopSlot VELOCITY_REV_SLOT =
 
 ICSpark::ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CANPort canPort,
   int canId, std::unique_ptr<rev::spark::SparkBase> spark, const wpi::math::DCMotor& motorModel,
-  const spark::BaseConfig& config, const spark::EncoderPort& encoderPort)
+  const ICSparkConfig& config, const spark::EncoderPort& encoderPort)
   : ICMotor(logPath, deviceType, canPort, canId),
     _spark(std::move(spark)),
     _motorModel(motorModel),
@@ -93,24 +93,24 @@ ICSpark::ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CAN
 }
 
 ICSparkMax::ICSparkMax(std::string_view logPath, wpi::CANPort canPort, int canId,
-  const spark::MaxConfig& config, const wpi::math::DCMotor& motorModel)
+  const ICSparkMaxConfig& config, const wpi::math::DCMotor& motorModel)
   : ICSpark(logPath, "SparkMax", canPort, canId,
       std::make_unique<rev::spark::SparkMax>(
         canPort, canId, rev::spark::SparkLowLevel::MotorType::kBrushless),
       motorModel, config.base, config.alternateEncoder) {}
 
 ICSparkFlex::ICSparkFlex(std::string_view logPath, wpi::CANPort canPort, int canId,
-  const spark::FlexConfig& config, const wpi::math::DCMotor& motorModel)
+  const ICSparkFlexConfig& config, const wpi::math::DCMotor& motorModel)
   : ICSpark(logPath, "SparkFlex", canPort, canId,
       std::make_unique<rev::spark::SparkFlex>(
         canPort, canId, rev::spark::SparkLowLevel::MotorType::kBrushless),
       motorModel, config.base, config.externalEncoder) {}
 
-void ICSparkMax::ApplyConfig(const spark::MaxConfig& config) {
+void ICSparkMax::ApplyConfig(const ICSparkMaxConfig& config) {
   ICSpark::ApplyConfig(config.base, config.alternateEncoder);
 }
 
-void ICSparkFlex::ApplyConfig(const spark::FlexConfig& config) {
+void ICSparkFlex::ApplyConfig(const ICSparkFlexConfig& config) {
   ICSpark::ApplyConfig(config.base, config.externalEncoder);
 }
 
@@ -228,7 +228,7 @@ void ICSpark::SetEncoderPosition(wpi::units::turn_t position) {
   _spark->GetEncoder().SetPosition((position * _config.gearRatio).value());
 }
 
-void ICSpark::ApplyConfig(const spark::BaseConfig& config, const spark::EncoderPort& encoderPort) {
+void ICSpark::ApplyConfig(const ICSparkConfig& config, const spark::EncoderPort& encoderPort) {
   // Checked before keeping any of it, so a rejected config changes nothing.
   spark::CheckConversion(config);
 
@@ -315,8 +315,8 @@ void ICSpark::AddTunables() {
     _tunables.Add(path + "/feedForward/kA", slot.feedForward.kA);
     _tunables.Add(path + "/maxMotion/maxAcceleration", slot.maxMotion.maxAcceleration);
   };
-  auto addPositionSlot = [&](const std::string& path,
-                           spark::BaseConfig::ClosedLoop::PositionSlot& slot) {
+  auto addPositionSlot = [&](
+                           const std::string& path, ICSparkConfig::ClosedLoop::PositionSlot& slot) {
     addSharedSlotFields(path, slot);
     _tunables.Add(path + "/feedForward/kG", slot.feedForward.kG);
     _tunables.Add(path + "/feedForward/kCos", slot.feedForward.kCos);
@@ -339,8 +339,8 @@ void ICSpark::AddTunables() {
       return _config.smartCurrentLimit ? _config.smartCurrentLimit->stallLimit.value() : 0.0;
     },
     [this](double amps) {
-      spark::BaseConfig::SmartCurrentLimit limit =
-        _config.smartCurrentLimit.value_or(spark::BaseConfig::SmartCurrentLimit{});
+      ICSparkConfig::SmartCurrentLimit limit =
+        _config.smartCurrentLimit.value_or(ICSparkConfig::SmartCurrentLimit{});
       limit.stallLimit = wpi::units::ampere_t{amps};
       limit.freeLimit = wpi::units::ampere_t{amps};
       _config.smartCurrentLimit = limit;

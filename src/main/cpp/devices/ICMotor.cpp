@@ -50,12 +50,12 @@ std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPor
 }
 
 std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
-  const spark::MaxConfig& config, const wpi::math::DCMotor& motorModel) {
+  const ICSparkMaxConfig& config, const wpi::math::DCMotor& motorModel) {
   return std::make_unique<ICSparkMax>(logPath, canPort, canId, config, motorModel);
 }
 
 std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
-  const spark::FlexConfig& config, const wpi::math::DCMotor& motorModel) {
+  const ICSparkFlexConfig& config, const wpi::math::DCMotor& motorModel) {
   return std::make_unique<ICSparkFlex>(logPath, canPort, canId, config, motorModel);
 }
 

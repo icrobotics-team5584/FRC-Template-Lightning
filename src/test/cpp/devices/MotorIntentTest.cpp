@@ -21,9 +21,9 @@
 
 #include "devices/DeviceRegistry.h"
 #include "devices/ICSpark.h"
+#include "devices/ICSparkConfig.h"
 #include "devices/ICTalonFX.h"
 #include "devices/MotorIntent.h"
-#include "devices/SparkConfig.h"
 #include "harness/Harness.h"
 #include "harness/TestMotors.h"
 
@@ -101,7 +101,7 @@ void RunUntilControlMode(std::string_view logPath, std::string_view expected, Co
 TEST_CASE("AlertsWhileATargetUsesASlotWithNoGains", "[EmptySlot]") {
   ctre::phoenix6::configs::TalonFXConfiguration talonConfig;
   talonConfig.Slot0.kP = 1;
-  devices::spark::FlexConfig sparkConfig;
+  devices::ICSparkFlexConfig sparkConfig;
   sparkConfig.base.closedLoop.slot0.p = 1;
   const bool isTalon = GENERATE(true, false);
   CAPTURE(isTalon);

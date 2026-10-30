@@ -7,7 +7,7 @@
 
 #include "devices/ConfigWriter.h"
 #include "devices/ICSpark.h"
-#include "devices/SparkConfig.h"
+#include "devices/ICSparkConfig.h"
 #include "harness/Harness.h"
 
 namespace {

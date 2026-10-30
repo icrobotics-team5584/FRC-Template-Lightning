@@ -24,10 +24,8 @@ class TalonFXConfiguration;
 namespace devices {
 
 // forward declare
-namespace spark {
-struct MaxConfig;
-struct FlexConfig;
-}  // namespace spark
+struct ICSparkMaxConfig;
+struct ICSparkFlexConfig;
 struct MotorIntent;
 
 enum class IdleMode { COAST, BRAKE };
@@ -104,9 +102,9 @@ class ICMotor : public Device {
 std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
   const ctre::phoenix6::configs::TalonFXConfiguration& config);
 std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
-  const spark::MaxConfig& config, const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NEO());
+  const ICSparkMaxConfig& config, const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NEO());
 std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
-  const spark::FlexConfig& config,
+  const ICSparkFlexConfig& config,
   const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NeoVortex());
 
 }  // namespace devices
