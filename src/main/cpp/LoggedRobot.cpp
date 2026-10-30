@@ -119,10 +119,14 @@ void LoggedRobot::StartCompetition() {
 
   _nextLoopTime = wpi::RobotController::GetMonotonicTime();
   while (AdvanceToNextLoop()) {
-    MarkLoopStart();
-    LoopFunc();
-    driverStation::Log();
+    RunLoop();
   }
+}
+
+void LoggedRobot::RunLoop() {
+  MarkLoopStart();
+  LoopFunc();
+  driverStation::Log();
 }
 
 void LoggedRobot::EndCompetition() {

@@ -40,6 +40,11 @@ class LoggedRobot : public wpi::IterativeRobotBase {
   LoggedRobot();
   ~LoggedRobot() override;
 
+  // Runs one robot loop: marks its start, runs the mode and periodic functions, then logs the
+  // Driver Station. Doesn't move the clock. StartCompetition calls this every loop, and tests call
+  // it to step the robot exactly as it runs on the field.
+  void RunLoop();
+
   void StartCompetition() override;
   void EndCompetition() override;
 
