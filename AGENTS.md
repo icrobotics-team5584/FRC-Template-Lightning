@@ -44,7 +44,7 @@ The exception is boolean functions, these can often be worded as questions: IsEl
 - Follow the "You Aint Gonna Need It" principle. Don't make something more complicated based on a guess that you might need it later.
 - Keep build times to a minimum.
 - Git: Use short, clear, logical commit messages; prefix the robot feature when unclear. Create a PascalCase feature branch (e.g. `VisionTargeting`). Before merging, merge latest `main` into it and test all robot features for correct, safe operation. Commit and push the feature branch, then open a PR targeting `main`. Wait for mentor/software team lead approval; do not self-approve.
-- Formatting: .github/workflows/clang-format.yml has instructions for running local formatting passes, or let the CI tool run them on pull requests.
+- Formatting: run `python tools/format.py --fix` (after `pip install -r tools/requirements.txt`) to format changed files with the same clang-format version as CI, or comment `/format` on a pull request.
 - Variables: Use `_camelCase` for class members; omit the leading underscore for locals. Define hard-coded constants as `constexpr` or `const` with `UPPER_SNAKE_CASE` names; prefer `static constexpr` for class constants.
 - Ownership: Prefer direct objects. When dynamic creation/delayed initialisation is necessary, use smart pointers: prefer `std::unique_ptr`; use `std::shared_ptr` only when no single deletion owner is clear. Pass large objects by reference. Avoid raw owning pointers and manual `new`/`delete`.
 - Functions: Use PascalCase names, almost always use verbs; boolean functions may ask questions, eg `IsFinished`, `HasRunEnded`. Document every non-trivial function above its header declaration, explaining purpose and relevant constraints, recommendations and edge cases.
