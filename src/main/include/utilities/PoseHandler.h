@@ -2,6 +2,7 @@
 
 #include <wpi/math/estimator/SwerveDrivePoseEstimator.hpp>
 #include <wpi/math/geometry/Pose2d.hpp>
+#include <wpi/telemetry/Telemetry.hpp>
 
 #include "DrivebaseConfig.h"
 
@@ -30,6 +31,8 @@ class PoseHandler {
     wpi::math::Pose2d pose, wpi::units::second_t timeStamp, wpi::util::array<double, 3> dev);
 
  private:
+  wpi::telemetry::TelemetryTable& _telemetry = wpi::telemetry::GetTable("PoseHandler");
+
   wpi::math::SwerveDriveKinematics<4> _kinematics{drivebaseConfig::FL_POSITION,
     drivebaseConfig::FR_POSITION, drivebaseConfig::BL_POSITION, drivebaseConfig::BR_POSITION};
 

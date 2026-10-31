@@ -1,7 +1,5 @@
 #include "utilities/ICGeometry.h"
 
-#include "utilities/Logger.h"
-
 #include <wpi/driverstation/Alliance.hpp>
 #include <wpi/driverstation/MatchState.hpp>
 #include <wpi/driverstation/MatchType.hpp>

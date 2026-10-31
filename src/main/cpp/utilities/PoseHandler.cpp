@@ -1,7 +1,6 @@
 #include "utilities/PoseHandler.h"
 
 #include "utilities/ICGeometry.h"
-#include "utilities/Logger.h"
 
 PoseHandler::PoseHandler() = default;
 
@@ -27,9 +26,8 @@ void PoseHandler::SetPose(
 void PoseHandler::AddOdometryMeasurement(
   wpi::math::Rotation2d angle, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions) {
   _poseEstimator.Update(angle, positions);
-  logger::FieldDisplay::GetInstance().SetRobotPose(GetPose());
-  logger::FieldDisplay::GetInstance().DisplayPose(
-    "Unclamped Robot Pose", _poseEstimator.GetEstimatedPosition());
+  _telemetry.Log("robotPose", GetPose());
+  _telemetry.Log("unclampedRobotPose", _poseEstimator.GetEstimatedPosition());
 }
 
 void PoseHandler::AddSimOdometryMeasurement(wpi::math::Rotation2d angle,
@@ -39,12 +37,11 @@ void PoseHandler::AddSimOdometryMeasurement(wpi::math::Rotation2d angle,
   if (resetHeading) {
     _simPoseEstimator.ResetRotation(heading);
   }
-  logger::FieldDisplay::GetInstance().DisplayPose(
-    "Sim pose", _simPoseEstimator.GetEstimatedPosition());
+  _telemetry.Log("simPose", _simPoseEstimator.GetEstimatedPosition());
 }
 
 void PoseHandler::AddVisionMeasurement(
   wpi::math::Pose2d pose, wpi::units::second_t timeStamp, wpi::util::array<double, 3> dev) {
   _poseEstimator.AddVisionMeasurement(pose, timeStamp, dev);
-  logger::FieldDisplay::GetInstance().SetRobotPose(GetPose());
+  _telemetry.Log("robotPose", GetPose());
 }
