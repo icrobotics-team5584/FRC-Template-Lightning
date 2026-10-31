@@ -97,7 +97,7 @@ LoggedRobot::LoggedRobot() : IterativeRobotBase(LOOP_PERIOD) {
   // the robot's devices are built, so the first thing they log lands in the log file.
   wpi::log::DataLog& logFile = _outputLogFile ? *_outputLogFile : wpi::DataLogManager::GetLog();
   logging::backends::Register(logFile);
-  // WPILib's own copy of the joysticks, so AdvantageScope's Joysticks tab can display them. Replay
+  // WPILib's copy of the joysticks, so AdvantageScope's Joysticks tab can display them. Replay
   // reads driverStation::Log()'s copy instead.
   wpi::DriverStation::StartDataLog(logFile, true);
   SyncTimer();

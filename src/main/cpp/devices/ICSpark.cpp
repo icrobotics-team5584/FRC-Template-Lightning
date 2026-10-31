@@ -361,7 +361,7 @@ void ICSpark::IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::tu
   wpi::units::second_t dt = 20_ms;
   wpi::units::revolutions_per_minute_t rpm = velocity * _config.gearRatio;
   _sim.iterate(rpm.value(), 12.0, dt.value());
-  // REV integrates its own position from velocity, which drifts away from the physics plant.
+  // REV's sim calculates its position from velocity, which drifts away from the physics plant.
   // We want them to match, so overwrite the sim's position with the plant's.
   _sim.SetPosition((position * _config.gearRatio).value());
 }

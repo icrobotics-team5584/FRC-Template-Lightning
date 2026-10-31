@@ -177,7 +177,7 @@ struct ICSparkConfig {
     std::optional<bool> reverseSoftLimitEnabled;
   };
 
-  // REV sets these three together, so they are one optional. The defaults are the setter's own.
+  // REV sets these three together, so they are one optional. The defaults match REV's setter.
   struct SmartCurrentLimit {
     wpi::units::ampere_t stallLimit;
     wpi::units::ampere_t freeLimit{0};
@@ -248,9 +248,9 @@ struct ICSparkFlexConfig {
 // ICSpark::ApplyConfig calls this for you.
 void FillIcDefaults(ICSparkConfig& config);
 
-// Fill the unset fields ICSpark logs with REV's own defaults, so every logged field has a known
-// value. Doesn't change what the SPARK runs: ApplyConfig resets these fields to REV's defaults
-// anyway.
+// Fill the unset fields that ICSpark logs with REV's default values, so every logged field has
+// a known value. Doesn't change what the SPARK runs: ApplyConfig resets these fields to REV's
+// defaults anyway.
 // ICSpark::ApplyConfig calls this for you.
 void FillLoggedRevDefaults(ICSparkConfig& config);
 
