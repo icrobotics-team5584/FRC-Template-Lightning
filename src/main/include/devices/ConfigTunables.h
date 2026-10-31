@@ -1,7 +1,7 @@
 // A motor's dashboard tunables, each tied to a field of its config.
-// A number is a plain double in its field's units, eg turns per second for a
-// turns_per_second_t field. An unset optional field, as a SPARK config has, reads as zero, REV's
-// default for every tunable field.
+// A number is a plain double in its field's units, eg turns per second for a turns_per_second_t
+// field. An unset optional field (SPARK configs have these) reads as zero, which is REV's default
+// for every tunable field.
 #pragma once
 
 #include <wpi/telemetry/TelemetryTable.hpp>
@@ -51,7 +51,7 @@ class ConfigTunables {
   void AddEntry(std::string_view name, std::function<T()> read, std::function<void(T)> write,
     std::function<void(wpi::telemetry::TelemetryTable&, std::string_view)> log);
 
-  // Deques, as a published tunable must not move.
+  // These are deques because a published tunable must not move in memory.
   std::deque<Entry<double>> _numbers;
   std::deque<Entry<bool>> _flags;
 };

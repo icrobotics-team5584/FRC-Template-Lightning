@@ -149,7 +149,7 @@ struct ICSparkConfig {
   };
 
   struct LimitSwitch {
-    // The two ...AndSetPosition behaviours are what read the position and sensor fields below.
+    // Only the two ...AndSetPosition behaviours read the position and sensor fields below.
     std::optional<rev::spark::LimitSwitchConfig::Behavior> forwardLimitSwitchTriggerBehavior;
     std::optional<rev::spark::LimitSwitchConfig::Type> forwardLimitSwitchType;
     std::optional<wpi::units::turn_t> forwardLimitSwitchPosition;
@@ -196,7 +196,8 @@ struct ICSparkConfig {
 
   // Motor turns per mechanism turn.
   double gearRatio{1.0};
-  // Not optional, because a reset doesn't restore idle mode. Unset would keep the last value.
+  // Not optional, because a reset doesn't restore idle mode. If it were unset, the motor would keep
+  // its last idle mode.
   rev::spark::SparkBaseConfig::IdleMode idleMode{rev::spark::SparkBaseConfig::IdleMode::kCoast};
   std::optional<bool> inverted;
   std::optional<SmartCurrentLimit> smartCurrentLimit;
@@ -262,8 +263,8 @@ void CheckConversion(const ICSparkConfig& config);
 using SparkEncoderPort =
   std::variant<ICSparkMaxConfig::AlternateEncoder, ICSparkFlexConfig::ExternalEncoder>;
 
-// REVLib's config for every set field, converted to motor units. A SparkMaxConfig or
-// SparkFlexConfig, to match the encoder port. Throws like CheckConversion.
+// Makes REVLib's config from every set field, converted to motor units. Returns a SparkMaxConfig or
+// SparkFlexConfig to match the encoder port. Throws like CheckConversion.
 std::unique_ptr<rev::spark::SparkBaseConfig> MakeRevConfig(
   const ICSparkConfig& base, const SparkEncoderPort& encoderPort);
 

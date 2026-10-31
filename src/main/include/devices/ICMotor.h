@@ -1,5 +1,5 @@
-// devices::ICMotor is an interface of functions that all motors, regardless of vendor,
-// can implement. MakeMotor builds the one.
+// devices::ICMotor is an interface of functions that all motors, regardless of vendor, can
+// implement. MakeMotor builds the right vendor's motor for the config type it's given.
 // A subsystem can hold a std::unique_ptr<ICMotor> to choose between vendors.
 #pragma once
 

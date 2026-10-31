@@ -1,4 +1,4 @@
-// Shared controls for SPARK MAX and Flex. Construct a ICSparkMax or ICSparkFlex.
+// Shared controls for SPARK MAX and Flex. Construct an ICSparkMax or ICSparkFlex.
 #pragma once
 
 #include <wpi/math/system/DCMotor.hpp>
@@ -65,10 +65,11 @@ class ICSpark : public ICMotor {
   void ApplyConfig(const ICSparkConfig& config, const SparkEncoderPort& encoderPort);
 
  private:
-  // Logs the config and queues it to be written. A reset sticks until a write that reset lands,
-  // even if a newer write replaces this one.
+  // Logs the config and queues it to be written. If this write asks for a reset, the reset still
+  // happens even if a newer write replaces this one before it lands.
   void QueueConfigWrite(rev::ResetMode resetMode);
-  // Logs _config's set fields that a reader would want when a log looks wrong, under config/.
+  // Logs the set fields of _config that a reader would want when a log looks wrong. They go under
+  // config/.
   void LogConfig();
   // Ties the closed loop gains, MAXMotion constraints, idle mode and current limit to _tunables.
   void AddTunables();

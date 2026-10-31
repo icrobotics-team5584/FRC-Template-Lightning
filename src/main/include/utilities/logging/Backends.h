@@ -2,8 +2,8 @@
 // NetworkTables-only defaults. LoggedRobot calls Register() once at startup, with the output log
 // file under replay.
 //
-// Values land in NetworkTables and log file under "Telemetry". Telemetry is stamped with the loop
-// timestamp (LoopTimestampedTelemetryBackend), and tunables are logged and replayable
+// Values land in NetworkTables and the log file under "Telemetry". Telemetry is stamped with the
+// loop timestamp (LoopTimestampedTelemetryBackend), and tunables are logged and replayable
 // (LoggedTunableBackend).
 #pragma once
 

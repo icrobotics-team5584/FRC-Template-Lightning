@@ -17,8 +17,8 @@ class Robot : public LoggedRobot {
   void RobotPeriodic() override;
   void SimulationPeriodic() override;
 
-  // Mode functions run before RobotPeriodic(), so they see the previous loop's reports. So does
-  // Initialize() of a command scheduled from one. Put logic that reads sensors in commands.
+  // Mode functions run before RobotPeriodic(), so they see the previous loop's reports. The same
+  // goes for Initialize() of any command they schedule. Put logic that reads sensors in commands.
   void DisabledInit() override;
   void DisabledPeriodic() override;
   void DisabledExit() override;

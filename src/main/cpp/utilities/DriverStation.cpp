@@ -34,8 +34,8 @@ struct Report {
   bool eStop{false};
   bool fmsAttached{false};
   bool dsAttached{false};
-  // The usual wpi::MatchState calls split this into alliance and location. HAL's single id is
-  // what DriverStationSim takes back under replay.
+  // The usual wpi::MatchState calls split this into alliance and location. This keeps HAL's single
+  // id instead, because that's what DriverStationSim takes back under replay.
   wpi::hal::AllianceStationID allianceStation{wpi::hal::AllianceStationID::UNKNOWN};
 
   // Logs every field into the table, eg wpi::telemetry::GetTable(LOG_PATH).Log("report", report).
@@ -76,7 +76,7 @@ struct JoystickReport {
   std::array<bool, MAX_JOYSTICK_BUTTONS> buttons{};
   // Each POV is a wpi::POVDirection, as a number.
   std::array<int64_t, HAL_MAX_JOYSTICK_POVS> povs{};
-  // The HAL keeps these as bitmasks. Logged as booleans, since replay reads numbers back as
+  // The HAL keeps these as bitmasks, but they're logged as booleans. Replay reads numbers back as
   // doubles, which would lose the top bits of a 64-bit button mask.
   std::array<bool, HAL_MAX_JOYSTICK_AXES> axesAvailable{};
   std::array<bool, MAX_JOYSTICK_BUTTONS> buttonsAvailable{};
@@ -85,7 +85,7 @@ struct JoystickReport {
   void LogTo(wpi::telemetry::TelemetryTable& table) const;
 };
 
-// Every field a joystick logs, as ForEachLogField is for the report.
+// Lists every field a joystick logs, like ForEachLogField does for the report.
 void ForEachJoystickLogField(auto& joystick, auto runPerField) {
   runPerField("axes", joystick.axes);
   runPerField("buttons", joystick.buttons);
@@ -207,8 +207,9 @@ void Replay() {
     ReplayJoystick(port);
   }
   wpi::sim::DriverStationSim::NotifyNewData();
-  // NotifyNewData marks the Driver Station attached, as a real packet would.
-  // We overwrite it after, so a log file made with no Driver Station replays without one.
+  // NotifyNewData marks the Driver Station as attached, like a real packet would. We overwrite it
+  // with the recorded value afterwards, so a log file made with no Driver Station replays without
+  // one.
   wpi::sim::DriverStationSim::SetDsAttached(report.dsAttached);
 }
 

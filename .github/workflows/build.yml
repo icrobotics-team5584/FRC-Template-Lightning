@@ -30,7 +30,7 @@ jobs:
     # Builds only the variants CI uses, not everything `./gradlew build` does. See ciBuild in build.gradle.
     - name: Compile and run tests on robot code
       run: ./gradlew ciBuild
-    # Records a few seconds with the simulated robot, then replay the log with `./gradlew replay`.
+    # Records a few seconds with the simulated robot, then replays the log with `./gradlew replay`.
     - name: Record and replay a log
       # ciBuild already installed the desktop robot program.
       run: |

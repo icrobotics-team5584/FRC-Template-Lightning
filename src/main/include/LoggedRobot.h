@@ -17,8 +17,8 @@ class LoggedRobot : public wpi::IterativeRobotBase {
   // The time between live loops.
   static constexpr wpi::units::second_t LOOP_PERIOD = 20_ms;
 
-  // Sets up a replay of the input log file, logging what the code does this time to an output log
-  // file, replay_<name>, beside it. Call before the robot is built.
+  // Sets up a replay of the input log file. What the code does during the replay is logged to
+  // replay_<name>, an output log file next to the input log file. Call before the robot is built.
   // If either file won't open, returns false and prints the problem.
   static bool StartReplay(const std::filesystem::path& inputLogFile);
 
@@ -46,7 +46,7 @@ class LoggedRobot : public wpi::IterativeRobotBase {
 
  private:
   // Advances time to the start of the next loop. Live, that means waiting for it. Under replay, it
-  // steps the clock straight to the next recorded loop. False once there are no more loops.
+  // steps the clock straight to the next recorded loop. Returns false once there are no more loops.
   bool AdvanceToNextLoop();
   bool AdvanceToNextLiveLoop();
   bool AdvanceToNextReplayedLoop();

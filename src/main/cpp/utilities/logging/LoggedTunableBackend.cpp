@@ -19,8 +19,8 @@ using TunableInfo = wpi::tunables::TunableRegistry::TunableInfo;
 using TunableType = wpi::tunables::detail::TunableTypeValue;
 using TunableValue = LoggedTunableBackend::TunableValue;
 
-// GetValue and SetValue are how WPILib's own NetworkTables backend reads and writes a tunable. They
-// use WPILib's internal types, which may change between alphas.
+// GetValue and SetValue are how WPILib's NetworkTables backend reads and writes a tunable. They use
+// WPILib's internal types, which may change between alphas.
 template <typename T>
 const T& GetValue(const TunableInfo& info) {
   if (info.type == wpi::tunables::detail::GetTunableTypeValue<T, false>()) {
@@ -101,7 +101,7 @@ void WriteTunable(const TunableInfo& info, const TunableValue& value) {
   }
 }
 
-// Logs with timestamp 0, "now", which a LoopTimestampedTelemetryBackend swaps for the loop
+// Logs with timestamp 0, meaning "now", which a LoopTimestampedTelemetryBackend swaps for the loop
 // timestamp.
 void LogTunable(
   wpi::telemetry::TelemetryEntry& entry, TunableType type, const TunableValue& value) {
@@ -200,7 +200,7 @@ bool LoggedTunableBackend::Publish(std::string_view path, uint32_t uid,
       entry->SetProperty(key, property.to_string());
     }
   }
-  // Its starting value, so replay starts from it too, even if the code's default has changed.
+  // Logs its starting value, so replay starts from it too, even if the code's default has changed.
   LogTunable(*entry, type, *value);
   _tunables.push_back({std::string(path), uid, std::move(entry), std::nullopt});
   return true;
@@ -252,8 +252,8 @@ void LoggedTunableBackend::UpdateFromNetworkTables() {
 
   _networkTables->Update();
 
-  // _tunables can't change during Update(), so before[i] is still _tunables[i]'s. WPILib holds back
-  // tune callbacks, which may publish or remove tunables, until every backend has updated.
+  // WPILib holds back tune callbacks, which may publish or remove tunables, until every backend has
+  // updated. So _tunables can't change during Update(), and before[i] still matches _tunables[i].
   for (size_t i = 0; i < _tunables.size(); ++i) {
     const TunableInfo info = wpi::tunables::TunableRegistry::GetTunable(_tunables[i].uid);
     const std::optional<TunableValue> after = ReadTunable(info);

@@ -18,8 +18,8 @@ constexpr int FAILED_ATTEMPTS_BEFORE_ALERT = 3;
 
 }  // namespace
 
-// The one thread that runs every ConfigWriter's writes. One thread rather than one per device, as a
-// healthy write is a single CAN round trip.
+// The one thread that runs every ConfigWriter's writes. A single thread is enough for every device,
+// because a healthy write is a single CAN round trip.
 class ConfigWorker {
  public:
   static ConfigWorker& GetInstance() {
@@ -73,8 +73,8 @@ class ConfigWorker {
         std::function<bool(bool)> write = std::move(writer->_pending);
         writer->_pending = nullptr;
         writer->_isWriting = true;
-        // Taken with the write, under the same lock, so a reset asked for after this write was
-        // taken waits for a later one.
+        // The reset flag is read and cleared together with the write, under the same lock. A reset
+        // requested after this point then goes with a later write, not this one.
         const bool reset = writer->_resetRequested;
         writer->_resetRequested = false;
 

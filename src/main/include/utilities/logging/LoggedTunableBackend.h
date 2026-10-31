@@ -27,8 +27,9 @@ namespace logging::backends {
 // Passes every call on to another tunable backend, eg NetworkTables, and logs every tune to the
 // log file. Under replay, tunables are set from the input log file instead.
 //
-// Only a tune is logged, not every change. A tunable the code also sets, eg a PIDController's
-// setpoint, would otherwise have the code's own changes overwritten under replay.
+// Only tunes are logged, not every change. Otherwise, under replay, a tunable that the code also
+// sets (eg a PIDController's setpoint) would have the code's changes overwritten by the logged
+// ones.
 class LoggedTunableBackend : public wpi::tunables::TunableBackend {
  public:
   // A tunable's value the way replay reads it back: a number or a string. Bools and integers are

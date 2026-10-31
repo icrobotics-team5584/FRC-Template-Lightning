@@ -82,8 +82,9 @@ ICTalonFX::ICTalonFX(std::string_view logPath, wpi::CANPort canPort, int canId,
 }
 
 ICTalonFX::~ICTalonFX() {
-  // The Talon obeys its last request after this object is gone. Without this, a new
-  // ICTalonFX on the same CAN ID would carry on from it, eg, part way through a profile.
+  // The Talon keeps following its last request after this object is destroyed. Stopping it here
+  // means a new ICTalonFX on the same CAN ID won't carry on from that request, eg part way through
+  // a profile.
   _talon.SetControl(ctre::phoenix6::controls::NeutralOut{});
 }
 
@@ -275,7 +276,7 @@ wpi::units::volt_t ICTalonFX::GetSimVoltage() {
 void ICTalonFX::IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) {
   ctre::phoenix6::sim::TalonFXSimState& sim = _talon.GetSimState();
   sim.SetSupplyVoltage(12_V);
-  // Phoenix's sim state wants raw rotor units, the passed in values are mechanism units.
+  // Phoenix's sim state wants raw rotor units, but the values passed in are mechanism units.
   const double gearRatio = _config.Feedback.SensorToMechanismRatio;
   sim.SetRotorVelocity(velocity * gearRatio);
   sim.SetRawRotorPosition(position * gearRatio);

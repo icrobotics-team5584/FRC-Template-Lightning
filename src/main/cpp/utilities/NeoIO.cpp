@@ -15,7 +15,7 @@ devices::ICSparkMaxConfig MakeTurnConfig() {
   config.base.closedLoop.slot0.p = NeoIO::TURN_P;
   config.base.closedLoop.slot0.i = NeoIO::TURN_I;
   config.base.closedLoop.slot0.d = NeoIO::TURN_D;
-  // SetDesiredAngle picks the shortest way round itself.
+  // SetDesiredAngle already picks the shortest way round, so the SPARK doesn't need to.
   config.base.closedLoop.positionWrappingEnabled = false;
   config.base.inverted = true;
   config.base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;

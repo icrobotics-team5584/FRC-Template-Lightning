@@ -30,8 +30,8 @@ void Register(wpi::log::DataLog& logFile) {
     "", std::make_shared<LoopTimestampedTelemetryBackend>(
           std::make_shared<wpi::telemetry::MultiTelemetryBackend>(std::move(backends))));
 
-  // Its own log file backend, not the one above, so a tunable doesn't also land in NetworkTables
-  // as telemetry. NetworkTables already has it as a tunable.
+  // Tunables log to a separate log file backend from the one above, so a tunable doesn't also land
+  // in NetworkTables as telemetry. NetworkTables already has it as a tunable.
   wpi::tunables::TunableRegistry::RegisterBackend("",
     std::make_shared<LoggedTunableBackend>(
       std::make_shared<wpi::backend::NetworkTablesTunableBackend>(networkTables, networkTablesRoot),

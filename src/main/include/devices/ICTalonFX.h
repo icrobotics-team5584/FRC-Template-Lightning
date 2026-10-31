@@ -53,7 +53,7 @@ class ICTalonFX : public ICMotor {
   wpi::units::volt_t GetSimVoltage() override;
   void IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) override;
 
-  // Send any Phoenix control request. The request picks its own slot, eg .WithSlot(2).
+  // Send any Phoenix control request.
   template <typename T>
     requires std::derived_from<T, ctre::phoenix6::controls::ControlRequest>
   void SetControl(const T& request) {
@@ -70,7 +70,8 @@ class ICTalonFX : public ICMotor {
 
   // Logs _config and queues it to be written.
   void QueueConfigWrite();
-  // Logs the fields of _config a reader would want when a log looks wrong, under config/.
+  // Logs the fields of _config that a reader would want when a log looks wrong. They go under
+  // config/.
   void LogConfig();
   // Ties every slot's gains, the Motion Magic constraints, neutral mode and stator current limit
   // to _tunables.

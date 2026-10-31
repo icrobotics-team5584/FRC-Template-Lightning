@@ -49,7 +49,7 @@ class Device {
   virtual void ReplayReport() = 0;
   virtual void ApplyTunes() {}
   virtual void UpdateLogs() = 0;
-  // Get any Phoenix status signals this device has, will be empty for non-Phoenix devices
+  // Gets any Phoenix status signals this device has. It's empty for non-Phoenix devices.
   virtual std::span<ctre::phoenix6::BaseStatusSignal* const> GetPhoenixSignals() const {
     return {};
   }

@@ -11,8 +11,9 @@ namespace logging::backends {
 
 namespace {
 
-// Set at the start of every loop. -1 us before the first loop, since the replay clock can read 0.
-// Atomic because wpi::Timer::GetTimestamp() reads it from whichever thread calls it.
+// Set at the start of every loop. It's -1 us before the first loop, because the replay clock can
+// read 0.
+// It's atomic because wpi::Timer::GetTimestamp() reads it from whichever thread calls it.
 std::atomic<wpi::units::microsecond_t> _loopTimestamp{-1_us};
 
 // TelemetryTable always logs with timestamp 0, which the backends read as "now". This swaps in the

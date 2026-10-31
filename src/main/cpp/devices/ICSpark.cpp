@@ -30,7 +30,7 @@ wpi::units::ampere_t CalculateTorqueCurrent(wpi::units::ampere_t outputCurrent,
   wpi::units::volt_t appliedVolts, wpi::units::radians_per_second_t motorVelocity,
   const wpi::math::DCMotor& motorModel) {
   const wpi::units::volt_t backEmf = motorVelocity / motorModel.Kv;
-  // REV's sim gives a signed current, so we use abs to make it the same as real
+  // REV's sim gives a signed current, so we use abs to make it the same as a real SPARK.
   const wpi::units::ampere_t magnitude = wpi::units::math::abs(outputCurrent);
   return appliedVolts >= backEmf ? magnitude : -magnitude;
 }
@@ -81,14 +81,14 @@ ICSpark::ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CAN
     _motorModel(motorModel),
     _sim(_spark.get(), &_motorModel) {
   _sim.useDriverStationEnable();
-  // The config writer retries a failed write itself, and REVLib's retries would hold up every other
-  // device's writes.
+  // Turns off REVLib's retries, because they would hold up every other device's writes. The config
+  // writer retries a failed write instead.
   _spark->SetCANMaxRetries(0);
   _telemetryTable.Log("canPort", static_cast<int>(_canPort));
   _telemetryTable.Log("canId", _canId);
   AddTunables();
   ApplyConfig(config, encoderPort);
-  // After ApplyConfig, so each tunable starts from the config's value.
+  // Runs after ApplyConfig, so each tunable starts from the config's value.
   _tunables.Publish(_logPath + "/tunable/");
 }
 
@@ -136,8 +136,8 @@ void ICSpark::UpdateReport() {
     .warnings = _spark->GetWarnings().Get().rawBits,
   };
 
-  // REVLib has no connection check. A getter whose status frame stopped arriving leaves a
-  // timeout as the last error, so this reads it after every getter above has run.
+  // REVLib has no connection check. A getter whose status frame stopped arriving leaves a timeout
+  // as the last error, so this checks the last error after every getter above has run.
   _report.common.isResponding = _spark->GetLastError() != rev::REVLibError::kTimeout;
 
   // The SPARK runs MAXMotion itself, so we read its progress rather than stepping it.
@@ -229,7 +229,7 @@ void ICSpark::SetEncoderPosition(wpi::units::turn_t position) {
 }
 
 void ICSpark::ApplyConfig(const ICSparkConfig& config, const SparkEncoderPort& encoderPort) {
-  // Checked before keeping any of it, so a rejected config changes nothing.
+  // Checks the whole config before keeping any of it, so a rejected config changes nothing.
   CheckConversion(config);
 
   _config = config;
@@ -242,8 +242,8 @@ void ICSpark::ApplyConfig(const ICSparkConfig& config, const SparkEncoderPort& e
 
 void ICSpark::QueueConfigWrite(rev::ResetMode resetMode) {
   LogConfig();
-  // Always the whole config, so a newer write replacing a pending one loses nothing.
-  // A shared_ptr, as std::function has to be copyable.
+  // The whole config is converted every time, so a newer write that replaces a pending one loses
+  // nothing. It's held in a shared_ptr because std::function has to be copyable.
   std::shared_ptr<rev::spark::SparkBaseConfig> revConfig = MakeRevConfig(_config, _encoderPort);
 
   _configWriter.Queue(
@@ -291,7 +291,7 @@ void ICSpark::LogConfig() {
       _config.idleMode == rev::spark::SparkBaseConfig::IdleMode::kBrake ? "Brake" : "Coast"});
   logIfSet("inverted", _config.inverted);
   if (_config.smartCurrentLimit) {
-    // What the SPARK was given, as REV takes whole amperes.
+    // Logs what the SPARK was given, which is rounded down because REV takes whole amperes.
     log("smartCurrentLimit/stallLimit",
       wpi::units::math::floor(_config.smartCurrentLimit->stallLimit));
     log(
@@ -366,7 +366,8 @@ void ICSpark::IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::tu
   _sim.SetPosition((position * _config.gearRatio).value());
 }
 
-// dynamic_cast to void* finds the SparkMax or SparkFlex itself, which As<T>() casts to.
+// dynamic_cast to void* points at the whole SparkMax or SparkFlex object, so As<T>() can cast it to
+// the right type.
 void* ICSpark::Raw() {
   return dynamic_cast<void*>(_spark.get());
 }

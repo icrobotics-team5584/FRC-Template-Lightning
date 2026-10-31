@@ -1,9 +1,9 @@
-// The Driver Station's state and every joystick: logged every loop, and put back from the input log
-// file under replay.
+// Logs the Driver Station's state and every joystick each loop, and puts them back from the input
+// log file under replay.
 //
-// Not a device. Devices replay inside RobotPeriodic(), but the loop function picks the robot's mode
-// before RobotPeriodic() runs, so a mode change replayed there would land a loop late. The loop
-// calls these at fixed points instead.
+// This isn't a device. Devices replay inside RobotPeriodic(), but the loop function picks the
+// robot's mode before RobotPeriodic() runs, so a mode change replayed there would land a loop late.
+// Instead, the loop calls these functions at fixed points.
 #pragma once
 
 namespace driverStation {

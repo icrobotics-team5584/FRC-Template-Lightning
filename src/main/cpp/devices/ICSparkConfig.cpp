@@ -17,8 +17,8 @@ void FillIfUnset(std::optional<T>& field, const T& value) {
 }
 
 // Fills the fields both slot types have. errorScale is how many REV error units (motor turns, or
-// motor RPM) make one of ours. Our gains are volts per unit of error and REV's are duty cycle per
-// unit, so they divide by errorScale and by the volts a duty cycle of 1 outputs.
+// motor RPM) equal one of our units. Our gains are volts per unit of error and REV's are duty cycle
+// per unit, so they're divided by errorScale and by the volts a duty cycle of 1 outputs.
 void FillSharedSlotFields(const auto& from, double errorScale, double gearRatio,
   wpi::units::volt_t voltageCompensation, rev::spark::ClosedLoopConfig& to, ClosedLoopSlot slot) {
   const double gainScale = errorScale * voltageCompensation.value();
@@ -58,7 +58,7 @@ void FillSharedSlotFields(const auto& from, double errorScale, double gearRatio,
   }
 
   if (from.maxMotion.maxAcceleration) {
-    // RPM per second, so it converts the same way as a velocity.
+    // This is in RPM per second, so it converts the same way as a velocity.
     const wpi::units::turns_per_second_t velocityGainedPerSecond =
       *from.maxMotion.maxAcceleration * 1_s;
     to.maxMotion.MaxAcceleration(
@@ -301,7 +301,7 @@ void FillLoggedSharedSlotDefaults(auto& slot) {
 
 void FillLoggedSlotDefaults(ICSparkConfig::ClosedLoop::PositionSlot& slot) {
   FillLoggedSharedSlotDefaults(slot);
-  // Not kG or kCos. REV uses whichever of the two was written last, so writing a default for one
+  // Skips kG and kCos. REV uses whichever of the two was written last, so writing a default for one
   // would switch off the other.
   FillIfUnset(slot.maxMotion.cruiseVelocity, 0_tps);
 }

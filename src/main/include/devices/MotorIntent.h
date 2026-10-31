@@ -1,6 +1,5 @@
-// What the code asked a motor to do this loop. (These objects are
-// not actually sent to the motor controllers, that would be something like
-// ctre::phoenix6::controls::ControlRequest)
+// What the code asked a motor to do this loop. (These objects are not actually sent to the motor
+// controllers. That would be something like ctre::phoenix6::controls::ControlRequest.)
 //
 // Intents are values the robot controller computed and sent to the motor controllers.
 // See MotorReport for values coming from motor controllers to the robot controller.
@@ -35,7 +34,7 @@ enum class ControlType : uint8_t {
           // ICMotor log more detail.
 };
 
-// The type of output the motor controller is using to acheive its control intents.
+// The type of output the motor controller is using to achieve its control intents.
 enum class OutputType : uint8_t {
   VOLTAGE,
   DUTY_CYCLE,

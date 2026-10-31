@@ -1,7 +1,7 @@
 // The values a motor reports every loop. A device reads hardware into one of
 // these once each loop, so we only get one, known sensed value per robot loop.
 //
-// Reports are values coming from a motor controller in to the main robot code.
+// Reports are values coming from a motor controller into the main robot code.
 // See MotorIntent for values going from the main robot code to motor controllers.
 //
 // The same quantity can appear in both. Eg, voltage as an intent is what we asked for,

@@ -20,7 +20,8 @@ std::vector<Device*>& Devices() {
   return devices;
 }
 
-// The CAN port and ID each CAN device holds, with the owner's log path so a clash names both.
+// The CAN port and ID a CAN device holds. The owner's log path is kept so a clash error can name
+// both devices.
 struct CanIdClaim {
   wpi::CANPort port;
   int id;

@@ -28,18 +28,18 @@ wpi::log::DataLog* _outputLogFile = nullptr;
 }  // namespace
 
 void LoggedRobot::MarkLoopStart() {
-  // Live, the raw clock, because wpi::Timer::GetTimestamp() returns the last loop's timestamp once
-  // SyncTimer has run. Under replay, the recorded time, so the output log file lines up with the
-  // input log file. The clock can't give that: it only steps forward, and the input log file was
-  // recorded before the replay started.
-  // Whole microseconds, as the log file stores times no finer than that.
+  // Live, this reads the raw clock, because wpi::Timer::GetTimestamp() returns the last loop's
+  // timestamp once SyncTimer has run. Under replay, it uses the recorded time, so the output log
+  // file lines up with the input log file. The clock can't be used for that, because it only steps
+  // forward and the input log file was recorded before the replay started.
+  // The time is rounded to whole microseconds, because the log file can't store anything finer.
   const int64_t micros = replay::IsActive()
                            ? static_cast<int64_t>(replay::GetLoopTimestamp().value())
                            : wpi::RobotController::GetMonotonicTime() / 1000;
   logging::backends::SetLoopTimestamp(wpi::units::microsecond_t{static_cast<double>(micros)});
 
-  // Telemetry skips a value that hasn't changed. Replay needs the timestamp logged every loop,
-  // even two with the same timestamp.
+  // Telemetry normally skips a value that hasn't changed, but replay needs the timestamp logged
+  // every loop, even when two loops have the same timestamp.
   wpi::telemetry::KeepDuplicates(logging::backends::LOOP_TIMESTAMP_NAME);
   wpi::telemetry::Log(logging::backends::LOOP_TIMESTAMP_NAME, micros);
 }
@@ -76,15 +76,15 @@ bool LoggedRobot::StartReplay(const std::filesystem::path& inputLogFile) {
 
 LoggedRobot::LoggedRobot() : IterativeRobotBase(LOOP_PERIOD) {
   if (replay::IsActive()) {
-    // Only AdvanceToNextReplayedLoop moves the clock from here on. Paused here rather than in
-    // StartReplay with the rest of replay's setup, as StartReplay runs before the HAL is
-    // initialized, and pausing crashes until then.
+    // Pauses the clock, so only AdvanceToNextReplayedLoop moves it from here on. This can't go in
+    // StartReplay with the rest of replay's setup, because StartReplay runs before the HAL is
+    // initialized, and pausing before then crashes.
     wpi::sim::PauseTiming();
   } else {
-    // Replay needs neither of these. The notifier would never be waited on, and StepTiming waits
-    // for every notifier, so it would hang.
-    // DataLogManager would leave an empty log file behind, as the replay writes its own and exits
-    // before DataLogManager writes anything.
+    // Only a live run needs the notifier and DataLogManager. Under replay, nothing would wait on
+    // the notifier, and StepTiming waits for every notifier, so it would hang.
+    // DataLogManager would leave an empty log file behind, because replay writes a separate output
+    // log file and exits before DataLogManager writes anything.
     int32_t status = 0;
     _notifier = HAL_CreateNotifier(&status);
     // NOLINTNEXTLINE(readability-else-after-return): the else is inside WPILib's macro.
@@ -93,12 +93,13 @@ LoggedRobot::LoggedRobot() : IterativeRobotBase(LOOP_PERIOD) {
 
     wpi::DataLogManager::Start();
   }
-  // After RobotBase's constructor, which registers WPILib's NetworkTables-only default, and before
-  // the robot's devices are built, so the first thing they log lands in the log file.
+  // This runs after RobotBase's constructor registers WPILib's NetworkTables-only defaults, so ours
+  // replace them. It also runs before the robot's devices are built, so the first thing they log
+  // lands in the log file.
   wpi::log::DataLog& logFile = _outputLogFile ? *_outputLogFile : wpi::DataLogManager::GetLog();
   logging::backends::Register(logFile);
-  // WPILib's copy of the joysticks, so AdvantageScope's Joysticks tab can display them. Replay
-  // reads driverStation::Log()'s copy instead.
+  // Logs WPILib's copy of the joysticks, so AdvantageScope's Joysticks tab can display them. Replay
+  // reads the copy that driverStation::Log() writes instead.
   wpi::DriverStation::StartDataLog(logFile, true);
   SyncTimer();
 }
@@ -150,8 +151,8 @@ bool LoggedRobot::AdvanceToNextLiveLoop() {
     return false;  // EndCompetition destroyed the notifier.
   }
   const int64_t now = wpi::RobotController::GetMonotonicTime();
-  // After an overrun, skips the loops it missed rather than running them back to back, as
-  // TimedRobot does.
+  // After an overrun, skips the loops it missed instead of running them back to back. TimedRobot
+  // does the same.
   _nextLoopTime += (now - _nextLoopTime) / period * period;
   return true;
 }
@@ -164,15 +165,16 @@ bool LoggedRobot::AdvanceToNextReplayedLoop() {
   if (replay::IsFinished()) {
     return false;
   }
-  // Steps the paused clock as far apart as the recorded loops were, so every other notifier fires
-  // at the times it would have between them. This gets their timing right, not their inputs: the
-  // input log file only holds one set of values per loop.
-  // A backwards gap is skipped, as the clock only steps forwards.
+  // Steps the paused clock forward by the gap between the recorded loops, so other notifiers fire
+  // at the times they would have during that gap. Their timing matches, but their inputs don't,
+  // because the input log file only holds one set of values per loop.
+  // A backwards gap is skipped, because the clock can only step forwards.
   const wpi::units::microsecond_t gap = replay::GetTimeSinceLastLoop();
   if (gap > 0_us) {
     wpi::sim::StepTiming(gap);
   }
-  // Before the loop function, which reads the Driver Station first to pick the robot's mode.
+  // This must run before the loop function, which reads the Driver Station first to pick the
+  // robot's mode.
   driverStation::Replay();
   return true;
 }
