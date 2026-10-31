@@ -49,10 +49,10 @@ SubVision::SubVision() {
 }
 
 void SubVision::Periodic() {
-  wpi::units::second_t loopStart = wpi::Timer::GetTimestamp();
+  wpi::units::second_t loopStart = wpi::Timer::GetMonotonicTimestamp();
   UpdateVision();
 
-  logger::Log("Vision/Loop Time", (wpi::Timer::GetTimestamp() - loopStart));
+  logger::Log("Vision/Loop Time", (wpi::Timer::GetMonotonicTimestamp() - loopStart));
 }
 
 void SubVision::UpdateVision() {

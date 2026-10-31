@@ -1,0 +1,63 @@
+// Base of every device. Self-registers to the device registry at construction
+// and removes itself at destruction. Log paths must be unique.
+#pragma once
+
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace wpi::telemetry {
+class TelemetryTable;
+}
+
+namespace ctre::phoenix6 {
+class BaseStatusSignal;
+}
+
+namespace devices {
+
+// Forward declarations
+namespace registry {
+std::vector<ctre::phoenix6::BaseStatusSignal*> MakePhoenixSignalList();
+void UpdateAllReports();
+void ApplyAllTunes();
+void UpdateAllLogs();
+}  // namespace registry
+
+// Non-copyable and non-movable: registration is by address, so a device has to
+// stay where it was declared.
+class Device {
+ public:
+  Device(std::string_view logPath, std::string_view deviceType);
+  virtual ~Device();
+
+  Device(const Device&) = delete;
+  Device& operator=(const Device&) = delete;
+  Device(Device&&) = delete;
+  Device& operator=(Device&&) = delete;
+
+  std::string_view GetLogPath() const { return _logPath; }
+
+ protected:
+  std::string _logPath;
+  std::string _deviceType;
+  wpi::telemetry::TelemetryTable& _telemetryTable;
+
+ private:
+  virtual void UpdateReport() = 0;
+  virtual void ReplayReport() = 0;
+  virtual void ApplyTunes() {}
+  virtual void UpdateLogs() = 0;
+  // Gets any Phoenix status signals this device has. It's empty for non-Phoenix devices.
+  virtual std::span<ctre::phoenix6::BaseStatusSignal* const> GetPhoenixSignals() const {
+    return {};
+  }
+
+  friend std::vector<ctre::phoenix6::BaseStatusSignal*> devices::registry::MakePhoenixSignalList();
+  friend void devices::registry::UpdateAllReports();
+  friend void devices::registry::ApplyAllTunes();
+  friend void devices::registry::UpdateAllLogs();
+};
+
+}  // namespace devices

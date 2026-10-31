@@ -279,6 +279,7 @@ TEST_CASE_METHOD(
   _arena.RecordEvent(name);
   name = "changed";
   wpi::sim::StepTimingAsync(wpi::units::second_t{0.125});
+  LoggedRobot::MarkLoopStart();
   _arena.Step();
   _arena.RecordEvent("physics-complete");
   CHECK(_arena.GetEvents()[0].name == "created");
@@ -305,6 +306,7 @@ TEST_CASE_METHOD(
 TEST_CASE("Arena lifecycle preserves scheduler driver station and clock", "[SimArena]") {
   SimulationTestSession session;
   wpi::sim::StepTiming(wpi::units::second_t{0.5});
+  LoggedRobot::MarkLoopStart();
   wpi::sim::DriverStationSim::SetDsAttached(true);
   wpi::sim::DriverStationSim::SetEnabled(true);
   wpi::sim::DriverStationSim::NotifyNewData();
@@ -406,7 +408,7 @@ TEST_CASE_METHOD(OwnedSubsystemTest,
   REQUIRE(_command->IsScheduled());
 }
 
-TEST_CASE("Simulation periodic steps arena after robot periodic scheduler", "[SimArena]") {
+TEST_CASE("Robot loop steps arena after the scheduler", "[SimArena]") {
   SimulationTestSession session;
   SimArena arena;
   wpi::sim::DriverStationSim::SetDsAttached(true);
@@ -428,11 +430,7 @@ TEST_CASE("Simulation periodic steps arena after robot periodic scheduler", "[Si
       {&subsystem});
     wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
     for (int tick = 1; tick <= 3; ++tick) {
-      session.Step([&] {
-        robot.RobotPeriodic();
-        CHECK(arena.GetCurrentTick() == static_cast<std::uint64_t>(tick - 1));
-        robot.SimulationPeriodic();
-      });
+      session.Step([&] { robot.RunLoop(); });
       CHECK(arena.GetCurrentTick() == static_cast<std::uint64_t>(tick));
       CHECK(executions == tick);
       CHECK(subsystem.periodicCalls == tick);
@@ -447,9 +445,7 @@ TEST_CASE("Simulation periodic steps arena after robot periodic scheduler", "[Si
     }
     command.Cancel();
     wpi::sim::ResumeTiming();
-    robot.RobotPeriodic();
-    CHECK(arena.GetCurrentTick() == 3u);
-    robot.SimulationPeriodic();
+    robot.RunLoop();
     CHECK_FALSE(wpi::sim::IsTimingPaused());
     CHECK(arena.GetCurrentTick() == 4u);
     session.Shutdown();

@@ -1,11 +1,10 @@
-#include "utilities/ICSparkMax.h"
-
 #include <wpi/hardware/bus/CANPort.hpp>
 
 #include <ctre/phoenix6/CANcoder.hpp>
 
 #include "Constants.h"
 #include "IOSwerve.h"
+#include "devices/ICSpark.h"
 
 class NeoIO : public SwerveIO {
  public:
@@ -37,19 +36,21 @@ class NeoIO : public SwerveIO {
   static constexpr wpi::units::meter_t WHEEL_RADIUS = 49.5_mm;
   static constexpr wpi::units::meter_t WHEEL_CIRCUMFERENCE = 2 * std::numbers::pi * WHEEL_RADIUS;
 
-  static constexpr double TURN_P = 5;
+  // Volts per module turn of error.
+  static constexpr double TURN_P = 60.0;
   static constexpr double TURN_I = 0.0;
   static constexpr double TURN_D = 0;
-  static constexpr double DRIVE_P = 0.0001;
+  // Volts per wheel turn per second.
+  static constexpr double DRIVE_P = 0.072;
   static constexpr double DRIVE_I = 0.0;
   static constexpr double DRIVE_D = 0.0;
-  static constexpr double DRIVE_FF = 0.0141;
+  static constexpr double DRIVE_FF = 10.152;
 
  private:
   wpi::units::degree_t _desiredAngle;
   wpi::units::meters_per_second_t _desiredSpeed;
 
-  ICSparkMax _canTurnMotor;
-  ICSparkMax _canDriveMotor;
+  devices::ICSparkMax _canTurnMotor;
+  devices::ICSparkMax _canDriveMotor;
   ctre::phoenix6::hardware::CANcoder _canEncoder;
 };

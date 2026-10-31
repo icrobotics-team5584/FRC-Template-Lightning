@@ -10,6 +10,7 @@
 #include <functional>
 #include <stdexcept>
 
+#include "LoggedRobot.h"
 #include "simulation/SimArena.h"
 
 namespace simulation {
@@ -26,6 +27,7 @@ class SimulationTestSession final {
       throw std::runtime_error("SimulationTestSession: HAL initialisation failed");
     }
     _wasTimingPaused = wpi::sim::IsTimingPaused();
+    LoggedRobot::SyncTimer();
     Reset();
     _active = this;
   }
@@ -37,9 +39,8 @@ class SimulationTestSession final {
   SimulationTestSession& operator=(SimulationTestSession&&) = delete;
 
   // Advances test time by 20 ms and runs the callback. Keep its work synchronous.
-  // For a Robot, call RobotPeriodic() then SimulationPeriodic() in the callback.
   // Reset before retrying a failed tick; nested ticks and a running clock are rejected.
-  void Step(const std::function<void()>& robotPeriodic) {
+  void Step(const std::function<void()>& loop) {
     RequireIdle();
     if (_faulted || !wpi::sim::IsTimingPaused()) {
       throw std::logic_error(
@@ -47,11 +48,12 @@ class SimulationTestSession final {
     }
     _stepping = true;
     try {
-      // Don't wait for background timers: a TimedRobot without a running robot
-      // loop would never finish that wait. The callback does the periodic work.
+      // Don't wait for background timers: the robot's own loop isn't running to wake them.
+      // The loop callback does the periodic work instead.
       wpi::sim::StepTimingAsync(SimArena::ROBOT_PERIOD);
+      LoggedRobot::MarkLoopStart();
       wpi::sim::DriverStationSim::NotifyNewData();
-      robotPeriodic();
+      loop();
       _stepping = false;
     } catch (...) {
       _stepping = false;
@@ -60,7 +62,7 @@ class SimulationTestSession final {
     }
   }
 
-  // Advances test time, runs the scheduler, then steps the arena.
+  // Advances test time, runs the scheduler, then steps the arena, like a Robot loop does.
   void Step(SimArena& arena) {
     Step([&] {
       wpi::cmd::CommandScheduler::GetInstance().Run();
@@ -120,6 +122,7 @@ class SimulationTestSession final {
   void ResetClockAndDriverStation() {
     wpi::sim::PauseTiming();
     wpi::sim::RestartTiming();
+    LoggedRobot::MarkLoopStart();
     _startTime = wpi::RobotController::GetTime();
     wpi::sim::DriverStationSim::ResetData();
     wpi::sim::DriverStationSim::NotifyNewData();

@@ -23,6 +23,11 @@ Add automated tests for every feature or behavioural change, covering intended
 behaviour, boundaries, and failure cases. Run relevant tests before finishing;
 state any remaining hardware-only validation.
 
+## Devices and replay
+
+Motors are built from `devices/` (eg `ICTalonFX`, `ICSpark`) and log their report, intent and config on their own. A log file produced with these can be
+replayed through the robot code with `./gradlew replay -Plog=<path>`.
+
 ## Naming
 
 ### Naming type relationships
@@ -30,7 +35,7 @@ A type name must match the relationship the code actually has. If the name
 implies an is-a or has-a that the types do not have, the name is wrong, however
 natural it reads.
 A base class or interface is named after the thing every subclass **is**.
-`TalonFXMotor : Motor` reads true: a TalonFX motor is a motor.
+`ICTalonFX : ICMotor` reads true: a TalonFX motor is a motor.
 
 ### Naming functions
 Almost always use a verb: elevator.MoveUp() is better than elevator.Up().
@@ -64,6 +69,15 @@ Write short, plain-English comments that a high-school robotics team can underst
 - comments must be meaningful to a reader who isn't approaching with the same context you have, they probably just want to quickly understand what a function does and any caveats applicable to calling the function.
 - long comments with detail that readers don't need to know makes it difficult to quickly get an understanding.
 
+Word comments so they can be understood in one read:
+- Lead with what the code does (verb + object), then why. Don't open with an abstract summary that only makes sense after the details.
+- Write full sentences with verbs. Avoid clipped fragments like "Live, the raw clock, because…".
+- Say it literally. Avoid metaphors ("filed under", "holds still") when a plain description fits.
+- Keep one subject per comment. When describing a variant (eg replay), mirror the main sentence: "Live, it X. Under replay, it Y instead."
+- Link facts to consequences with "so" or "because" instead of leaving the reader to connect separate sentences.
+- Only write "X's own Y" or "X does it itself" when there's a real contrast the reader can see ("REV's own default is off, but ours is on"). Otherwise drop the word, or name the contrast outright.
+- Keep "that" in clauses like "the fields that ICSpark logs". Without it, two nouns land side by side and the reader misreads the sentence at first.
+
 Good example (increadibly quick to get the most useful information, still fast to understand relevant detail):
 ```
 /**
@@ -79,7 +93,7 @@ Not everything needs this detail though. Also a good example (caveat is useful f
 ```
 // Writes the whole config. Can be called again later, eg, to retune.
 // Throws if the config names a different motor than this one was built with.
-void ApplyConfig(const spark::FlexConfig& config);
+void ApplyConfig(const ICSparkFlexConfig& config);
 ```
 
 Bad example (Doesn't explain the function, explains how the function works with info not relevant to the caller):

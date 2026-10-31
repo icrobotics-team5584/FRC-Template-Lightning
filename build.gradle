@@ -164,3 +164,32 @@ model {
         }
     }
 }
+
+// Replays a log file through the robot code: ./gradlew replay -Plog=<path>
+def desktopPlatform = wpi.platforms.desktop
+def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
+
+tasks.register('replay', Exec) {
+    description = 'Replays a log file through the robot code. Usage: ./gradlew replay -Plog=<path>'
+    dependsOn "installWpilibUserProgram${desktopPlatform.capitalize()}ReleaseExecutable"
+    workingDir projectDir
+    executable file("build/install/wpilibUserProgram/${desktopPlatform}/release/wpilibUserProgram${isWindows ? '.bat' : ''}")
+    doFirst {
+        if (!project.hasProperty('log')) {
+            throw new GradleException('Name the log file to replay: ./gradlew replay -Plog=<path>')
+        }
+        // Resolved from where gradlew was run, not from the project, so a tab-completed path works.
+        def logFilePath = gradle.startParameter.currentDir.toPath().resolve(project.property('log'))
+        args '--log', logFilePath.toAbsolutePath().toString()
+    }
+}
+
+// The CI build: ./gradlew ciBuild
+// `build` compiles the robot code many times (robot, desktop and tests, each in debug and release).
+// CI builds only the three it uses, which halves its compile time compared to a full build.
+tasks.register('ciBuild') {
+    description = 'Builds the release robot program, runs the debug tests and installs the desktop program for replay.'
+    dependsOn 'wpilibUserProgramLinuxsystemcoreReleaseExecutable'
+    dependsOn "runWpilibUserProgramCatch2Test${desktopPlatform.capitalize()}DebugGoogleTestExe"
+    dependsOn "installWpilibUserProgram${desktopPlatform.capitalize()}ReleaseExecutable"
+}

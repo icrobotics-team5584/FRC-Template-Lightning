@@ -171,6 +171,7 @@ out/
 # Simulation GUI and other tools window save file
 networktables.json
 simgui.json
+simgui-ds.json
 *-window.json
 
 # Simulation data log directory
@@ -188,3 +189,9 @@ compile_commands.json
 
 # Python cache files from tools/
 __pycache__/
+
+# Agent worktrees created by Claude Code
+.claude/worktrees/
+
+# Local Claude Code settings
+.claude/settings.local.json
