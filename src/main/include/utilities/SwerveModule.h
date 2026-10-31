@@ -54,23 +54,16 @@ class SwerveModule {
   // Both bots
   static constexpr double TURNING_GEAR_RATIO = 150.0 / 7.0;
   static constexpr double DRIVE_GEAR_RATIO = 6.75;  // L2 - Fast kit
-  static constexpr double TURN_P = 60.0;            // Volts per module turn of error
 
   // Comp bot (TalonFX)
   static constexpr wpi::math::DCMotor COMP_DRIVE_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
   static constexpr wpi::math::DCMotor COMP_TURN_MOTOR = wpi::math::DCMotor::Falcon500();
   static constexpr wpi::units::meter_t COMP_WHEEL_RADIUS = 0.0502044712_m;
-  static constexpr double COMP_DRIVE_P = 0.017401;
-  static constexpr double COMP_DRIVE_S = 0.096844;    // Volts
-  static constexpr double COMP_DRIVE_V = 0.78528125;  // Volts per wheel turn per second
-  static constexpr double COMP_DRIVE_A = 0.079385;    // Volts per wheel turn per second squared
 
   // Practice bot (SPARK MAX)
   static constexpr wpi::math::DCMotor PRACTICE_DRIVE_MOTOR = wpi::math::DCMotor::NEO();
   static constexpr wpi::math::DCMotor PRACTICE_TURN_MOTOR = wpi::math::DCMotor::NEO();
   static constexpr wpi::units::meter_t PRACTICE_WHEEL_RADIUS = 49.5_mm;
-  static constexpr double PRACTICE_DRIVE_P = 0.072;  // Volts per wheel turn per second of error
-  static constexpr double PRACTICE_DRIVE_V = 10.152;
 
  private:
   wpi::math::DCMotor _driveMotorModel;

@@ -21,7 +21,7 @@ namespace {
 ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenTurnConfig() {
   ctre::phoenix6::configs::TalonFXConfiguration config;
   config.Feedback.SensorToMechanismRatio = SwerveModule::TURNING_GEAR_RATIO;
-  config.Slot0.kP = SwerveModule::TURN_P;
+  config.Slot0.kP = 60.0;  // Volts per module turn of error
   config.MotorOutput.Inverted = ctre::phoenix6::signals::InvertedValue::Clockwise_Positive;
   config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
 
@@ -37,10 +37,10 @@ ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenTurnConfig() {
 ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenDriveConfig() {
   ctre::phoenix6::configs::TalonFXConfiguration config;
   config.Feedback.SensorToMechanismRatio = SwerveModule::DRIVE_GEAR_RATIO;
-  config.Slot1.kP = SwerveModule::COMP_DRIVE_P;
-  config.Slot1.kS = SwerveModule::COMP_DRIVE_S;
-  config.Slot1.kV = SwerveModule::COMP_DRIVE_V;
-  config.Slot1.kA = SwerveModule::COMP_DRIVE_A;
+  config.Slot1.kP = 0.017401;
+  config.Slot1.kS = 0.096844;    // Volts
+  config.Slot1.kV = 0.78528125;  // Volts per wheel turn per second
+  config.Slot1.kA = 0.079385;    // Volts per wheel turn per second squared
   config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
 
   config.CurrentLimits.SupplyCurrentLimitEnable = true;
@@ -56,7 +56,7 @@ devices::ICSparkMaxConfig MakeNeoTurnConfig() {
   devices::ICSparkMaxConfig config;
   config.base.gearRatio = SwerveModule::TURNING_GEAR_RATIO;
   config.base.smartCurrentLimit = {.stallLimit = 40_A};
-  config.base.closedLoop.slot0.p = SwerveModule::TURN_P;
+  config.base.closedLoop.slot0.p = 60.0;  // Volts per module turn of error
   // SetDesiredAngle already picks the shortest way round, so the SPARK doesn't need to.
   config.base.closedLoop.positionWrappingEnabled = false;
   config.base.inverted = true;
@@ -68,8 +68,8 @@ devices::ICSparkMaxConfig MakeNeoDriveConfig() {
   devices::ICSparkMaxConfig config;
   config.base.gearRatio = SwerveModule::DRIVE_GEAR_RATIO;
   config.base.smartCurrentLimit = {.stallLimit = 40_A};
-  config.base.closedLoop.slot1.p = SwerveModule::PRACTICE_DRIVE_P;
-  config.base.closedLoop.slot1.feedForward.kV = SwerveModule::PRACTICE_DRIVE_V;
+  config.base.closedLoop.slot1.p = 0.072;  // Volts per wheel turn per second of error
+  config.base.closedLoop.slot1.feedForward.kV = 10.152;
   config.base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;
   return config;
 }
