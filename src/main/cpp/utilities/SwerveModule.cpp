@@ -57,7 +57,8 @@ devices::ICSparkMaxConfig MakeNeoTurnConfig() {
   config.base.gearRatio = SwerveModule::TURNING_GEAR_RATIO;
   config.base.smartCurrentLimit = {.stallLimit = 40_A};
   config.base.closedLoop.slot0.p = 60.0;  // Volts per module turn of error
-  // SetDesiredAngle already picks the shortest way round, so the SPARK doesn't need to.
+  // REVLib wrapps motor position without considering the gear ratio, so we can't use it.
+  // Until that changes, SetDesiredAngle does the wrapping.
   config.base.closedLoop.positionWrappingEnabled = false;
   config.base.inverted = true;
   config.base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;
