@@ -11,7 +11,10 @@
 #include <wpi/math/filter/SlewRateLimiter.hpp>
 #include <wpi/math/geometry/Translation2d.hpp>
 #include <wpi/math/kinematics/SwerveDriveKinematics.hpp>
+#include <wpi/telemetry/Telemetry.hpp>
+#include <wpi/tunables/Tunables.hpp>
 #include <wpi/units/angle.hpp>
+#include <wpi/units/tunable.hpp>
 
 #include <ctre/phoenix6/Pigeon2.hpp>
 #include <ctre/phoenix6/core/CorePigeon2.hpp>
@@ -101,6 +104,31 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
     std::optional<std::array<wpi::units::newton_t, 4>> xForceFeedforwards = std::nullopt,
     std::optional<std::array<wpi::units::newton_t, 4>> yForceFeedforwards = std::nullopt);
 
+  wpi::telemetry::TelemetryTable& _telemetry = wpi::telemetry::GetTable("Drivebase");
+
+  // Tunables. Angles and angular velocities show in radians on the dashboard.
+  static constexpr std::string_view TUNABLE_PATH = "Drivebase/tunable/";
+  wpi::tunables::TunableDouble _joystickDeadband = wpi::tunables::Add<double>(
+    std::string(TUNABLE_PATH) + "joystickDeadband", drivebaseConfig::JOYSTICK_DEADBAND);
+  wpi::tunables::Tunable<wpi::units::meters_per_second_t> _maxVelocity =
+    wpi::tunables::Add<wpi::units::meters_per_second_t>(
+      std::string(TUNABLE_PATH) + "maxVelocity", drivebaseConfig::MAX_VELOCITY);
+  wpi::tunables::Tunable<wpi::units::turns_per_second_t> _maxAngularVelocity =
+    wpi::tunables::Add<wpi::units::turns_per_second_t>(
+      std::string(TUNABLE_PATH) + "maxAngularVelocity",
+      drivebaseConfig::MAX_TELEOP_ANGULAR_VELOCITY);
+  wpi::tunables::TunableDouble _maxJoystickAccel = wpi::tunables::Add<double>(
+    std::string(TUNABLE_PATH) + "maxJoystickAccel", drivebaseConfig::MAX_JOYSTICK_ACCEL);
+  wpi::tunables::TunableDouble _maxAngularJoystickAccel =
+    wpi::tunables::Add<double>(std::string(TUNABLE_PATH) + "maxAngularJoystickAccel",
+      drivebaseConfig::MAX_ANGULAR_JOYSTICK_ACCEL);
+  wpi::tunables::TunableDouble _translationExponent = wpi::tunables::Add<double>(
+    std::string(TUNABLE_PATH) + "translationExponent", drivebaseConfig::TRANSLATION_EXPONENT);
+  wpi::tunables::TunableDouble _rotationExponent = wpi::tunables::Add<double>(
+    std::string(TUNABLE_PATH) + "rotationExponent", drivebaseConfig::ROTATION_EXPONENT);
+  wpi::tunables::TunableBool _voltageFFEnabled =
+    wpi::tunables::Add<bool>(std::string(TUNABLE_PATH) + "voltageFFEnabled", true);
+
   // Gyro
   ctre::phoenix6::hardware::Pigeon2 _gyro{can0::PIGEON_2, can0::PORT};
 
@@ -108,16 +136,16 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::DigitalInput _toggleBrakeCoast{dio::BRAKE_COAST_BUTTON};
 
   // Swerve
-  SwerveModule _frontLeft{can0::PORT, can0::DRIVEBASE_FRONT_LEFT_DRIVE,
+  SwerveModule _frontLeft{"FrontLeft", can0::PORT, can0::DRIVEBASE_FRONT_LEFT_DRIVE,
     can0::DRIVEBASE_FRONT_LEFT_TURN, can0::DRIVEBASE_FRONT_LEFT_ENCODER,
     drivebaseConfig::FRONT_LEFT_MAG_OFFSET};
-  SwerveModule _frontRight{can0::PORT, can0::DRIVEBASE_FRONT_RIGHT_DRIVE,
+  SwerveModule _frontRight{"FrontRight", can0::PORT, can0::DRIVEBASE_FRONT_RIGHT_DRIVE,
     can0::DRIVEBASE_FRONT_RIGHT_TURN, can0::DRIVEBASE_FRONT_RIGHT_ENCODER,
     drivebaseConfig::FRONT_RIGHT_MAG_OFFSET};
-  SwerveModule _backLeft{can0::PORT, can0::DRIVEBASE_BACK_LEFT_DRIVE,
+  SwerveModule _backLeft{"BackLeft", can0::PORT, can0::DRIVEBASE_BACK_LEFT_DRIVE,
     can0::DRIVEBASE_BACK_LEFT_TURN, can0::DRIVEBASE_BACK_LEFT_ENCODER,
     drivebaseConfig::BACK_LEFT_MAG_OFFSET};
-  SwerveModule _backRight{can0::PORT, can0::DRIVEBASE_BACK_RIGHT_DRIVE,
+  SwerveModule _backRight{"BackRight", can0::PORT, can0::DRIVEBASE_BACK_RIGHT_DRIVE,
     can0::DRIVEBASE_BACK_RIGHT_TURN, can0::DRIVEBASE_BACK_RIGHT_ENCODER,
     drivebaseConfig::BACK_RIGHT_MAG_OFFSET};
 

@@ -1,16 +1,15 @@
 #include "subsystems/SubDrivebase.h"
 
 #include "utilities/ICGeometry.h"
-#include "utilities/Logger.h"
 #include "utilities/PoseHandler.h"
 
+#include <wpi/driverstation/MatchState.hpp>
 #include <wpi/framework/RobotBase.hpp>
 #include <wpi/system/Timer.hpp>
 
-SubDrivebase::SubDrivebase() {
-  logger::Log("Drivebase/P2P/Rotation Controller", &_rotationP2pController);
-  logger::Log("Drivebase/P2P/Translation Controller", &_translationP2pController);
+#include <span>
 
+SubDrivebase::SubDrivebase() {
   _rotationP2pController.EnableContinuousInput(-0.5, 0.5);
 
   ctre::phoenix6::configs::Pigeon2Configuration gyroConfig;
@@ -26,7 +25,7 @@ void SubDrivebase::Periodic() {
   Log();
   UpdateOdometry();
 
-  logger::Log("Drivebase/Loop Time", (wpi::Timer::GetMonotonicTimestamp() - loopStart));
+  _telemetry.Log("loopTime", wpi::Timer::GetMonotonicTimestamp() - loopStart);
 }
 
 void SubDrivebase::SimulationPeriodic() {
@@ -53,43 +52,39 @@ void SubDrivebase::SimulationPeriodic() {
 // Commands
 
 void SubDrivebase::Log() {
-  logger::Log("Drivebase/Coast Button", CheckCoastButton().Get());
+  _telemetry.Log("coastButton", CheckCoastButton().Get());
 
   // Gyro
-  logger::Log("Drivebase/GyroAngle/Roll", SubDrivebase::GetInstance().GetRoll());
-  logger::Log("Drivebase/GyroAngle/Pitch", SubDrivebase::GetInstance().GetPitch());
-  logger::Log("Drivebase/GyroAngle/ApproxTiltMagnitude", GetApproxTiltMagnitude());
+  _telemetry.Log("Gyro/roll", GetRoll());
+  _telemetry.Log("Gyro/pitch", GetPitch());
+  _telemetry.Log("Gyro/approxTiltMagnitude", GetApproxTiltMagnitude());
+  _telemetry.Log("Gyro/rawYaw", _gyro.GetYaw().GetValue());
+  _telemetry.Log("Gyro/rawRotation", _gyro.GetRotation2d());
 
   // Velocities
-  logger::Log("Drivebase/velocity", GetVelocity());
-  logger::Log("Drivebase/velocity/desired field relative vx", GetDesiredChassisVelocities().vx);
-  logger::Log("Drivebase/velocity/desired field relative vy", GetDesiredChassisVelocities().vy);
-  logger::Log("Drivebase/velocity/desired angular velocity", GetDesiredAngularVelocity());
-  logger::Log("Drivebase/velocity/field relative vx", GetChassisVelocities().vx);
-  logger::Log("Drivebase/velocity/field relative vy", GetChassisVelocities().vy);
+  _telemetry.Log("velocity", GetVelocity());
+  _telemetry.Log("desiredFieldRelativeVelocities", GetDesiredChassisVelocities());
+  _telemetry.Log("fieldRelativeVelocities", GetChassisVelocities());
 
   // Swerve module velocities
-  logger::Log("Drivebase/Internal Encoder Swerve Velocities",
-    wpi::util::array{_frontLeft.GetVelocity(), _frontRight.GetVelocity(), _backLeft.GetVelocity(),
-      _backRight.GetVelocity()});
-  logger::Log("Drivebase/CANCoder Swerve Velocities",
-    wpi::util::array{_frontLeft.GetVelocityWithCanCoderAngle(),
-      _frontRight.GetVelocityWithCanCoderAngle(), _backLeft.GetVelocityWithCanCoderAngle(),
-      _backRight.GetVelocityWithCanCoderAngle()});
-  logger::Log("Drivebase/Pigeon raw angle", _gyro.GetYaw().GetValue().value());
-  logger::Log("Drivebase/Pigeon raw Rotation2d", _gyro.GetRotation2d().Degrees());
+  const std::array moduleVelocities{_frontLeft.GetVelocity(), _frontRight.GetVelocity(),
+    _backLeft.GetVelocity(), _backRight.GetVelocity()};
+  _telemetry.Log(
+    "moduleVelocities", std::span<const wpi::math::SwerveModuleVelocity>{moduleVelocities});
+  const std::array canCoderModuleVelocities{_frontLeft.GetVelocityWithCanCoderAngle(),
+    _frontRight.GetVelocityWithCanCoderAngle(), _backLeft.GetVelocityWithCanCoderAngle(),
+    _backRight.GetVelocityWithCanCoderAngle()};
+  _telemetry.Log("canCoderModuleVelocities",
+    std::span<const wpi::math::SwerveModuleVelocity>{canCoderModuleVelocities});
 
-  // Distance driven
-  logger::Log("Drivebase/DistanceDrivenRotations/fl", _frontLeft.GetDrivenRotations());
-  logger::Log("Drivebase/DistanceDrivenRotations/fr", _frontRight.GetDrivenRotations());
-  logger::Log("Drivebase/DistanceDrivenRotations/bl", _backLeft.GetDrivenRotations());
-  logger::Log("Drivebase/DistanceDrivenRotations/br", _backRight.GetDrivenRotations());
+  // Logged every loop so the dashboard keeps showing the controllers' latest state.
+  _telemetry.Log("P2P/rotationController", _rotationP2pController);
+  _telemetry.Log("P2P/translationController", _translationP2pController);
 
-  // Log modules
-  _frontLeft.SendSensorsToDash();
-  _frontRight.SendSensorsToDash();
-  _backLeft.SendSensorsToDash();
-  _backRight.SendSensorsToDash();
+  _frontLeft.Log();
+  _frontRight.Log();
+  _backLeft.Log();
+  _backRight.Log();
 }
 
 wpi::util::array<wpi::math::SwerveModulePosition, 4U> SubDrivebase::GetSwervePositions() {
@@ -126,7 +121,7 @@ wpi::cmd::CommandPtr SubDrivebase::ZeroRotation(
   const std::function<wpi::units::degree_t()>& startingAngle) {
   return RunOnce([this, startingAngle] {
     auto startingAngleVal = startingAngle();
-    logger::Log("Drivebase/ZeroRotation/startingAngle", startingAngleVal);
+    _telemetry.Log("ZeroRotation/startingAngle", startingAngleVal);
 
     ResetGyroHeading(startingAngleVal);
     wpi::math::Pose2d oldPose = PoseHandler::GetInstance().GetPose();
@@ -157,18 +152,21 @@ void SubDrivebase::Drive(wpi::math::ChassisVelocities velocities, bool fieldRela
 
   // Apply speed limit to all modules
   auto moduleVelocities = _kinematics.ToSwerveModuleVelocities(velocities);
-  moduleVelocities =
-    wpi::math::SwerveDriveKinematics<4>::DesaturateWheelVelocities(moduleVelocities,
-      dashboard::GetNumber("Drivebase/Config/Max Velocity", drivebaseConfig::MAX_VELOCITY.value()) *
-        1_mps);
+  moduleVelocities = wpi::math::SwerveDriveKinematics<4>::DesaturateWheelVelocities(
+    moduleVelocities, _maxVelocity.Get());
 
-  // Extract force feedforwards
+  // Extract force feedforwards. With voltage feedforward off, the modules get no extra push.
+  if (!_voltageFFEnabled.Get()) {
+    xForceFeedforwards.reset();
+    yForceFeedforwards.reset();
+  }
   std::array<wpi::units::newton_t, 4> defaults{0_N, 0_N, 0_N, 0_N};
   auto [flXForce, frXForce, blXForce, brXForce] = xForceFeedforwards.value_or(defaults);
   auto [flYForce, frYForce, blYForce, brYForce] = yForceFeedforwards.value_or(defaults);
 
   // Sending targets to modules
-  logger::Log("Drivebase/Desired Swerve Velocities", moduleVelocities);
+  _telemetry.Log(
+    "desiredModuleVelocities", std::span<const wpi::math::SwerveModuleVelocity>{moduleVelocities});
   auto [fl, fr, bl, br] = moduleVelocities;
   _frontLeft.SetDesiredVelocity(fl, flXForce, flYForce);
   _frontRight.SetDesiredVelocity(fr, frXForce, frYForce);
@@ -266,7 +264,7 @@ wpi::units::turns_per_second_t SubDrivebase::CalcRotateSpeed(
 
 wpi::units::degree_t SubDrivebase::GetRotationError() {
   wpi::units::degree_t error = wpi::units::turn_t(_rotationP2pController.GetError());
-  logger::Log("Rotation error", error);
+  _telemetry.Log("rotationError", error);
   return error;
 }
 
@@ -324,18 +322,12 @@ wpi::math::ChassisVelocities SubDrivebase::CalcDriveToPoseVelocities(wpi::math::
     ySpeed *= -1;
   }
 
-  // Logging
-  std::string logPath = "Drivebase/DriveToPose/";
-  logger::Log(logPath + "Calc x speed", xSpeed);
-  logger::Log(logPath + "Calc y speed", ySpeed);
-  logger::Log(logPath + "Calc rot speed", rotationSpeed);
-  logger::Log(logPath + "Target pose Y", targetYMeters);
-  logger::Log(logPath + "Target pose X", targetXMeters);
-  logger::Log(logPath + "Target rotation", targetRotation);
-  logger::Log(logPath + "Current pose X", currentXMeters);
-  logger::Log(logPath + "Current pose Y", currentYMeters);
-  logger::Log(logPath + "Current rotation", currentRotation);
-  return wpi::math::ChassisVelocities{xSpeed, ySpeed, rotationSpeed};
+  wpi::math::ChassisVelocities calculatedVelocities{xSpeed, ySpeed, rotationSpeed};
+  _telemetry.Log("DriveToPose/calculatedVelocities", calculatedVelocities);
+  _telemetry.Log("DriveToPose/targetPose", targetPose);
+  _telemetry.Log(
+    "DriveToPose/currentPose", wpi::math::Pose2d{currentXMeters, currentYMeters, currentRotation});
+  return calculatedVelocities;
 }
 
 bool SubDrivebase::IsAtPose(wpi::math::Pose2d pose, wpi::units::meter_t posErrorTolerance,
@@ -344,15 +336,14 @@ bool SubDrivebase::IsAtPose(wpi::math::Pose2d pose, wpi::units::meter_t posError
   auto rotError = GetGyroAngle(true) - pose.Rotation();
   auto posError = currentPose.Translation().Distance(pose.Translation());
 
-  logger::FieldDisplay::GetInstance().DisplayPose("Drivebase/IsAtPose/Current pose", currentPose);
-  logger::FieldDisplay::GetInstance().DisplayPose("Drivebase/IsAtPose/Target pose", pose);
-
-  logger::Log("Drivebase/IsAtPose/rotError", rotError.Degrees());
-  logger::Log("Drivebase/IsAtPose/posError", posError);
+  _telemetry.Log("IsAtPose/currentPose", currentPose);
+  _telemetry.Log("IsAtPose/targetPose", pose);
+  _telemetry.Log("IsAtPose/rotationError", rotError.Degrees());
+  _telemetry.Log("IsAtPose/positionError", posError);
 
   bool atPose = (wpi::units::math::abs(rotError.Degrees()) < rotErrorTolerance) &&
                 (posError < posErrorTolerance);
-  logger::Log("Drivebase/IsAtPose/IsAtPose", atPose);
+  _telemetry.Log("IsAtPose/isAtPose", atPose);
   return atPose;
 }
 
@@ -376,20 +367,13 @@ wpi::cmd::CommandPtr SubDrivebase::DriveToPose(const std::function<wpi::math::Po
 
 wpi::math::ChassisVelocities SubDrivebase::CalcJoystickVelocities(
   wpi::cmd::CommandXboxController& controller) {
-  std::string configPath = "Drivebase/Config/";
-  auto deadband =
-    logger::Tune(configPath + "Joystick Deadband", drivebaseConfig::JOYSTICK_DEADBAND);
-  auto maxVelocity = logger::Tune(configPath + "Max Velocity", drivebaseConfig::MAX_VELOCITY);
-  auto maxAngularVelocity =
-    logger::Tune(configPath + "Max Angular Velocity", drivebaseConfig::MAX_TELEOP_ANGULAR_VELOCITY);
-  auto maxJoystickAccel =
-    logger::Tune(configPath + "Max Joystick Accel", drivebaseConfig::MAX_JOYSTICK_ACCEL);
-  auto maxAngularJoystickAccel = logger::Tune(
-    configPath + "Max Joystick Angular Accel", drivebaseConfig::MAX_ANGULAR_JOYSTICK_ACCEL);
-  auto translationExponent = logger::Tune(
-    configPath + "Joystick Translation Exponent", drivebaseConfig::TRANSLATION_EXPONENT);
-  auto rotationExponent =
-    logger::Tune(configPath + "Joystick Rotation Exponent", drivebaseConfig::ROTATION_EXPONENT);
+  double deadband = _joystickDeadband.Get();
+  wpi::units::meters_per_second_t maxVelocity = _maxVelocity.Get();
+  wpi::units::turns_per_second_t maxAngularVelocity = _maxAngularVelocity.Get();
+  double maxJoystickAccel = _maxJoystickAccel.Get();
+  double maxAngularJoystickAccel = _maxAngularJoystickAccel.Get();
+  double translationExponent = _translationExponent.Get();
+  double rotationExponent = _rotationExponent.Get();
 
   // Recreate slew rate limiters if limits have changed
   if (maxJoystickAccel != _tunedMaxJoystickAccel) {
@@ -428,19 +412,16 @@ wpi::math::ChassisVelocities SubDrivebase::CalcJoystickVelocities(
   auto sidewaysSpeed = _xStickLimiter.Calculate(scaledTranslationX) * maxVelocity;
   auto rotationSpeed = _rotStickLimiter.Calculate(scaledRotation) * maxAngularVelocity;
 
-  // logger things
-  std::string joystickScalingPath = "Drivebase/JoystickScaling/";
-  logger::Log(joystickScalingPath + "rawTranslationY", rawTranslationY);
-  logger::Log(joystickScalingPath + "rawTranslationX", rawTranslationX);
-  logger::Log(joystickScalingPath + "rawTranslationR", rawTranslationR);
-  logger::Log(joystickScalingPath + "translationTheta (degrees)",
-    translationTheta *
-      (180 / std::numbers::pi));  // Multiply by 180/pi to convert radians to degrees
-  logger::Log(joystickScalingPath + "scaledTranslationR", scaledTranslationR);
-  logger::Log(joystickScalingPath + "scaledTranslationY", scaledTranslationY);
-  logger::Log(joystickScalingPath + "scaledTranslationX", scaledTranslationX);
-  logger::Log(joystickScalingPath + "rawRotation", rawRotation);
-  logger::Log(joystickScalingPath + "scaledRotation", scaledRotation);
+  wpi::telemetry::TelemetryTable& scaling = _telemetry.GetTable("JoystickScaling");
+  scaling.Log("rawTranslationY", rawTranslationY);
+  scaling.Log("rawTranslationX", rawTranslationX);
+  scaling.Log("rawTranslationR", rawTranslationR);
+  scaling.Log("translationTheta", wpi::units::degree_t{wpi::units::radian_t{translationTheta}});
+  scaling.Log("scaledTranslationR", scaledTranslationR);
+  scaling.Log("scaledTranslationY", scaledTranslationY);
+  scaling.Log("scaledTranslationX", scaledTranslationX);
+  scaling.Log("rawRotation", rawRotation);
+  scaling.Log("scaledRotation", scaledRotation);
 
   return wpi::math::ChassisVelocities{forwardSpeed, sidewaysSpeed, rotationSpeed};
 }
@@ -496,7 +477,7 @@ wpi::cmd::CommandPtr SubDrivebase::CharacteriseWheels() {
     bRinitialWheelDistance = _backRight.GetDrivenRotations();
     bLinitialWheelDistance = _backLeft.GetDrivenRotations();
     limiter.Reset(0_deg_per_s);
-    logger::Log("Drivebase/WheelCharacterisation/drivebaseRadius", drivebaseRadius);
+    _telemetry.Log("WheelCharacterisation/drivebaseRadius", drivebaseRadius);
   })
     .AndThen(Drive(
       [] {
@@ -508,9 +489,11 @@ wpi::cmd::CommandPtr SubDrivebase::CharacteriseWheels() {
       wpi::units::radian_t curGyroAngle = GetGyroAngle().Radians();
       gyroAccumulator = gyroAccumulator + wpi::math::AngleModulus((prevGyroAngle - curGyroAngle));
       prevGyroAngle = curGyroAngle;
-      logger::Log("Drivebase/WheelCharacterisation/gyroAccumulator", gyroAccumulator);
-      logger::Log("Drivebase/WheelCharacterisation/curGyroAngle", curGyroAngle);
-      logger::Log("Drivebase/WheelCharacterisation/prevGyroAngle", prevGyroAngle);
+      wpi::telemetry::TelemetryTable& characterisation =
+        _telemetry.GetTable("WheelCharacterisation");
+      characterisation.Log("gyroAccumulator", gyroAccumulator);
+      characterisation.Log("curGyroAngle", curGyroAngle);
+      characterisation.Log("prevGyroAngle", prevGyroAngle);
 
       wpi::units::radian_t fRfinalWheelDistance = _frontRight.GetDrivenRotations();
       wpi::units::radian_t fLfinalWheelDistance = _frontLeft.GetDrivenRotations();
@@ -529,13 +512,12 @@ wpi::cmd::CommandPtr SubDrivebase::CharacteriseWheels() {
       wpi::units::radian_t avgWheelDelta = (fRdelta + fLdelta + bRdelta + bLdelta) / 4.0;
       wpi::units::meter_t calcedWheelRadius = ((gyroAccumulator * drivebaseRadius) / avgWheelDelta);
 
-      logger::Log("Drivebase/WheelCharacterisation/calcedWheelRadius", calcedWheelRadius);
-      logger::Log("Drivebase/WheelCharacterisation/avgWheelDelta", avgWheelDelta);
-
-      logger::Log("Drivebase/WheelCharacterisation/fLdelta", fLdelta);
-      logger::Log("Drivebase/WheelCharacterisation/fRdelta", fRdelta);
-      logger::Log("Drivebase/WheelCharacterisation/bLdelta", bLdelta);
-      logger::Log("Drivebase/WheelCharacterisation/bRdelta", bRdelta);
+      characterisation.Log("calculatedWheelRadius", calcedWheelRadius);
+      characterisation.Log("avgWheelDelta", avgWheelDelta);
+      characterisation.Log("frontLeftDelta", fLdelta);
+      characterisation.Log("frontRightDelta", fRdelta);
+      characterisation.Log("backLeftDelta", bLdelta);
+      characterisation.Log("backRightDelta", bRdelta);
     })));
 }
 
