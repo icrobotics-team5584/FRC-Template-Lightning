@@ -112,11 +112,6 @@ void SubDrivebase::SyncSensors() {
   _frontRight.SyncSensors();
   _backLeft.SyncSensors();
   _backRight.SyncSensors();
-
-  _frontLeft.ConfigTurnMotor();
-  _frontRight.ConfigTurnMotor();
-  _backLeft.ConfigTurnMotor();
-  _backRight.ConfigTurnMotor();
 }
 
 wpi::cmd::CommandPtr SubDrivebase::SyncSensor() {
