@@ -4,129 +4,170 @@
 
 #include "subsystems/SubArm.h"
 
-#include <algorithm>
-#include <units/math.h>
+#include <wpi/commands2/Commands.hpp>
+#include <wpi/units/math.hpp>
+#include <wpi/units/voltage.hpp>
 
-SubArm::SubArm() {
+#include <algorithm>
+#include <ctre/phoenix6/TalonFX.hpp>
+
+#include "devices/ICSparkConfig.h"
+
+namespace {
+
+// position control gains, shared by both motor controllers
+constexpr double KP = 5.0;
+constexpr double KV = 44.3;
+constexpr double KG = 0.1;
+
+ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
+  ctre::phoenix6::configs::TalonFXConfiguration config;
+
   // position control
-  auto& slot0Configs = _motorConfig.Slot0;
+  auto& slot0Configs = config.Slot0;
   slot0Configs.GravityType = ctre::phoenix6::signals::GravityTypeValue::Arm_Cosine;
-  slot0Configs.kP = 5.0;
+  slot0Configs.kP = KP;
   slot0Configs.kI = 0.0;
   slot0Configs.kD = 0.0;
   slot0Configs.kS = 0.0;
-  slot0Configs.kV = 44.3;
+  slot0Configs.kV = KV;
   slot0Configs.kA = 0.0;
-  slot0Configs.kG = 0.1;
+  slot0Configs.kG = KG;
 
-  // limits: current, voltage, soft limit
-  _motorConfig.Voltage.PeakForwardVoltage = 0_V;
-  _motorConfig.Voltage.PeakReverseVoltage = 0_V;
-  _motorConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
-  _motorConfig.CurrentLimits.SupplyCurrentLowerLimit = 20.0_A;
-  _motorConfig.CurrentLimits.SupplyCurrentLimit = 80.0_A;
-  _motorConfig.CurrentLimits.SupplyCurrentLowerTime = 0.5_s;
-  _motorConfig.CurrentLimits.StatorCurrentLimitEnable = true;
-  _motorConfig.CurrentLimits.StatorCurrentLimit = 80.0_A;
-  _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
-  _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-  _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitThreshold = ARM_MAX_ANGLE;
-  _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitThreshold = ARM_MIN_ANGLE;
+  // limits: current, soft limit
+  config.CurrentLimits.SupplyCurrentLimitEnable = true;
+  config.CurrentLimits.SupplyCurrentLowerLimit = 20.0_A;
+  config.CurrentLimits.SupplyCurrentLimit = 80.0_A;
+  config.CurrentLimits.SupplyCurrentLowerTime = 0.5_s;
+  config.CurrentLimits.StatorCurrentLimitEnable = true;
+  config.CurrentLimits.StatorCurrentLimit = 80.0_A;
+  config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
+  config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
+  config.SoftwareLimitSwitch.ForwardSoftLimitThreshold = SubArm::ARM_MAX_ANGLE;
+  config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = SubArm::ARM_MIN_ANGLE;
 
   // brake mode
-  _motorConfig.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
+  config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
 
   // motion profiling
-  auto& motionMagicConfigs = _motorConfig.MotionMagic;
-  motionMagicConfigs.MotionMagicCruiseVelocity =
-    MOTIONMAGIC_VELOCITY;  // target cruise velocity in rps
-  motionMagicConfigs.MotionMagicAcceleration =
-    MOTIONMAGIC_ACCELERATION;  // target acceleration in rps^2
+  config.MotionMagic.MotionMagicCruiseVelocity = SubArm::MOTIONMAGIC_VELOCITY;
+  config.MotionMagic.MotionMagicAcceleration = SubArm::MOTIONMAGIC_ACCELERATION;
 
   // encoder ratio
-  _motorConfig.Feedback.SensorToMechanismRatio = GEARING;
+  config.Feedback.SensorToMechanismRatio = SubArm::GEARING;
+  return config;
+}
 
-  _armMotor.GetConfigurator().Apply(_motorConfig);
+devices::ICSparkFlexConfig MakeVortexConfig() {
+  devices::ICSparkFlexConfig config;
+  devices::ICSparkConfig& base = config.base;
 
-  _armMotor.GetClosedLoopReference().SetUpdateFrequency(100_Hz);
+  // position control
+  base.closedLoop.slot0.p = KP;
+  base.closedLoop.slot0.i = 0.0;
+  base.closedLoop.slot0.d = 0.0;
+  base.closedLoop.slot0.feedForward.kS = 0.0;
+  base.closedLoop.slot0.feedForward.kV = KV;
+  base.closedLoop.slot0.feedForward.kA = 0.0;
+  base.closedLoop.slot0.feedForward.kCos = KG;
+  // The mechanism is the arm, so one mechanism turn is one arm turn.
+  base.closedLoop.slot0.feedForward.kCosRatio = 1.0;
+
+  // limits: current, soft limit
+  // A SPARK only limits the motor's current, which matches the TalonFX's stator limit.
+  base.smartCurrentLimit = {.stallLimit = 80_A};
+  base.softLimit = {
+    .forwardSoftLimit = SubArm::ARM_MAX_ANGLE,
+    .forwardSoftLimitEnabled = true,
+    .reverseSoftLimit = SubArm::ARM_MIN_ANGLE,
+    .reverseSoftLimitEnabled = true,
+  };
+
+  // brake mode
+  base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;
+
+  // motion profiling
+  base.closedLoop.slot0.maxMotion.cruiseVelocity = SubArm::MOTIONMAGIC_VELOCITY;
+  base.closedLoop.slot0.maxMotion.maxAcceleration = SubArm::MOTIONMAGIC_ACCELERATION;
+
+  // encoder ratio
+  base.gearRatio = SubArm::GEARING;
+  return config;
+}
+
+}  // namespace
+
+SubArm::SubArm(botVars::Robot robot)
+  : _motorModel(robot == botVars::COMP ? COMP_MOTOR : PRACTICE_MOTOR),
+    _armMotor(robot == botVars::COMP
+                ? devices::MakeMotor("Arm/Motor", can0::PORT, can0::ARM_MOTOR, MakeKrakenConfig())
+                : devices::MakeMotor(
+                    "Arm/Motor", can0::PORT, can0::ARM_MOTOR, MakeVortexConfig(), PRACTICE_MOTOR)),
+    _armSim(
+      _motorModel, GEARING, MOI, ARM_LENGTH, ARM_MIN_ANGLE, ARM_MAX_ANGLE, true, START_ANGLE) {
+  // The arm can't move until it has localised.
+  ToggleVoltageLock(true);
 }
 
 // This method will be called once per scheduler run
 void SubArm::Periodic() {
-  logger::LogFalcon("Arm/Motor 1", _armMotor);
   logger::Log("Arm/Has Localized", _hasLocalised);
   logger::Log("Arm/Current Target Position", _currentTargetPosition);
-
-  units::degree_t motorPosition = _armMotor.GetPosition().GetValue();
-  logger::Log("Arm/Motor 1/Position", motorPosition);
 }
 
 void SubArm::SimulationPeriodic() {
-  auto& motorState = _armMotor.GetSimState();
-  _armSim.SetInputVoltage(motorState.GetMotorVoltage());
+  _armSim.SetInputVoltage(_armMotor->GetSimVoltage());
   _armSim.Update(20_ms);
-  motorState.SetRawRotorPosition(GEARING * _armSim.GetAngle());
-  motorState.SetRotorVelocity(GEARING * _armSim.GetVelocity());
+  _armMotor->IterateSim(_armSim.GetVelocity(), _armSim.GetAngle());
 
   logger::Log("Arm/IsAtTarget", IsAtTarget());
 }
 
-frc2::CommandPtr SubArm::SetPosition(units::degree_t angle) {
+wpi::cmd::CommandPtr SubArm::SetPosition(wpi::units::degree_t angle) {
   return RunOnce([this, angle] {
     if (_hasLocalised) {
       _currentTargetPosition = std::clamp(angle, ARM_MIN_ANGLE, ARM_MAX_ANGLE);
-      _armMotor.SetControl(
-        ctre::phoenix6::controls::MotionMagicVoltage(_currentTargetPosition).WithEnableFOC(true));
+      _armMotor->SetProfiledPositionTarget(_currentTargetPosition);
     }
   });
 }
 
-frc2::CommandPtr SubArm::ManualForwards() {
-  return frc2::cmd::RunEnd(
+wpi::cmd::CommandPtr SubArm::ManualForwards() {
+  return wpi::cmd::RunEnd(
     [this] {
-      units::degree_t currentPosition = _armMotor.GetPosition(true).GetValue();
-      units::volt_t gravityVoltage =
-        units::math::cos(currentPosition) * _motorConfig.Slot0.kG * 1_V;
+      wpi::units::degree_t currentPosition = _armMotor->GetPosition();
+      wpi::units::volt_t gravityVoltage = wpi::units::math::cos(currentPosition) * KG * 1_V;
       if (currentPosition < ARM_MAX_ANGLE) {
-        _armMotor.SetControl(ctre::phoenix6::controls::VoltageOut(gravityVoltage + 3_V));
+        _armMotor->SetVoltage(gravityVoltage + 3_V);
       } else {
-        _armMotor.StopMotor();
+        _armMotor->Stop();
       }
     },
-    [this] {
-      auto holdPosition = _armMotor.GetPosition(true).GetValue();
-      _armMotor.SetControl(
-        ctre::phoenix6::controls::PositionVoltage(holdPosition).WithEnableFOC(true));
-    });
+    [this] { _armMotor->SetPositionTarget(_armMotor->GetPosition()); });
 }
 
-frc2::CommandPtr SubArm::ManualBackwards() {
-  return frc2::cmd::RunEnd(
+wpi::cmd::CommandPtr SubArm::ManualBackwards() {
+  return wpi::cmd::RunEnd(
     [this] {
-      units::degree_t currentPosition = _armMotor.GetPosition(true).GetValue();
-      units::volt_t gravityVoltage =
-        units::math::cos(currentPosition) * _motorConfig.Slot0.kG * 1_V;
+      wpi::units::degree_t currentPosition = _armMotor->GetPosition();
+      wpi::units::volt_t gravityVoltage = wpi::units::math::cos(currentPosition) * KG * 1_V;
       if (currentPosition > ARM_MIN_ANGLE) {
-        _armMotor.SetControl(ctre::phoenix6::controls::VoltageOut(gravityVoltage - 3_V));
+        _armMotor->SetVoltage(gravityVoltage - 3_V);
       } else {
-        _armMotor.StopMotor();
+        _armMotor->Stop();
       }
     },
-    [this] {
-      auto holdPosition = _armMotor.GetPosition(true).GetValue();
-      _armMotor.SetControl(
-        ctre::phoenix6::controls::PositionVoltage(holdPosition).WithEnableFOC(true));
-    });
+    [this] { _armMotor->SetPositionTarget(_armMotor->GetPosition()); });
 }
 
 bool SubArm::IsAtTarget() {
-  units::degree_t currentPosition = _armMotor.GetPosition(true).GetValue();
-  units::degree_t tolerance = 1_deg;
+  wpi::units::degree_t currentPosition = _armMotor->GetPosition();
+  wpi::units::degree_t tolerance = 1_deg;
   return (currentPosition > _currentTargetPosition - tolerance &&
           currentPosition < _currentTargetPosition + tolerance);
 }
 
-units::degree_t SubArm::GetTargetPosition() const {
+wpi::units::degree_t SubArm::GetTargetPosition() const {
   return _currentTargetPosition;
 }
 
@@ -135,46 +176,32 @@ bool SubArm::HasLocalised() const {
 }
 
 void SubArm::ToggleSoftLimit(bool enabled) {
-  _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = enabled;
-  _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = enabled;
-  _armMotor.GetConfigurator().Apply(_motorConfig.SoftwareLimitSwitch);
+  _armMotor->SetSoftLimitsEnabled(enabled);
 }
 
 void SubArm::SetBrakeMode(bool brake) {
-  _motorConfig.MotorOutput.NeutralMode = brake ? ctre::phoenix6::signals::NeutralModeValue::Brake
-                                               : ctre::phoenix6::signals::NeutralModeValue::Coast;
-  _armMotor.SetNeutralMode(_motorConfig.MotorOutput.NeutralMode);
+  _armMotor->SetIdleMode(brake ? devices::IdleMode::BRAKE : devices::IdleMode::COAST);
   logger::Log("Arm/Brake Mode", brake);
 }
 
 void SubArm::ToggleVoltageLock(bool enabled) {
-  if (!enabled) {
-    _motorConfig.Voltage.PeakForwardVoltage = 12_V;
-    _motorConfig.Voltage.PeakReverseVoltage = -12_V;
-    _armMotor.GetConfigurator().Apply(_motorConfig);
-  } else {
-    _motorConfig.Voltage.PeakForwardVoltage = 0_V;
-    _motorConfig.Voltage.PeakReverseVoltage = 0_V;
-    _armMotor.GetConfigurator().Apply(_motorConfig);
-  }
+  _armMotor->SetPeakVoltage(enabled ? 0_V : 12_V);
 }
 
-frc2::CommandPtr SubArm::Localise() {
-  return frc2::cmd::RunOnce([this] {
+wpi::cmd::CommandPtr SubArm::Localise() {
+  return wpi::cmd::RunOnce([this] {
     _hasLocalised = false;
-    ToggleSoftLimit(false);    // disable soft limit (here be dragons!!)
-    ToggleVoltageLock(false);  // disable voltage stop (limit up to 12V)
-    _armMotor.SetControl(
-      ctre::phoenix6::controls::VoltageOut(-2_V));  // start moving arm down slowly
+    ToggleSoftLimit(false);       // disable soft limit (here be dragons!!)
+    ToggleVoltageLock(false);     // disable voltage stop (limit up to 12V)
+    _armMotor->SetVoltage(-2_V);  // start moving arm down slowly
   })
-    .AndThen(frc2::cmd::WaitUntil([this] {
-      return _armMotor.GetStatorCurrent().GetValue() >
-             LOCALISE_CURRENT_LIMIT;  // stop moving down when current limit reached (i.e. arm hits
-                                      // the ground)
+    .AndThen(wpi::cmd::WaitUntil([this] {
+      // stop moving down when current limit reached (i.e. arm hits the ground)
+      return wpi::units::math::abs(_armMotor->GetTorqueCurrent()) > LOCALISE_CURRENT_LIMIT;
     }))
     .AndThen([this] {
-      _armMotor.StopMotor();  // stop motors
-      _armMotor.SetPosition(0_tr);
+      _armMotor->Stop();  // stop motors
+      _armMotor->SetEncoderPosition(0_tr);
       _hasLocalised = true;
     })  // set the arm position at the lower stop
     .FinallyDo([this] {

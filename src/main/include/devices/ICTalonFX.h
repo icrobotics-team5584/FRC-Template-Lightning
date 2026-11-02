@@ -42,6 +42,8 @@ class ICTalonFX : public ICMotor {
   void ApplyConfig(const ctre::phoenix6::configs::TalonFXConfiguration& config);
   void SetIdleMode(IdleMode mode) override;
   void SetStatorCurrentLimit(wpi::units::ampere_t limit) override;
+  void SetSoftLimitsEnabled(bool enabled) override;
+  void SetPeakVoltage(wpi::units::volt_t peak) override;
 
   wpi::units::turn_t GetPosition() const override;
   wpi::units::turns_per_second_t GetVelocity() const override;

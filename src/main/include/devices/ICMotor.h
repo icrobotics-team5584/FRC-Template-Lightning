@@ -62,6 +62,11 @@ class ICMotor : public Device {
   // Quick config setters. Each vendor also has them as tunables, named after its config fields.
   virtual void SetIdleMode(IdleMode mode) = 0;
   virtual void SetStatorCurrentLimit(wpi::units::ampere_t limit) = 0;
+  // Turns both soft limits on or off, keeping the thresholds from the vendor config.
+  virtual void SetSoftLimitsEnabled(bool enabled) = 0;
+  // Caps the output voltage to between -peak and +peak in every control mode. 0V stops the motor
+  // from moving at all. Applying a whole new config replaces this.
+  virtual void SetPeakVoltage(wpi::units::volt_t peak) = 0;
 
   // Reads come from the logged report, never straight off the hardware.
   virtual wpi::units::turn_t GetPosition() const = 0;

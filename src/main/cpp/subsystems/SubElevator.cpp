@@ -4,144 +4,186 @@
 
 #include "subsystems/SubElevator.h"
 
-#include <frc2/command/Commands.h>
+#include <wpi/commands2/Commands.hpp>
+#include <wpi/math/system/Models.hpp>
+#include <wpi/units/math.hpp>
+#include <wpi/units/voltage.hpp>
 
 #include <algorithm>
-#include <ctre/phoenix6/configs/Configuration.hpp>
-#include <units/angle.h>
-#include <units/angular_velocity.h>
+#include <ctre/phoenix6/TalonFX.hpp>
 
-using namespace ctre::phoenix6;
+#include "devices/ICSparkConfig.h"
 
-SubElevator::SubElevator() {
+namespace {
+
+// PID gains for profiled position control, shared by both motor controllers
+constexpr double KP = 30.0;
+constexpr double KD = 0.2;
+constexpr double KG = 0.15;
+
+ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
+  ctre::phoenix6::configs::TalonFXConfiguration config;
+
   // PID Gains for Motion Magic
-  _motorConfig.Slot0.kP = 30.0;
-  _motorConfig.Slot0.kI = 0.0;
-  _motorConfig.Slot0.kD = 0.2;
-  _motorConfig.Slot0.kV = 0.0;
-  _motorConfig.Slot0.kA = 0.0;
-  _motorConfig.Slot0.kG = 0.15;
-
-  // Voltage Configuration
-  _motorConfig.Voltage.PeakForwardVoltage = 0_V;
-  _motorConfig.Voltage.PeakReverseVoltage = 0_V;
+  config.Slot0.kP = KP;
+  config.Slot0.kI = 0.0;
+  config.Slot0.kD = KD;
+  config.Slot0.kV = 0.0;
+  config.Slot0.kA = 0.0;
+  config.Slot0.kG = KG;
 
   // Brake Mode
-  _motorConfig.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
+  config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
 
   // invert motors
-  _motorConfig.MotorOutput.Inverted = true;
+  config.MotorOutput.Inverted = ctre::phoenix6::signals::InvertedValue::Clockwise_Positive;
 
   // Current Limits
-  _motorConfig.CurrentLimits.SupplyCurrentLimitEnable = true;
-  _motorConfig.CurrentLimits.SupplyCurrentLowerLimit = 20.0_A;
-  _motorConfig.CurrentLimits.SupplyCurrentLimit = 60.0_A;
-  _motorConfig.CurrentLimits.SupplyCurrentLowerTime = 0.5_s;
-  _motorConfig.CurrentLimits.StatorCurrentLimitEnable = true;
-  _motorConfig.CurrentLimits.StatorCurrentLimit = 80.0_A;
-  _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
-  _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-  _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitThreshold =
-    (MAX_HEIGHT / DRUM_CIRCUMFERENCE).value() * 1_tr;
-  _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitThreshold = 0.0_tr;
+  config.CurrentLimits.SupplyCurrentLimitEnable = true;
+  config.CurrentLimits.SupplyCurrentLowerLimit = 20.0_A;
+  config.CurrentLimits.SupplyCurrentLimit = 60.0_A;
+  config.CurrentLimits.SupplyCurrentLowerTime = 0.5_s;
+  config.CurrentLimits.StatorCurrentLimitEnable = true;
+  config.CurrentLimits.StatorCurrentLimit = 80.0_A;
+  config.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
+  config.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
+  config.SoftwareLimitSwitch.ForwardSoftLimitThreshold =
+    SubElevator::RotationsFromHeight(SubElevator::MAX_HEIGHT);
+  config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = 0.0_tr;
 
   // Feedback Sensor Ratio
-  _motorConfig.Feedback.SensorToMechanismRatio = GEAR_RATIO;
+  config.Feedback.SensorToMechanismRatio = SubElevator::GEAR_RATIO;
 
   // Motion Magic configuration
-  _motorConfig.MotionMagic.MotionMagicCruiseVelocity =
-    CRUISE_VELOCITY.value() / DRUM_CIRCUMFERENCE.value() * 1_tr / 1_s;
-  _motorConfig.MotionMagic.MotionMagicAcceleration =
-    ACCELERATION.value() / DRUM_CIRCUMFERENCE.value() * 1_tr / 1_s / 1_s;
-
-  _elevatorMotor.GetConfigurator().Apply(_motorConfig);
-
-  _elevatorMotor.GetClosedLoopReference().SetUpdateFrequency(100_Hz);
+  config.MotionMagic.MotionMagicCruiseVelocity =
+    SubElevator::RotationsFromMetersPerSecond(SubElevator::CRUISE_VELOCITY);
+  config.MotionMagic.MotionMagicAcceleration =
+    SubElevator::RotationsFromMetersPerSecond(SubElevator::ACCELERATION * 1_s) / 1_s;
+  return config;
 }
 
-frc2::CommandPtr SubElevator::CmdElevatorToPosition(const std::function<units::meter_t()>& height) {
+devices::ICSparkFlexConfig MakeVortexConfig() {
+  devices::ICSparkFlexConfig config;
+  devices::ICSparkConfig& base = config.base;
+
+  // PID Gains for MAXMotion
+  base.closedLoop.slot0.p = KP;
+  base.closedLoop.slot0.i = 0.0;
+  base.closedLoop.slot0.d = KD;
+  base.closedLoop.slot0.feedForward.kV = 0.0;
+  base.closedLoop.slot0.feedForward.kA = 0.0;
+  base.closedLoop.slot0.feedForward.kG = KG;
+
+  // Brake Mode
+  base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;
+
+  // invert motors
+  base.inverted = true;
+
+  // Current Limits
+  // A SPARK only limits the motor's current, which matches the TalonFX's stator limit.
+  base.smartCurrentLimit = {.stallLimit = 80_A};
+  base.softLimit = {
+    .forwardSoftLimit = SubElevator::RotationsFromHeight(SubElevator::MAX_HEIGHT),
+    .forwardSoftLimitEnabled = true,
+    .reverseSoftLimit = 0.0_tr,
+    .reverseSoftLimitEnabled = true,
+  };
+
+  // Feedback Sensor Ratio
+  base.gearRatio = SubElevator::GEAR_RATIO;
+
+  // MAXMotion configuration
+  base.closedLoop.slot0.maxMotion.cruiseVelocity =
+    SubElevator::RotationsFromMetersPerSecond(SubElevator::CRUISE_VELOCITY);
+  base.closedLoop.slot0.maxMotion.maxAcceleration =
+    SubElevator::RotationsFromMetersPerSecond(SubElevator::ACCELERATION * 1_s) / 1_s;
+  return config;
+}
+
+}  // namespace
+
+SubElevator::SubElevator(botVars::Robot robot)
+  : _motorModel(robot == botVars::COMP ? COMP_MOTOR : PRACTICE_MOTOR),
+    _elevatorMotor(
+      robot == botVars::COMP
+        ? devices::MakeMotor("Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeKrakenConfig())
+        : devices::MakeMotor("Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeVortexConfig(),
+            PRACTICE_MOTOR)),
+    _motorSim(wpi::math::Models::ElevatorFromPhysicalConstants(_motorModel, CARRIAGE_MASS,
+                DRUM_RADIUS,  // sim elevator isnt 2 stage
+                GEAR_RATIO),
+      _motorModel.WithReduction(GEAR_RATIO), MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT) {
+  // The elevator can't move until it has localised.
+  LockVoltageIfNotLocalised();
+}
+
+wpi::cmd::CommandPtr SubElevator::CmdElevatorToPosition(
+  const std::function<wpi::units::meter_t()>& height) {
   return RunOnce([this, height] {
     _targetHeight = std::clamp(height(), MIN_HEIGHT, MAX_HEIGHT);
-    _elevatorMotor.SetControl(
-      controls::MotionMagicVoltage(RotationsFromHeight(_targetHeight)).WithEnableFOC(true));
+    _elevatorMotor->SetProfiledPositionTarget(RotationsFromHeight(_targetHeight));
   });
 }
 
-frc2::CommandPtr SubElevator::CmdElevatorToPosition(units::meter_t height) {
+wpi::cmd::CommandPtr SubElevator::CmdElevatorToPosition(wpi::units::meter_t height) {
   return CmdElevatorToPosition([height] { return height; });
 }
 
-units::turn_t SubElevator::RotationsFromHeight(units::meter_t height) {
+wpi::units::turn_t SubElevator::RotationsFromHeight(wpi::units::meter_t height) {
   return height.value() / DRUM_CIRCUMFERENCE.value() * 1_tr;
 }
 
-units::meter_t SubElevator::HeightFromRotations(units::turn_t turns) {
+wpi::units::meter_t SubElevator::HeightFromRotations(wpi::units::turn_t turns) {
   return turns.value() * DRUM_CIRCUMFERENCE.value() * 1_m;
 }
 
-units::turns_per_second_t SubElevator::RotationsFromMetersPerSecond(
-  units::meters_per_second_t meterspersec) {
+wpi::units::turns_per_second_t SubElevator::RotationsFromMetersPerSecond(
+  wpi::units::meters_per_second_t meterspersec) {
   return meterspersec.value() / DRUM_CIRCUMFERENCE.value() * 1_tps;
 }
 
 // Get motor current
-units::ampere_t SubElevator::GetMotorCurrent() {
-  return _elevatorMotor.GetStatorCurrent().GetValue();
+wpi::units::ampere_t SubElevator::GetMotorCurrent() {
+  return wpi::units::math::abs(_elevatorMotor->GetTorqueCurrent());
 }
 
-units::meter_t SubElevator::GetTargetHeight() const {
+wpi::units::meter_t SubElevator::GetTargetHeight() const {
   return _targetHeight;
 }
 
 void SubElevator::EnableSoftLimit(bool enabled) {
-  // Configure the forward soft limit for elevatorMotor1
-  if (!enabled) {
-    _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = false;
-    _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = false;
-    _elevatorMotor.GetConfigurator().Apply(_motorConfig);
-  } else {
-    _motorConfig.SoftwareLimitSwitch.ForwardSoftLimitEnable = true;
-    _motorConfig.SoftwareLimitSwitch.ReverseSoftLimitEnable = true;
-    _elevatorMotor.GetConfigurator().Apply(_motorConfig);
-  }
+  _elevatorMotor->SetSoftLimitsEnabled(enabled);
 }
 
-frc2::CommandPtr SubElevator::ManualUp() {
-  return frc2::cmd::RunEnd(
+wpi::cmd::CommandPtr SubElevator::ManualUp() {
+  return wpi::cmd::RunEnd(
     [this] {
-      auto currentHeight = HeightFromRotations(_elevatorMotor.GetPosition(true).GetValue());
+      auto currentHeight = HeightFromRotations(_elevatorMotor->GetPosition());
       if (currentHeight < MAX_HEIGHT) {
-        _elevatorMotor.SetControl(ctre::phoenix6::controls::VoltageOut(1_V));
+        _elevatorMotor->SetVoltage(1_V);
       } else {
-        _elevatorMotor.StopMotor();
+        _elevatorMotor->Stop();
       }
     },
-    [this] {
-      auto targetHeight = HeightFromRotations(_elevatorMotor.GetPosition(true).GetValue());
-      _elevatorMotor.SetControl(
-        controls::PositionVoltage(RotationsFromHeight(targetHeight)).WithEnableFOC(true));
-    });
+    [this] { _elevatorMotor->SetPositionTarget(_elevatorMotor->GetPosition()); });
 }
 
-frc2::CommandPtr SubElevator::ManualDown() {
-  return frc2::cmd::RunEnd(
+wpi::cmd::CommandPtr SubElevator::ManualDown() {
+  return wpi::cmd::RunEnd(
     [this] {
-      auto currentHeight = HeightFromRotations(_elevatorMotor.GetPosition(true).GetValue());
+      auto currentHeight = HeightFromRotations(_elevatorMotor->GetPosition());
       if (currentHeight > MIN_HEIGHT + 0.1_m) {
-        _elevatorMotor.SetControl(ctre::phoenix6::controls::VoltageOut(-0.3_V));
+        _elevatorMotor->SetVoltage(-0.3_V);
       } else {
-        _elevatorMotor.StopMotor();
+        _elevatorMotor->Stop();
       }
     },
-    [this] {
-      auto targetHeight = HeightFromRotations(_elevatorMotor.GetPosition(true).GetValue());
-      _elevatorMotor.SetControl(
-        controls::PositionVoltage(RotationsFromHeight(targetHeight)).WithEnableFOC(true));
-    });
+    [this] { _elevatorMotor->SetPositionTarget(_elevatorMotor->GetPosition()); });
 }
 
 // Ptr cmd of Stop()
-frc2::CommandPtr SubElevator::ElevatorStop() {
+wpi::cmd::CommandPtr SubElevator::ElevatorStop() {
   return RunOnce([this] { Stop(); });
 }
 
@@ -150,40 +192,36 @@ bool SubElevator::HasLocalised() const {
 }
 
 bool SubElevator::IsAtTarget() {
-  units::meter_t currentHeight = HeightFromRotations(_elevatorMotor.GetPosition().GetValue());
-  units::meter_t tolerance = 0.05_m;
+  wpi::units::meter_t currentHeight = HeightFromRotations(_elevatorMotor->GetPosition());
+  wpi::units::meter_t tolerance = 0.05_m;
   return (currentHeight > _targetHeight - tolerance && currentHeight < _targetHeight + tolerance);
 }
 
 void SubElevator::SetMotorVoltageLimits12V() {
-  _motorConfig.Voltage.PeakForwardVoltage = 12_V;
-  _motorConfig.Voltage.PeakReverseVoltage = -12_V;
-  _elevatorMotor.GetConfigurator().Apply(_motorConfig);
+  _elevatorMotor->SetPeakVoltage(12_V);
 }
 
 void SubElevator::LockVoltageIfNotLocalised() {
   if (!_hasLocalised) {
-    _motorConfig.Voltage.PeakForwardVoltage = 0_V;
-    _motorConfig.Voltage.PeakReverseVoltage = 0_V;
-    _elevatorMotor.GetConfigurator().Apply(_motorConfig);
+    _elevatorMotor->SetPeakVoltage(0_V);
   }
 }
 
 // Auto elevator reset by bringing elevator to localise position then reset (can be used in tele-op)
-frc2::CommandPtr SubElevator::Localise() {
-  return frc2::cmd::RunOnce([this] {
-    EnableSoftLimit(false);      // disable soft limit (here be dragons!!)
-    SetMotorVoltageLimits12V();  // set voltage limits
-    _elevatorMotor.SetControl(
-      ctre::phoenix6::controls::VoltageOut(-1_V));  // start moving down slowly
+wpi::cmd::CommandPtr SubElevator::Localise() {
+  return wpi::cmd::RunOnce([this] {
+    EnableSoftLimit(false);            // disable soft limit (here be dragons!!)
+    SetMotorVoltageLimits12V();        // set voltage limits
+    _elevatorMotor->SetVoltage(-1_V);  // start moving down slowly
     _hasLocalised = false;
   })
-    .AndThen(frc2::cmd::WaitUntil([this] {
+    .AndThen(wpi::cmd::WaitUntil([this] {
       return GetMotorCurrent() >
              LOCALISE_CURRENT_LIMIT;  // stop moving down when current limit reached
     }))
-    .AndThen(RunOnce(
-      [this] { _elevatorMotor.SetPosition(RotationsFromHeight(MIN_HEIGHT)); }))  // set localise
+    .AndThen(RunOnce([this] {
+      _elevatorMotor->SetEncoderPosition(RotationsFromHeight(MIN_HEIGHT));
+    }))  // set localise
     .AndThen([this] {
       Stop();  // stop motors
       _hasLocalised = true;
@@ -196,28 +234,23 @@ frc2::CommandPtr SubElevator::Localise() {
 
 // Stop motor
 void SubElevator::Stop() {
-  _elevatorMotor.StopMotor();
+  _elevatorMotor->Stop();
 }
 
 void SubElevator::SetBrakeMode(bool mode) {
-  if (mode) {
-    _elevatorMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Brake);
-  } else if (!mode) {
-    _elevatorMotor.SetNeutralMode(ctre::phoenix6::signals::NeutralModeValue::Coast);
-  }
+  _elevatorMotor->SetIdleMode(mode ? devices::IdleMode::BRAKE : devices::IdleMode::COAST);
 }
 
 // This method will be called once per scheduler run
 void SubElevator::Periodic() {
-  logger::LogFalcon("Elevator/Motor1", _elevatorMotor);
   logger::Log("Elevator/Target Height", _targetHeight);
   logger::Log("Elevator/Has Localised", _hasLocalised);
 }
 
 void SubElevator::SimulationPeriodic() {
-  auto& motorState = _elevatorMotor.GetSimState();
-  _motorSim.SetInputVoltage(-motorState.GetMotorVoltage());
+  // The motor is inverted, so the sim's directions are flipped to match the mechanism.
+  _motorSim.SetInputVoltage(-_elevatorMotor->GetSimVoltage());
   _motorSim.Update(20_ms);
-  motorState.SetRawRotorPosition(-GEAR_RATIO * RotationsFromHeight(_motorSim.GetPosition()));
-  motorState.SetRotorVelocity(-GEAR_RATIO * RotationsFromMetersPerSecond(_motorSim.GetVelocity()));
+  _elevatorMotor->IterateSim(-RotationsFromMetersPerSecond(_motorSim.GetVelocity()),
+    -RotationsFromHeight(_motorSim.GetPosition()));
 }

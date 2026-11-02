@@ -4,32 +4,40 @@
 
 #pragma once
 
+#include "utilities/BotVars.h"
 #include "utilities/Logger.h"
 
-#include <frc/simulation/SingleJointedArmSim.h>
-#include <frc/system/plant/DCMotor.h>
-#include <frc/system/plant/LinearSystemId.h>
-#include <frc2/command/Commands.h>
-#include <frc2/command/SubsystemBase.h>
+#include <wpi/commands2/CommandPtr.hpp>
+#include <wpi/commands2/SubsystemBase.hpp>
+#include <wpi/math/system/DCMotor.hpp>
+#include <wpi/simulation/SingleJointedArmSim.hpp>
+#include <wpi/units/angle.hpp>
+#include <wpi/units/angular_acceleration.hpp>
+#include <wpi/units/angular_velocity.hpp>
+#include <wpi/units/current.hpp>
+#include <wpi/units/length.hpp>
+#include <wpi/units/mass.hpp>
+#include <wpi/units/moment_of_inertia.hpp>
 
-#include <ctre/phoenix6/TalonFX.hpp>
+#include <memory>
 
 #include "Constants.h"
+#include "devices/ICMotor.h"
 
-class SubArm : public frc2::SubsystemBase {
+class SubArm : public wpi::cmd::SubsystemBase {
  public:
   static SubArm& GetInstance() {
     static SubArm inst;
     return inst;
   }
 
-  SubArm();
+  explicit SubArm(botVars::Robot robot = botVars::GetRobot());
 
-  frc2::CommandPtr SetPosition(units::degree_t angle);
-  frc2::CommandPtr ManualForwards();
-  frc2::CommandPtr ManualBackwards();
+  wpi::cmd::CommandPtr SetPosition(wpi::units::degree_t angle);
+  wpi::cmd::CommandPtr ManualForwards();
+  wpi::cmd::CommandPtr ManualBackwards();
   bool IsAtTarget();
-  frc2::CommandPtr Localise();
+  wpi::cmd::CommandPtr Localise();
 
   void ToggleSoftLimit(bool enabled);
   void SetBrakeMode(bool brake);
@@ -41,36 +49,39 @@ class SubArm : public frc2::SubsystemBase {
   void Periodic() override;
   void SimulationPeriodic() override;
 
-  units::degree_t GetTargetPosition() const;
+  wpi::units::degree_t GetTargetPosition() const;
   bool HasLocalised() const;
-  static constexpr units::ampere_t LOCALISE_CURRENT_LIMIT = 8_A;
+  static constexpr wpi::units::ampere_t LOCALISE_CURRENT_LIMIT = 8_A;
 
-  static constexpr units::degree_t START_ANGLE = 0_deg;
+  static constexpr wpi::units::degree_t START_ANGLE = 0_deg;
 
-  static constexpr units::degree_t ARM_MIN_ANGLE = 0_deg;
-  static constexpr units::degree_t ARM_MAX_ANGLE = 180_deg;
+  static constexpr wpi::units::degree_t ARM_MIN_ANGLE = 0_deg;
+  static constexpr wpi::units::degree_t ARM_MAX_ANGLE = 180_deg;
+
+  // Mechanism constants
+  static constexpr double GEARING = 384.0;
+  static constexpr wpi::math::DCMotor COMP_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
+  static constexpr wpi::math::DCMotor PRACTICE_MOTOR = wpi::math::DCMotor::NeoVortex();
+
+  // motion profiling constants
+  static constexpr wpi::units::turns_per_second_t MOTIONMAGIC_VELOCITY = 0.25_tps;
+  static constexpr wpi::units::turns_per_second_squared_t MOTIONMAGIC_ACCELERATION = 3_tr_per_s_sq;
 
  private:
-  units::degree_t _currentTargetPosition = START_ANGLE;
+  wpi::units::degree_t _currentTargetPosition = START_ANGLE;
   bool _hasLocalised = false;
 
   // Components (e.g. motor controllers and sensors) should generally be
   // declared private and exposed only through public methods.
 
   // motors
-  ctre::phoenix6::configs::TalonFXConfiguration _motorConfig{};
-  ctre::phoenix6::hardware::TalonFX _armMotor{canid::ARM_MOTOR};
-
-  // motion profiling constants
-  static constexpr units::turns_per_second_t MOTIONMAGIC_VELOCITY = 0.25_tps;
-  static constexpr units::turns_per_second_squared_t MOTIONMAGIC_ACCELERATION = 3_tr_per_s_sq;
+  wpi::math::DCMotor _motorModel;
+  std::unique_ptr<devices::ICMotor> _armMotor;
 
   // simulation
-  static constexpr double GEARING = 384.0;
-  static constexpr units::meter_t ARM_LENGTH = 1_m;
-  static constexpr units::kilogram_t ARM_MASS = 1.5_kg;
-  static constexpr units::kilogram_square_meter_t MOI =
-    frc::sim::SingleJointedArmSim::EstimateMOI(ARM_LENGTH, ARM_MASS);
-  frc::sim::SingleJointedArmSim _armSim{frc::DCMotor::Falcon500FOC(2), GEARING, MOI, ARM_LENGTH,
-    ARM_MIN_ANGLE, ARM_MAX_ANGLE, true, START_ANGLE};
+  static constexpr wpi::units::meter_t ARM_LENGTH = 1_m;
+  static constexpr wpi::units::kilogram_t ARM_MASS = 1.5_kg;
+  static constexpr wpi::units::kilogram_square_meter_t MOI =
+    wpi::sim::SingleJointedArmSim::EstimateMOI(ARM_LENGTH, ARM_MASS);
+  wpi::sim::SingleJointedArmSim _armSim;
 };

@@ -4,6 +4,7 @@
 #include <wpi/telemetry/TelemetryTable.hpp>
 #include <wpi/units/math.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <rev/SparkFlex.h>
@@ -167,6 +168,15 @@ void ICSpark::UpdateLogs() {
 
 void ICSpark::SetSetpoint(double setpoint, RevControlType type, rev::spark::ClosedLoopSlot slot,
   wpi::units::volt_t arbFeedForward) {
+  if (_peakVoltage) {
+    const double peakVolts = _peakVoltage->value();
+    if (type == RevControlType::kVoltage) {
+      setpoint = std::clamp(setpoint, -peakVolts, peakVolts);
+    } else if (type == RevControlType::kDutyCycle) {
+      const double peakDutyCycle = peakVolts / _config.voltageCompensation.value();
+      setpoint = std::clamp(setpoint, -peakDutyCycle, peakDutyCycle);
+    }
+  }
   _intent = MakeIntent(setpoint, type, slot, arbFeedForward);
 
   double motorSetpoint = setpoint;
@@ -236,6 +246,7 @@ void ICSpark::ApplyConfig(const ICSparkConfig& config, const SparkEncoderPort& e
   FillIcDefaults(_config);
   FillLoggedRevDefaults(_config);
   _encoderPort = encoderPort;
+  _peakVoltage.reset();
   _tunables.CopyConfigIntoTunables();
   QueueConfigWrite(rev::ResetMode::kResetSafeParameters);
 }
@@ -272,6 +283,27 @@ void ICSpark::SetStatorCurrentLimit(wpi::units::ampere_t limit) {
   _config.smartCurrentLimit = {.stallLimit = wholeAmps, .freeLimit = wholeAmps};
   QueueConfigWrite(rev::ResetMode::kNoResetSafeParameters);
   _tunables.CopyConfigIntoTunables();
+}
+
+void ICSpark::SetSoftLimitsEnabled(bool enabled) {
+  _config.softLimit.forwardSoftLimitEnabled = enabled;
+  _config.softLimit.reverseSoftLimitEnabled = enabled;
+  QueueConfigWrite(rev::ResetMode::kNoResetSafeParameters);
+}
+
+void ICSpark::SetPeakVoltage(wpi::units::volt_t peak) {
+  _peakVoltage = peak;
+  // REV's closed loop output is a duty cycle, so the peak is converted with voltageCompensation.
+  const double peakDutyCycle = peak.value() / _config.voltageCompensation.value();
+  auto capSlot = [peakDutyCycle](auto& slot) {
+    slot.minOutput = -peakDutyCycle;
+    slot.maxOutput = peakDutyCycle;
+  };
+  capSlot(_config.closedLoop.slot0);
+  capSlot(_config.closedLoop.slot1);
+  capSlot(_config.closedLoop.slot2);
+  capSlot(_config.closedLoop.slot3);
+  QueueConfigWrite(rev::ResetMode::kNoResetSafeParameters);
 }
 
 void ICSpark::LogConfig() {

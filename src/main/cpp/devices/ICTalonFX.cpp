@@ -205,6 +205,18 @@ void ICTalonFX::SetStatorCurrentLimit(wpi::units::ampere_t limit) {
   _tunables.CopyConfigIntoTunables();
 }
 
+void ICTalonFX::SetSoftLimitsEnabled(bool enabled) {
+  _config.SoftwareLimitSwitch.ForwardSoftLimitEnable = enabled;
+  _config.SoftwareLimitSwitch.ReverseSoftLimitEnable = enabled;
+  QueueConfigWrite();
+}
+
+void ICTalonFX::SetPeakVoltage(wpi::units::volt_t peak) {
+  _config.Voltage.PeakForwardVoltage = peak;
+  _config.Voltage.PeakReverseVoltage = -peak;
+  QueueConfigWrite();
+}
+
 void ICTalonFX::QueueConfigWrite() {
   LogConfig();
   // Talons don't have the concept of a "reset" for config writes, so we ignore the reset argument
@@ -261,6 +273,8 @@ void ICTalonFX::LogConfig() {
   log("SoftwareLimitSwitch/ForwardSoftLimitThreshold", softLimits.ForwardSoftLimitThreshold);
   log("SoftwareLimitSwitch/ReverseSoftLimitEnable", softLimits.ReverseSoftLimitEnable);
   log("SoftwareLimitSwitch/ReverseSoftLimitThreshold", softLimits.ReverseSoftLimitThreshold);
+  log("Voltage/PeakForwardVoltage", _config.Voltage.PeakForwardVoltage);
+  log("Voltage/PeakReverseVoltage", _config.Voltage.PeakReverseVoltage);
 }
 
 void ICTalonFX::ApplyTunes() {
