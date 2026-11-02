@@ -84,10 +84,11 @@ void FillPositionSlot(const ICSparkConfig::ClosedLoop::PositionSlot& from,
   if (feedForward.kCos) {
     to.feedForward.kCos(*feedForward.kCos, slot);
   }
-  if (feedForward.kCosRatio) {
+  if (feedForward.kCos || feedForward.kCosRatio) {
     // REV multiplies the position by this to get the arm's rotations. The position is now in
-    // motor turns, so the ratio divides by the gearing.
-    to.feedForward.kCosRatio(*feedForward.kCosRatio / gearRatio, slot);
+    // motor turns, so the ratio divides by the gearing. REV's default of 1 would only be right
+    // with no gearing, so kCos always sends the ratio.
+    to.feedForward.kCosRatio(feedForward.kCosRatio.value_or(1.0) / gearRatio, slot);
   }
 
   const auto& maxMotion = from.maxMotion;
