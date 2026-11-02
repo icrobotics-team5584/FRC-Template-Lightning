@@ -108,7 +108,7 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   // Telemetry
   wpi::telemetry::TelemetryTable& _telemetry = wpi::telemetry::GetTable("Drivebase");
 
-  // Tunables. Angles and angular velocities show in radians on the dashboard.
+  // Tunables
   ICTunableTable _tunables{"Drivebase/tunable"};
   wpi::tunables::TunableDouble _joystickDeadband =
     _tunables.Add("joystickDeadband", drivebaseConfig::JOYSTICK_DEADBAND);

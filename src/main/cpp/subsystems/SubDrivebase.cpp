@@ -165,8 +165,7 @@ void SubDrivebase::Drive(wpi::math::ChassisVelocities velocities, bool fieldRela
   auto [flYForce, frYForce, blYForce, brYForce] = yForceFeedforwards.value_or(defaults);
 
   // Sending targets to modules
-  _telemetry.Log(
-    "desiredModuleVelocities", std::span<const wpi::math::SwerveModuleVelocity>{moduleVelocities});
+  _telemetry.Log("desiredModuleVelocities", moduleVelocities);
   auto [fl, fr, bl, br] = moduleVelocities;
   _frontLeft.SetDesiredVelocity(fl, flXForce, flYForce);
   _frontRight.SetDesiredVelocity(fr, frXForce, frYForce);
@@ -416,7 +415,7 @@ wpi::math::ChassisVelocities SubDrivebase::CalcJoystickVelocities(
   scaling.Log("rawTranslationY", rawTranslationY);
   scaling.Log("rawTranslationX", rawTranslationX);
   scaling.Log("rawTranslationR", rawTranslationR);
-  scaling.Log("translationTheta", wpi::units::degree_t{wpi::units::radian_t{translationTheta}});
+  scaling.Log("translationTheta", wpi::units::radian_t{translationTheta});
   scaling.Log("scaledTranslationR", scaledTranslationR);
   scaling.Log("scaledTranslationY", scaledTranslationY);
   scaling.Log("scaledTranslationX", scaledTranslationX);

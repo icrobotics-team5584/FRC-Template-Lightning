@@ -26,7 +26,6 @@
 // One swerve module: a drive motor, a turn motor and a CANcoder for the absolute wheel angle.
 class SwerveModule {
  public:
-  // name is the module's corner, eg FrontLeft. The module logs under Drivebase/<name>.
   SwerveModule(std::string_view name, wpi::CANPort canPort, int canDriveMotorID, int canTurnMotorID,
     int canTurnEncoderID, wpi::units::turn_t cancoderMagOffset,
     botVars::Robot robot = botVars::GetRobot());
