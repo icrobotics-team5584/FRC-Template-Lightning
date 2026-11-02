@@ -16,6 +16,16 @@
 
 namespace {
 
+ctre::phoenix6::configs::CANcoderConfiguration MakeTurnEncoderConfig(
+  wpi::units::turn_t magnetOffset) {
+  ctre::phoenix6::configs::CANcoderConfiguration config;
+  config.MagnetSensor.AbsoluteSensorDiscontinuityPoint = 1_tr;
+  config.MagnetSensor.SensorDirection =
+    ctre::phoenix6::signals::SensorDirectionValue::CounterClockwise_Positive;
+  config.MagnetSensor.MagnetOffset = magnetOffset;
+  return config;
+}
+
 ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenTurnConfig() {
   ctre::phoenix6::configs::TalonFXConfiguration config;
   config.Feedback.SensorToMechanismRatio = SwerveModule::TURNING_GEAR_RATIO;
@@ -82,7 +92,8 @@ SwerveModule::SwerveModule(std::string_view name, wpi::CANPort canPort, int canD
     _turnMotorModel(robot == botVars::COMP ? COMP_TURN_MOTOR : PRACTICE_TURN_MOTOR),
     _wheelRadius(robot == botVars::COMP ? COMP_WHEEL_RADIUS : PRACTICE_WHEEL_RADIUS),
     _wheelCircumference(2 * std::numbers::pi * _wheelRadius),
-    _cancoder(canTurnEncoderID, canPort),
+    _turnEncoder("Drivebase/" + std::string(name) + "/TurnEncoder", canPort, canTurnEncoderID,
+      MakeTurnEncoderConfig(cancoderMagOffset)),
     _telemetry(wpi::telemetry::GetTable("Drivebase/" + std::string(name))),
     _turnSim(wpi::math::Models::SingleJointedArmFromPhysicalConstants(
                _turnMotorModel, 0.004_kg_sq_m, TURNING_GEAR_RATIO),
@@ -103,14 +114,7 @@ SwerveModule::SwerveModule(std::string_view name, wpi::CANPort canPort, int canD
       driveLogPath, canPort, canDriveMotorID, MakeNeoDriveConfig(), PRACTICE_DRIVE_MOTOR);
   }
 
-  // Config CANCoder
-  using namespace ctre::phoenix6::signals;
-  _cancoderConfig.MagnetSensor.AbsoluteSensorDiscontinuityPoint = 1_tr;
-  _cancoderConfig.MagnetSensor.SensorDirection = SensorDirectionValue::CounterClockwise_Positive;
-  _cancoderConfig.MagnetSensor.MagnetOffset = cancoderMagOffset;
-  _cancoder.GetConfigurator().Apply(_cancoderConfig);
-  _telemetry.Log("TurnEncoder/magOffset", cancoderMagOffset);
-
+  // Every device has its config and a fresh reading by now, so the encoder angle is safe to copy.
   SyncSensors();
 }
 
@@ -145,10 +149,6 @@ wpi::math::SwerveModulePosition SwerveModule::GetPosition() {
 }
 
 void SwerveModule::Log() {
-  _telemetry.Log("TurnEncoder/absPosition", _cancoder.GetAbsolutePosition().GetValue());
-  _telemetry.Log("TurnEncoder/supplyVoltage", _cancoder.GetSupplyVoltage().GetValue());
-  _telemetry.Log("TurnEncoder/magnetHealth", _cancoder.GetMagnetHealth().GetValue().ToString());
-  _telemetry.Log("TurnEncoder/velocity", _cancoder.GetVelocity().GetValue());
   _telemetry.Log("drivenRotations", GetDrivenRotations());
 }
 
@@ -162,7 +162,7 @@ wpi::math::Rotation2d SwerveModule::GetDesiredAngle() {
 }
 
 wpi::math::Rotation2d SwerveModule::GetCanCoderAngle() {
-  wpi::units::radian_t angle = _cancoder.GetAbsolutePosition().GetValue();
+  wpi::units::radian_t angle = _turnEncoder.GetAbsolutePosition();
   return angle;
 }
 
@@ -232,7 +232,7 @@ void SwerveModule::SetBreakMode(bool enableBreakMode) {
 }
 
 void SwerveModule::SyncSensors() {
-  _turnMotor->SetEncoderPosition(_cancoder.GetAbsolutePosition().GetValue());
+  _turnMotor->SetEncoderPosition(_turnEncoder.GetAbsolutePosition());
 }
 
 void SwerveModule::UpdateSim(wpi::units::second_t deltaTime) {
@@ -243,4 +243,5 @@ void SwerveModule::UpdateSim(wpi::units::second_t deltaTime) {
   _turnSim.SetInputVoltage(_turnMotor->GetSimVoltage());
   _turnSim.Update(deltaTime);
   _turnMotor->IterateSim(_turnSim.GetAngularVelocity(), _turnSim.GetAngularPosition());
+  _turnEncoder.IterateSim(_turnSim.GetAngularVelocity(), _turnSim.GetAngularPosition());
 }
