@@ -1,7 +1,3 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #include "subsystems/SubShooter.h"
 
 #include <wpi/math/system/Models.hpp>
@@ -51,7 +47,6 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
   base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kCoast;
 
   // Current limits
-  // A SPARK only limits the motor's current, which matches the TalonFX's stator limit.
   base.smartCurrentLimit = {.stallLimit = 80_A};
 
   // Gear ratio
@@ -78,7 +73,7 @@ void SubShooter::Periodic() {
 void SubShooter::SimulationPeriodic() {
   _flywheelSim.SetInputVoltage(_shooterMotor->GetSimVoltage());
   _flywheelSim.Update(20_ms);
-  // A flywheel sim only tracks velocity, so the position is moved on by one loop's travel.
+  // A flywheel sim only tracks velocity, so the position is estimated from velocity.
   wpi::units::turns_per_second_t velocity = _flywheelSim.GetAngularVelocity();
   _shooterMotor->IterateSim(velocity, _shooterMotor->GetPosition() + velocity * 20_ms);
 }

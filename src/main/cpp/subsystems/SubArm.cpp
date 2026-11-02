@@ -1,7 +1,3 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #include "subsystems/SubArm.h"
 
 #include <wpi/commands2/Commands.hpp>
@@ -68,7 +64,6 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
   base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;
 
   // Current and soft limits
-  // A SPARK only limits the motor's current, which matches the TalonFX's stator limit.
   base.smartCurrentLimit = {.stallLimit = 80_A};
   base.softLimit = {
     .forwardSoftLimit = SubArm::MAX_ANGLE,
@@ -111,9 +106,9 @@ void SubArm::SimulationPeriodic() {
 }
 
 wpi::cmd::CommandPtr SubArm::SetTarget(const std::function<wpi::units::degree_t()>& angle) {
-  return Run([this, angle] {
+  return RunOnce([this, angle] {
     _armMotor->SetProfiledPositionTarget(std::clamp(angle(), MIN_ANGLE, MAX_ANGLE));
-  });
+  }).AndThen(Idle());
 }
 
 wpi::cmd::CommandPtr SubArm::SetTarget(wpi::units::degree_t angle) {
@@ -154,7 +149,6 @@ wpi::cmd::CommandPtr SubArm::Localise() {
   })
     // The arm is still speeding up at first, so wait before checking whether it has stopped.
     .AndThen(wpi::cmd::Wait(GRACE_TIME))
-    // The arm has reached its lower hard stop once it stops moving.
     .AndThen(wpi::cmd::WaitUntil(
       [this] { return wpi::units::math::abs(_armMotor->GetVelocity()) < STALL_VELOCITY; }))
     .AndThen([this] {
@@ -181,5 +175,4 @@ bool SubArm::HasLocalised() const {
 
 void SubArm::SetBrakeMode(bool brake) {
   _armMotor->SetIdleMode(brake ? devices::IdleMode::BRAKE : devices::IdleMode::COAST);
-  _telemetry.Log("brakeMode", brake);
 }

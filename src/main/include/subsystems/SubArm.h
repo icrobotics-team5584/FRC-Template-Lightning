@@ -1,7 +1,3 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #pragma once
 
 #include "utilities/BotVars.h"
@@ -37,27 +33,21 @@ class SubArm : public wpi::cmd::SubsystemBase {
 
   explicit SubArm(botVars::Robot robot = botVars::GetRobot());
 
-  // Moves the arm to this angle, clamped to the arm's limits. Does nothing until localised.
-  // Never ends, so the command group decides when to move on, eg with IsAtTarget.
+  // Commands
   wpi::cmd::CommandPtr SetTarget(wpi::units::degree_t angle);
-  // Same as above, but checks the angle again every loop, eg to follow the distance to a target.
   wpi::cmd::CommandPtr SetTarget(const std::function<wpi::units::degree_t()>& angle);
-  // Moves the arm at this voltage, on top of the voltage that holds it against gravity. Positive
-  // volts move it forwards. Stops at the arm's limits, and holds position when the command ends.
   wpi::cmd::CommandPtr Jog(wpi::units::volt_t volts);
-  // Stops driving the motor, so only brake mode holds the arm up. Never ends.
   wpi::cmd::CommandPtr Stop();
-  // Drives the arm down to its lower hard stop and zeroes the encoder there. The arm can't move
-  // until this has finished. Gives up and stays locked if the hard stop isn't found in time.
   wpi::cmd::CommandPtr Localise();
 
-  // True when the arm is within tolerance of the SetTarget angle. False while jogging or stopped.
+  // Getters
   bool IsAtTarget() const;
   bool HasLocalised() const;
 
-  // Chooses whether the motor brakes or coasts when it isn't being driven.
+  // Setters
   void SetBrakeMode(bool brake);
 
+  // Periodics
   void Periodic() override;
   void SimulationPeriodic() override;
 

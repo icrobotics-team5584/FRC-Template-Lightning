@@ -1,7 +1,3 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #pragma once
 
 #include "utilities/BotVars.h"
@@ -39,27 +35,18 @@ class SubElevator : public wpi::cmd::SubsystemBase {
 
   explicit SubElevator(botVars::Robot robot = botVars::GetRobot());
 
-  // Moves the elevator to this height, clamped to the elevator's limits. Does nothing until
-  // localised. Never ends, so the command group decides when to move on, eg with IsAtTarget.
+  // Commands
   wpi::cmd::CommandPtr SetTarget(wpi::units::meter_t height);
-  // Same as above, but checks the height again every loop, eg to follow the distance to a target.
   wpi::cmd::CommandPtr SetTarget(const std::function<wpi::units::meter_t()>& height);
-  // Moves the elevator at this voltage, on top of the voltage that holds it against gravity.
-  // Positive volts move it up. Stops at the elevator's limits, and holds position when the command
-  // ends.
   wpi::cmd::CommandPtr Jog(wpi::units::volt_t volts);
-  // Stops driving the motor, so only brake mode holds the elevator up. Never ends.
   wpi::cmd::CommandPtr Stop();
-  // Drives the elevator down to the bottom and zeroes the encoder there. The elevator can't move
-  // until this has finished. Gives up and stays locked if the bottom isn't found in time.
   wpi::cmd::CommandPtr Localise();
 
-  // True when the elevator is within tolerance of the SetTarget height. False while jogging or
-  // stopped.
+  // Getters
   bool IsAtTarget() const;
   bool HasLocalised() const;
 
-  // Chooses whether the motor brakes or coasts when it isn't being driven.
+  // Setters
   void SetBrakeMode(bool brake);
 
   // Convert between carriage height and drum turns.
@@ -70,6 +57,7 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   static wpi::units::turns_per_second_squared_t RotationsFromMetersPerSecondSquared(
     wpi::units::meters_per_second_squared_t acceleration);
 
+  // Periodics
   void Periodic() override;
   void SimulationPeriodic() override;
 
@@ -82,9 +70,7 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   static constexpr double GEAR_RATIO = 5.0;
   static constexpr wpi::math::DCMotor COMP_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
   static constexpr wpi::math::DCMotor PRACTICE_MOTOR = wpi::math::DCMotor::NeoVortex();
-  // The carriage of a two-stage elevator moves twice as far as the rope, so the effective drum
-  // radius is double the real one.
-  static constexpr wpi::units::meter_t DRUM_RADIUS = 1.84_cm * 2;
+  static constexpr wpi::units::meter_t DRUM_RADIUS = 1.84_cm;
   static constexpr wpi::units::meter_t DRUM_CIRCUMFERENCE = DRUM_RADIUS * 2 * std::numbers::pi;
 
   // Motion profile constants

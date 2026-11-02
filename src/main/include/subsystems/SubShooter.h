@@ -1,7 +1,3 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #pragma once
 
 #include "utilities/BotVars.h"
@@ -32,17 +28,15 @@ class SubShooter : public wpi::cmd::SubsystemBase {
 
   explicit SubShooter(botVars::Robot robot = botVars::GetRobot());
 
-  // Spins the flywheel at this speed, and lets it coast to a stop when the command ends. Never
-  // ends, so the command group decides when to move on, eg with IsAtTarget.
+  // Commands
   wpi::cmd::CommandPtr SetTarget(wpi::units::turns_per_second_t speed);
-  // Same as above, but checks the speed again every loop, eg to follow the distance to a target.
   wpi::cmd::CommandPtr SetTarget(const std::function<wpi::units::turns_per_second_t()>& speed);
-  // Lets the flywheel coast to a stop. Never ends.
   wpi::cmd::CommandPtr Stop();
 
-  // True when the flywheel is within tolerance of the SetTarget speed. False while stopped.
+  // Getters
   bool IsAtTarget() const;
 
+  // Periodics
   void Periodic() override;
   void SimulationPeriodic() override;
 

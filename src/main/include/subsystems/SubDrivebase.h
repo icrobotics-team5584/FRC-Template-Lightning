@@ -25,7 +25,6 @@
 
 class SubDrivebase : public wpi::cmd::SubsystemBase {
  public:
-  // Constructor and instance
   SubDrivebase();
 
   static SubDrivebase& GetInstance() {
@@ -33,7 +32,7 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
     return inst;
   }
 
-  // Instantaneous functions
+  // Periodics
   void Periodic() override;
   void SimulationPeriodic() override;
 

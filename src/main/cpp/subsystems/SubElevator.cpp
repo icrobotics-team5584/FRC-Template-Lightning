@@ -1,7 +1,3 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #include "subsystems/SubElevator.h"
 
 #include <wpi/commands2/Commands.hpp>
@@ -72,7 +68,6 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
   base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;
 
   // Current and soft limits
-  // A SPARK only limits the motor's current, which matches the TalonFX's stator limit.
   base.smartCurrentLimit = {.stallLimit = 80_A};
   base.softLimit = {
     .forwardSoftLimit = SubElevator::RotationsFromHeight(SubElevator::MAX_HEIGHT),
@@ -101,8 +96,6 @@ SubElevator::SubElevator(botVars::Robot robot)
         ? devices::MakeMotor("Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeKrakenConfig())
         : devices::MakeMotor("Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeVortexConfig(),
             PRACTICE_MOTOR)),
-    // The sim models a single stage. Giving it the effective drum radius makes its heights match
-    // the real two-stage elevator.
     _elevatorSim(wpi::math::Models::ElevatorFromPhysicalConstants(
                    _motorModel, CARRIAGE_MASS, DRUM_RADIUS, GEAR_RATIO),
       _motorModel.WithReduction(GEAR_RATIO), MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT) {
@@ -123,10 +116,10 @@ void SubElevator::SimulationPeriodic() {
 }
 
 wpi::cmd::CommandPtr SubElevator::SetTarget(const std::function<wpi::units::meter_t()>& height) {
-  return Run([this, height] {
+  return RunOnce([this, height] {
     wpi::units::meter_t clampedHeight = std::clamp(height(), MIN_HEIGHT, MAX_HEIGHT);
     _elevatorMotor->SetProfiledPositionTarget(RotationsFromHeight(clampedHeight));
-  });
+  }).AndThen(Idle());
 }
 
 wpi::cmd::CommandPtr SubElevator::SetTarget(wpi::units::meter_t height) {
@@ -167,7 +160,6 @@ wpi::cmd::CommandPtr SubElevator::Localise() {
   })
     // The elevator is still speeding up at first, so wait before checking whether it has stopped.
     .AndThen(wpi::cmd::Wait(GRACE_TIME))
-    // The elevator has reached the bottom once it stops moving.
     .AndThen(wpi::cmd::WaitUntil([this] {
       return wpi::units::math::abs(_elevatorMotor->GetVelocity()) <
              RotationsFromMetersPerSecond(STALL_VELOCITY);
@@ -196,7 +188,6 @@ bool SubElevator::HasLocalised() const {
 
 void SubElevator::SetBrakeMode(bool brake) {
   _elevatorMotor->SetIdleMode(brake ? devices::IdleMode::BRAKE : devices::IdleMode::COAST);
-  _telemetry.Log("brakeMode", brake);
 }
 
 wpi::units::turn_t SubElevator::RotationsFromHeight(wpi::units::meter_t height) {
