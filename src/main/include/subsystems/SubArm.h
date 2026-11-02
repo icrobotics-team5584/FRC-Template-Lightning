@@ -21,6 +21,7 @@
 #include <wpi/units/length.hpp>
 #include <wpi/units/mass.hpp>
 #include <wpi/units/moment_of_inertia.hpp>
+#include <wpi/units/voltage.hpp>
 
 #include <memory>
 
@@ -37,8 +38,9 @@ class SubArm : public wpi::cmd::SubsystemBase {
   explicit SubArm(botVars::Robot robot = botVars::GetRobot());
 
   wpi::cmd::CommandPtr SetPosition(wpi::units::degree_t angle);
-  wpi::cmd::CommandPtr ManualForwards();
-  wpi::cmd::CommandPtr ManualBackwards();
+  // Moves the arm at this voltage, on top of the voltage that holds it against gravity. Positive
+  // volts move it forwards. Stops at the arm's limits, and holds position when the command ends.
+  wpi::cmd::CommandPtr Jog(wpi::units::volt_t volts);
   bool IsAtTarget();
   wpi::cmd::CommandPtr Localise();
 

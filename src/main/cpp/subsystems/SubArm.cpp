@@ -132,29 +132,17 @@ wpi::cmd::CommandPtr SubArm::SetPosition(wpi::units::degree_t angle) {
   });
 }
 
-wpi::cmd::CommandPtr SubArm::ManualForwards() {
+wpi::cmd::CommandPtr SubArm::Jog(wpi::units::volt_t volts) {
   return wpi::cmd::RunEnd(
-    [this] {
+    [this, volts] {
       wpi::units::degree_t currentPosition = _armMotor->GetPosition();
       wpi::units::volt_t gravityVoltage = wpi::units::math::cos(currentPosition) * KG * 1_V;
-      if (currentPosition < ARM_MAX_ANGLE) {
-        _armMotor->SetVoltage(gravityVoltage + 3_V);
-      } else {
+      bool isAtLimit = (volts > 0_V && currentPosition >= ARM_MAX_ANGLE) ||
+                       (volts < 0_V && currentPosition <= ARM_MIN_ANGLE);
+      if (isAtLimit) {
         _armMotor->Stop();
-      }
-    },
-    [this] { _armMotor->SetPositionTarget(_armMotor->GetPosition()); });
-}
-
-wpi::cmd::CommandPtr SubArm::ManualBackwards() {
-  return wpi::cmd::RunEnd(
-    [this] {
-      wpi::units::degree_t currentPosition = _armMotor->GetPosition();
-      wpi::units::volt_t gravityVoltage = wpi::units::math::cos(currentPosition) * KG * 1_V;
-      if (currentPosition > ARM_MIN_ANGLE) {
-        _armMotor->SetVoltage(gravityVoltage - 3_V);
       } else {
-        _armMotor->Stop();
+        _armMotor->SetVoltage(gravityVoltage + volts);
       }
     },
     [this] { _armMotor->SetPositionTarget(_armMotor->GetPosition()); });
