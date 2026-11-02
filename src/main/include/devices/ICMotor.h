@@ -53,6 +53,12 @@ class ICMotor : public Device {
   virtual void SetProfiledVelocityTarget(
     wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward = 0_V) = 0;
 
+  // Stops the motor and ignores every control request until Unlock, eg to keep a mechanism still
+  // until it has localised. Stop, encoder and config calls still work while locked.
+  void Lock();
+  void Unlock();
+  bool IsLocked() const { return _locked; }
+
   // True when the mechanism reached the goal, not an intermediate profile point.
   virtual bool OnPosTarget(wpi::units::turn_t tolerance) const = 0;
   virtual bool OnVelTarget(wpi::units::turns_per_second_t tolerance) const = 0;
@@ -64,9 +70,6 @@ class ICMotor : public Device {
   virtual void SetStatorCurrentLimit(wpi::units::ampere_t limit) = 0;
   // Turns both soft limits on or off, keeping the thresholds from the vendor config.
   virtual void SetSoftLimitsEnabled(bool enabled) = 0;
-  // Caps the output voltage to between -peak and +peak in every control mode. 0V stops the motor
-  // from moving at all. Applying a whole new config replaces this.
-  virtual void SetPeakVoltage(wpi::units::volt_t peak) = 0;
 
   // Reads come from the logged report, never straight off the hardware.
   virtual wpi::units::turn_t GetPosition() const = 0;
@@ -101,6 +104,7 @@ class ICMotor : public Device {
 
  private:
   wpi::util::Alert _emptySlotAlert;
+  bool _locked = false;
 };
 
 // Builds the controller named by the config type

@@ -46,7 +46,6 @@ class SubArm : public wpi::cmd::SubsystemBase {
 
   void ToggleSoftLimit(bool enabled);
   void SetBrakeMode(bool brake);
-  void ToggleVoltageLock(bool enabled);
 
   /**
    * Will be called periodically whenever the CommandScheduler runs.

@@ -115,7 +115,7 @@ SubElevator::SubElevator(botVars::Robot robot)
                 GEAR_RATIO),
       _motorModel.WithReduction(GEAR_RATIO), MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT) {
   // The elevator can't move until it has localised.
-  LockVoltageIfNotLocalised();
+  _elevatorMotor->Lock();
 }
 
 wpi::cmd::CommandPtr SubElevator::CmdElevatorToPosition(
@@ -197,21 +197,11 @@ bool SubElevator::IsAtTarget() {
   return (currentHeight > _targetHeight - tolerance && currentHeight < _targetHeight + tolerance);
 }
 
-void SubElevator::SetMotorVoltageLimits12V() {
-  _elevatorMotor->SetPeakVoltage(12_V);
-}
-
-void SubElevator::LockVoltageIfNotLocalised() {
-  if (!_hasLocalised) {
-    _elevatorMotor->SetPeakVoltage(0_V);
-  }
-}
-
 // Auto elevator reset by bringing elevator to localise position then reset (can be used in tele-op)
 wpi::cmd::CommandPtr SubElevator::Localise() {
   return wpi::cmd::RunOnce([this] {
     EnableSoftLimit(false);            // disable soft limit (here be dragons!!)
-    SetMotorVoltageLimits12V();        // set voltage limits
+    _elevatorMotor->Unlock();          // let the motor move
     _elevatorMotor->SetVoltage(-1_V);  // start moving down slowly
     _hasLocalised = false;
   })
@@ -228,7 +218,9 @@ wpi::cmd::CommandPtr SubElevator::Localise() {
     })
     .FinallyDo([this] {
       EnableSoftLimit(true);  // re-enable soft limit
-      LockVoltageIfNotLocalised();
+      if (!_hasLocalised) {
+        _elevatorMotor->Lock();  // re-lock the motor if reset fails
+      }
     });
 }
 

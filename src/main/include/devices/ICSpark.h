@@ -39,9 +39,6 @@ class ICSpark : public ICMotor {
   // Set the stator current limit in amperes. REV only accepts whole amperes (no decimals).
   void SetStatorCurrentLimit(wpi::units::ampere_t limit) override;
   void SetSoftLimitsEnabled(bool enabled) override;
-  // REV has no peak voltage setting, so this replaces every slot's minOutput and maxOutput to cap
-  // closed loop output, and clamps open loop requests before they are sent.
-  void SetPeakVoltage(wpi::units::volt_t peak) override;
 
   wpi::units::turn_t GetPosition() const override;
   wpi::units::turns_per_second_t GetVelocity() const override;
@@ -52,7 +49,7 @@ class ICSpark : public ICMotor {
   wpi::units::volt_t GetSimVoltage() override;
   void IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) override;
 
-  // Send any REV setpoint.
+  // Send any REV setpoint. While locked, stops the motor instead.
   // Position and velocity are in mechanism turns and turns per second.
   // Use slot 0 or 2 for position control and 1 or 3 for velocity control, as the config's gains
   // for each slot are converted for that kind of control.
@@ -94,8 +91,6 @@ class ICSpark : public ICMotor {
   // The applied config, with IC's defaults filled in.
   ICSparkConfig _config;
   SparkEncoderPort _encoderPort;
-  // Set by SetPeakVoltage. Open loop requests are clamped to it. Empty means no cap.
-  std::optional<wpi::units::volt_t> _peakVoltage;
 
   SparkReport _report{};
   SparkIntent _intent{};

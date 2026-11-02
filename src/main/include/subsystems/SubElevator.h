@@ -55,8 +55,6 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   bool IsAtTarget();
   bool HasLocalised() const;
 
-  void SetMotorVoltageLimits12V();
-  void LockVoltageIfNotLocalised();
   void SetBrakeMode(bool mode);
 
   void Stop();

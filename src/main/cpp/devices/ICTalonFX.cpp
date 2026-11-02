@@ -124,6 +124,7 @@ void ICTalonFX::ReplayReport() {
 void ICTalonFX::UpdateLogs() {
   _telemetryTable.Log("report", _report);
   _telemetryTable.Log("intent", _intent);
+  _telemetryTable.Log("locked", IsLocked());
   _configWriter.UpdateLogs();
   UpdateEmptySlotAlert(_intent.common, IsSlotEmpty(_config, _intent.common.slot));
 }
@@ -211,12 +212,6 @@ void ICTalonFX::SetSoftLimitsEnabled(bool enabled) {
   QueueConfigWrite();
 }
 
-void ICTalonFX::SetPeakVoltage(wpi::units::volt_t peak) {
-  _config.Voltage.PeakForwardVoltage = peak;
-  _config.Voltage.PeakReverseVoltage = -peak;
-  QueueConfigWrite();
-}
-
 void ICTalonFX::QueueConfigWrite() {
   LogConfig();
   // Talons don't have the concept of a "reset" for config writes, so we ignore the reset argument
@@ -273,8 +268,6 @@ void ICTalonFX::LogConfig() {
   log("SoftwareLimitSwitch/ForwardSoftLimitThreshold", softLimits.ForwardSoftLimitThreshold);
   log("SoftwareLimitSwitch/ReverseSoftLimitEnable", softLimits.ReverseSoftLimitEnable);
   log("SoftwareLimitSwitch/ReverseSoftLimitThreshold", softLimits.ReverseSoftLimitThreshold);
-  log("Voltage/PeakForwardVoltage", _config.Voltage.PeakForwardVoltage);
-  log("Voltage/PeakReverseVoltage", _config.Voltage.PeakReverseVoltage);
 }
 
 void ICTalonFX::ApplyTunes() {

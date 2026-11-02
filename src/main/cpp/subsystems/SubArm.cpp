@@ -106,7 +106,7 @@ SubArm::SubArm(botVars::Robot robot)
     _armSim(
       _motorModel, GEARING, MOI, ARM_LENGTH, ARM_MIN_ANGLE, ARM_MAX_ANGLE, true, START_ANGLE) {
   // The arm can't move until it has localised.
-  ToggleVoltageLock(true);
+  _armMotor->Lock();
 }
 
 // This method will be called once per scheduler run
@@ -172,15 +172,11 @@ void SubArm::SetBrakeMode(bool brake) {
   _telemetry.Log("brakeMode", brake);
 }
 
-void SubArm::ToggleVoltageLock(bool enabled) {
-  _armMotor->SetPeakVoltage(enabled ? 0_V : 12_V);
-}
-
 wpi::cmd::CommandPtr SubArm::Localise() {
   return wpi::cmd::RunOnce([this] {
     _hasLocalised = false;
     ToggleSoftLimit(false);       // disable soft limit (here be dragons!!)
-    ToggleVoltageLock(false);     // disable voltage stop (limit up to 12V)
+    _armMotor->Unlock();          // let the motor move
     _armMotor->SetVoltage(-2_V);  // start moving arm down slowly
   })
     .AndThen(wpi::cmd::WaitUntil([this] {
@@ -195,7 +191,7 @@ wpi::cmd::CommandPtr SubArm::Localise() {
     .FinallyDo([this] {
       ToggleSoftLimit(true);  // re-enable soft limit
       if (!_hasLocalised) {
-        ToggleVoltageLock(true);  // re-enable voltage lock if reset fails
+        _armMotor->Lock();  // re-lock the motor if reset fails
       }
     });
 }

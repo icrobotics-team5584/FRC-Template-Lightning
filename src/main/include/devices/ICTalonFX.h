@@ -43,7 +43,6 @@ class ICTalonFX : public ICMotor {
   void SetIdleMode(IdleMode mode) override;
   void SetStatorCurrentLimit(wpi::units::ampere_t limit) override;
   void SetSoftLimitsEnabled(bool enabled) override;
-  void SetPeakVoltage(wpi::units::volt_t peak) override;
 
   wpi::units::turn_t GetPosition() const override;
   wpi::units::turns_per_second_t GetVelocity() const override;
@@ -55,10 +54,16 @@ class ICTalonFX : public ICMotor {
   wpi::units::volt_t GetSimVoltage() override;
   void IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) override;
 
-  // Send any Phoenix control request.
+  // Send any Phoenix control request. While locked, sends neutral instead.
   template <typename T>
     requires std::derived_from<T, ctre::phoenix6::controls::ControlRequest>
   void SetControl(const T& request) {
+    if (IsLocked()) {
+      const ctre::phoenix6::controls::NeutralOut neutral{};
+      _intent = MakeIntent(neutral);
+      _talon.SetControl(neutral);
+      return;
+    }
     _intent = MakeIntent(request);
     _talon.SetControl(request);
   }
