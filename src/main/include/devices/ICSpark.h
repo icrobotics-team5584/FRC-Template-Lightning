@@ -38,6 +38,7 @@ class ICSpark : public ICMotor {
   void SetIdleMode(IdleMode mode) override;
   // Set the stator current limit in amperes. REV only accepts whole amperes (no decimals).
   void SetStatorCurrentLimit(wpi::units::ampere_t limit) override;
+  void SetSoftLimitsEnabled(bool enabled) override;
 
   wpi::units::turn_t GetPosition() const override;
   wpi::units::turns_per_second_t GetVelocity() const override;
@@ -48,7 +49,7 @@ class ICSpark : public ICMotor {
   wpi::units::volt_t GetSimVoltage() override;
   void IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) override;
 
-  // Send any REV setpoint.
+  // Send any REV setpoint. While locked, stops the motor instead.
   // Position and velocity are in mechanism turns and turns per second.
   // Use slot 0 or 2 for position control and 1 or 3 for velocity control, as the config's gains
   // for each slot are converted for that kind of control.

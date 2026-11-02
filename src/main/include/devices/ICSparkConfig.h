@@ -61,7 +61,7 @@ struct ICSparkConfig {
         // Use one of kG (elevator) or kCos (arm).
         std::optional<double> kG;
         std::optional<double> kCos;
-        // Arm turns per mechanism turn.
+        // Arm turns per mechanism turn. Defaults to 1 when kCos is set.
         // CONVERTED TO MOTOR UNITS, LIKE kV.
         std::optional<double> kCosRatio;
       };

@@ -52,8 +52,6 @@ void SubDrivebase::SimulationPeriodic() {
 // Commands
 
 void SubDrivebase::Log() {
-  _telemetry.Log("coastButton", CheckCoastButton().Get());
-
   // Gyro
   _telemetry.Log("Gyro/roll", GetRoll());
   _telemetry.Log("Gyro/pitch", GetPitch());
@@ -137,6 +135,7 @@ void SubDrivebase::SetBrakeMode(bool mode) {
   _frontRight.SetBreakMode(mode);
   _backLeft.SetBreakMode(mode);
   _backRight.SetBreakMode(mode);
+  _telemetry.Log("brakeMode", mode);
 }
 
 void SubDrivebase::Drive(wpi::math::ChassisVelocities velocities, bool fieldRelative,
@@ -248,10 +247,6 @@ wpi::units::degrees_per_second_t SubDrivebase::GetDesiredAngularVelocity() {
     _frontRight.GetDesiredVelocity(), _backLeft.GetDesiredVelocity(),
     _backRight.GetDesiredVelocity());
   return velocities.omega;
-}
-
-wpi::cmd::Trigger SubDrivebase::CheckCoastButton() {
-  return wpi::cmd::Trigger{[this] { return !_toggleBrakeCoast.Get(); }};
 }
 
 wpi::units::turns_per_second_t SubDrivebase::CalcRotateSpeed(

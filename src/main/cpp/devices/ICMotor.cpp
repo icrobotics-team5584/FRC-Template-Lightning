@@ -22,6 +22,15 @@ ICMotor::~ICMotor() {
   registry::ReleaseCanId(_canPort, _canId);
 }
 
+void ICMotor::Lock() {
+  _locked = true;
+  Stop();
+}
+
+void ICMotor::Unlock() {
+  _locked = false;
+}
+
 void ICMotor::UpdateEmptySlotAlert(const MotorIntent& intent, bool isSlotEmpty) {
   std::string_view kind;
   switch (intent.controlType) {

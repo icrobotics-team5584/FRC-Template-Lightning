@@ -8,7 +8,6 @@
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/commands2/button/CommandXboxController.hpp>
 #include <wpi/commands2/sysid/SysIdRoutine.hpp>
-#include <wpi/hardware/discrete/DigitalInput.hpp>
 #include <wpi/math/filter/SlewRateLimiter.hpp>
 #include <wpi/math/geometry/Translation2d.hpp>
 #include <wpi/math/kinematics/SwerveDriveKinematics.hpp>
@@ -26,7 +25,6 @@
 
 class SubDrivebase : public wpi::cmd::SubsystemBase {
  public:
-  // Constructor and instance
   SubDrivebase();
 
   static SubDrivebase& GetInstance() {
@@ -34,7 +32,7 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
     return inst;
   }
 
-  // Instantaneous functions
+  // Periodics
   void Periodic() override;
   void SimulationPeriodic() override;
 
@@ -57,7 +55,6 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::units::meters_per_second_t GetVelocity();
   wpi::math::ChassisVelocities GetChassisVelocities(bool fieldRelative = true);
   wpi::math::ChassisVelocities GetDesiredChassisVelocities(bool fieldRelative = true);
-  wpi::cmd::Trigger CheckCoastButton();
 
   wpi::units::turns_per_second_t CalcRotateSpeed(
     wpi::units::turn_t currentAngle, wpi::units::turn_t targetAngle);
@@ -127,10 +124,7 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::tunables::TunableBool _voltageFFEnabled = _tunables.Add("voltageFFEnabled", true);
 
   // Gyro
-  ctre::phoenix6::hardware::Pigeon2 _gyro{can0::PIGEON_2, can0::PORT};
-
-  // Coast button
-  wpi::DigitalInput _toggleBrakeCoast{dio::BRAKE_COAST_BUTTON};
+  ctre::phoenix6::hardware::Pigeon2 _gyro{can0::GYRO, can0::PORT};
 
   // Swerve
   SwerveModule _frontLeft{"FrontLeft", can0::PORT, can0::DRIVEBASE_FRONT_LEFT_DRIVE,

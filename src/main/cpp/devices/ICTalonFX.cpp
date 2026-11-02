@@ -18,6 +18,19 @@ namespace devices {
 
 namespace {
 
+// Points Phoenix's sim state the same way as the motor's inversion, so the sim voltage, position
+// and velocity are in the mechanism's direction.
+ctre::phoenix6::sim::TalonFXSimState& GetOrientedSimState(
+  ctre::phoenix6::hardware::core::CoreTalonFX& talon,
+  const ctre::phoenix6::configs::MotorOutputConfigs& motorOutput) {
+  ctre::phoenix6::sim::TalonFXSimState& sim = talon.GetSimState();
+  sim.Orientation =
+    motorOutput.Inverted == ctre::phoenix6::signals::InvertedValue::Clockwise_Positive
+      ? ctre::phoenix6::sim::ChassisReference::Clockwise_Positive
+      : ctre::phoenix6::sim::ChassisReference::CounterClockwise_Positive;
+  return sim;
+}
+
 // Does this control mode use a motion profile?
 bool IsProfiling(const ctre::phoenix6::signals::ControlModeValue& mode) {
   using CM = ctre::phoenix6::signals::ControlModeValue;
@@ -124,6 +137,7 @@ void ICTalonFX::ReplayReport() {
 void ICTalonFX::UpdateLogs() {
   _telemetryTable.Log("report", _report);
   _telemetryTable.Log("intent", _intent);
+  _telemetryTable.Log("locked", IsLocked());
   _configWriter.UpdateLogs();
   UpdateEmptySlotAlert(_intent.common, IsSlotEmpty(_config, _intent.common.slot));
 }
@@ -172,11 +186,17 @@ void ICTalonFX::SetProfiledVelocityTarget(
 }
 
 bool ICTalonFX::OnPosTarget(wpi::units::turn_t tolerance) const {
-  return wpi::units::math::abs(_report.common.position - _intent.common.positionTarget) < tolerance;
+  bool isPositionControl = _intent.common.controlType == ControlType::POSITION_TARGET ||
+                           _intent.common.controlType == ControlType::PROFILED_POSITION_TARGET;
+  return isPositionControl &&
+         wpi::units::math::abs(_report.common.position - _intent.common.positionTarget) < tolerance;
 }
 
 bool ICTalonFX::OnVelTarget(wpi::units::turns_per_second_t tolerance) const {
-  return wpi::units::math::abs(_report.common.velocity - _intent.common.velocityTarget) < tolerance;
+  bool isVelocityControl = _intent.common.controlType == ControlType::VELOCITY_TARGET ||
+                           _intent.common.controlType == ControlType::PROFILED_VELOCITY_TARGET;
+  return isVelocityControl &&
+         wpi::units::math::abs(_report.common.velocity - _intent.common.velocityTarget) < tolerance;
 }
 
 void ICTalonFX::SetEncoderPosition(wpi::units::turn_t position) {
@@ -203,6 +223,12 @@ void ICTalonFX::SetStatorCurrentLimit(wpi::units::ampere_t limit) {
   _config.CurrentLimits.StatorCurrentLimit = limit;
   QueueConfigWrite();
   _tunables.CopyConfigIntoTunables();
+}
+
+void ICTalonFX::SetSoftLimitsEnabled(bool enabled) {
+  _config.SoftwareLimitSwitch.ForwardSoftLimitEnable = enabled;
+  _config.SoftwareLimitSwitch.ReverseSoftLimitEnable = enabled;
+  QueueConfigWrite();
 }
 
 void ICTalonFX::QueueConfigWrite() {
@@ -270,11 +296,11 @@ void ICTalonFX::ApplyTunes() {
 }
 
 wpi::units::volt_t ICTalonFX::GetSimVoltage() {
-  return _talon.GetSimState().GetMotorVoltage();
+  return GetOrientedSimState(_talon, _config.MotorOutput).GetMotorVoltage();
 }
 
 void ICTalonFX::IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) {
-  ctre::phoenix6::sim::TalonFXSimState& sim = _talon.GetSimState();
+  ctre::phoenix6::sim::TalonFXSimState& sim = GetOrientedSimState(_talon, _config.MotorOutput);
   sim.SetSupplyVoltage(12_V);
   // Phoenix's sim state wants raw rotor units, but the values passed in are mechanism units.
   const double gearRatio = _config.Feedback.SensorToMechanismRatio;
