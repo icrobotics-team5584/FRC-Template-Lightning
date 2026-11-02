@@ -19,7 +19,7 @@ namespace devices {
 namespace {
 
 // Points Phoenix's sim state the same way as the motor's inversion, so the sim voltage, position
-// and velocity are in the mechanism's direction, like ICSpark's.
+// and velocity are in the mechanism's direction.
 ctre::phoenix6::sim::TalonFXSimState& GetOrientedSimState(
   ctre::phoenix6::hardware::core::CoreTalonFX& talon,
   const ctre::phoenix6::configs::MotorOutputConfigs& motorOutput) {

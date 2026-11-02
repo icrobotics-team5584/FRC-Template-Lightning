@@ -31,23 +31,23 @@ void RobotContainer::ConfigureBindings() {
   // Shooter
   _operatorController.RightTrigger().WhileTrue(SubShooter::GetInstance().SetTarget(50_tps));
 
-  // Each press of the brake/coast button toggles a coast mode override, so the robot can be pushed
-  // by hand while disabled. The override puts everything back in brake mode when it ends, which is
-  // on the next press or as soon as the robot is enabled. The button reads false while pressed.
-  auto setBrakeMode = [](bool brake) {
-    SubDrivebase::GetInstance().SetBrakeMode(brake);
-    SubArm::GetInstance().SetBrakeMode(brake);
-    SubElevator::GetInstance().SetBrakeMode(brake);
-  };
+  // Brake/Coast
   wpi::cmd::Trigger{[this] { return !_brakeCoastButton.Get(); }}.ToggleOnTrue(wpi::cmd::StartEnd(
-    [setBrakeMode] { setBrakeMode(false); }, [setBrakeMode] { setBrakeMode(true); })
+    [] {
+      SubDrivebase::GetInstance().SetBrakeMode(false);
+      SubArm::GetInstance().SetBrakeMode(false);
+      SubElevator::GetInstance().SetBrakeMode(false);
+    },
+    [] {
+      SubDrivebase::GetInstance().SetBrakeMode(true);
+      SubArm::GetInstance().SetBrakeMode(true);
+      SubElevator::GetInstance().SetBrakeMode(true);
+    })
       .Until([] { return wpi::RobotState::IsEnabled(); })
       .IgnoringDisable(true));
 }
 
 wpi::cmd::CommandPtr RobotContainer::GetAutonomousCommand() {
-  // The arm and elevator are locked until they localise, so autonomous localises them first.
-  // After kickoff, also bind Localise wherever suits the robot, eg on a button for practice.
   return wpi::cmd::Parallel(
     SubArm::GetInstance().Localise(), SubElevator::GetInstance().Localise());
 }
