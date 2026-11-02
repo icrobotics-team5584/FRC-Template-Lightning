@@ -95,11 +95,15 @@ void SubShooter::SimulationPeriodic() {
   _shooterMotor->IterateSim(velocity, _shooterMotor->GetPosition() + velocity * 20_ms);
 }
 
-wpi::cmd::CommandPtr SubShooter::SetShooterTarget(
+wpi::cmd::CommandPtr SubShooter::SetTarget(
   const std::function<wpi::units::turns_per_second_t()>& speed) {
   return Run([this, speed] { _shooterMotor->SetVelocityTarget(speed()); });
 }
 
-wpi::cmd::CommandPtr SubShooter::StopShooter() {
+wpi::cmd::CommandPtr SubShooter::Stop() {
   return RunOnce([this] { _shooterMotor->Stop(); });
+}
+
+bool SubShooter::IsAtTarget() const {
+  return _shooterMotor->OnVelTarget(_tolerance.Get());
 }

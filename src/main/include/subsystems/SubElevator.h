@@ -37,30 +37,31 @@ class SubElevator : public wpi::cmd::SubsystemBase {
 
   explicit SubElevator(botVars::Robot robot = botVars::GetRobot());
 
+  // Moves the elevator to this height, clamped to the elevator's limits. Does nothing until
+  // localised.
+  wpi::cmd::CommandPtr SetTarget(wpi::units::meter_t height);
+  wpi::cmd::CommandPtr SetTarget(const std::function<wpi::units::meter_t()>& height);
+  // Moves the elevator at this voltage, on top of the voltage that holds it against gravity.
+  // Positive volts move it up. Stops at the elevator's limits, and holds position when the command
+  // ends.
+  wpi::cmd::CommandPtr Jog(wpi::units::volt_t volts);
+  wpi::cmd::CommandPtr Stop();
   // Drives the elevator down to the bottom and zeroes the encoder there. The elevator can't move
   // until this has finished. Gives up and stays locked if the bottom isn't found in time.
   wpi::cmd::CommandPtr Localise();
 
-  wpi::cmd::CommandPtr ElevatorStop();
-  wpi::cmd::CommandPtr ManualUp();
-  wpi::cmd::CommandPtr ManualDown();
+  bool IsAtTarget();
+  bool HasLocalised() const;
+  wpi::units::meter_t GetTargetHeight() const;
+  wpi::units::ampere_t GetMotorCurrent();
 
-  wpi::cmd::CommandPtr CmdElevatorToPosition(wpi::units::meter_t height);
-  wpi::cmd::CommandPtr CmdElevatorToPosition(const std::function<wpi::units::meter_t()>& height);
+  void SetBrakeMode(bool brake);
+  void SetSoftLimitsEnabled(bool enabled);
+
   static wpi::units::turn_t RotationsFromHeight(wpi::units::meter_t height);
   static wpi::units::meter_t HeightFromRotations(wpi::units::turn_t turns);
   static wpi::units::turns_per_second_t RotationsFromMetersPerSecond(
     wpi::units::meters_per_second_t meterspersec);
-  wpi::units::ampere_t GetMotorCurrent();
-  wpi::units::meter_t GetTargetHeight() const;
-
-  bool IsAtTarget();
-  bool HasLocalised() const;
-
-  void SetBrakeMode(bool mode);
-
-  void Stop();
-  void EnableSoftLimit(bool enabled);
 
   void Periodic() override;
   void SimulationPeriodic() override;
@@ -76,7 +77,7 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   static constexpr wpi::units::meter_t START_HEIGHT = 0_m;
   static constexpr wpi::units::kilogram_t CARRIAGE_MASS = 6_kg;
   static constexpr wpi::units::meters_per_second_t CRUISE_VELOCITY = 3.2_mps;
-  static constexpr wpi::units::meters_per_second_squared_t ACCELERATION = 15_mps_sq;
+  static constexpr wpi::units::meters_per_second_squared_t MAX_ACCELERATION = 15_mps_sq;
 
  private:
   // Telemetry
@@ -93,5 +94,5 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   std::unique_ptr<devices::ICMotor> _elevatorMotor;
 
   // Simulation
-  wpi::sim::ElevatorSim _motorSim;
+  wpi::sim::ElevatorSim _elevatorSim;
 };

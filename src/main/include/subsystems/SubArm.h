@@ -36,17 +36,22 @@ class SubArm : public wpi::cmd::SubsystemBase {
 
   explicit SubArm(botVars::Robot robot = botVars::GetRobot());
 
-  wpi::cmd::CommandPtr SetPosition(wpi::units::degree_t angle);
+  // Moves the arm to this angle, clamped to the arm's limits. Does nothing until localised.
+  wpi::cmd::CommandPtr SetTarget(wpi::units::degree_t angle);
   // Moves the arm at this voltage, on top of the voltage that holds it against gravity. Positive
   // volts move it forwards. Stops at the arm's limits, and holds position when the command ends.
   wpi::cmd::CommandPtr Jog(wpi::units::volt_t volts);
-  bool IsAtTarget();
+  wpi::cmd::CommandPtr Stop();
   // Drives the arm down to its lower hard stop and zeroes the encoder there. The arm can't move
   // until this has finished. Gives up and stays locked if the hard stop isn't found in time.
   wpi::cmd::CommandPtr Localise();
 
-  void ToggleSoftLimit(bool enabled);
+  bool IsAtTarget();
+  bool HasLocalised() const;
+  wpi::units::degree_t GetTargetAngle() const;
+
   void SetBrakeMode(bool brake);
+  void SetSoftLimitsEnabled(bool enabled);
 
   /**
    * Will be called periodically whenever the CommandScheduler runs.
@@ -54,22 +59,19 @@ class SubArm : public wpi::cmd::SubsystemBase {
   void Periodic() override;
   void SimulationPeriodic() override;
 
-  wpi::units::degree_t GetTargetPosition() const;
-  bool HasLocalised() const;
-
   static constexpr wpi::units::degree_t START_ANGLE = 0_deg;
 
-  static constexpr wpi::units::degree_t ARM_MIN_ANGLE = 0_deg;
-  static constexpr wpi::units::degree_t ARM_MAX_ANGLE = 180_deg;
+  static constexpr wpi::units::degree_t MIN_ANGLE = 0_deg;
+  static constexpr wpi::units::degree_t MAX_ANGLE = 180_deg;
 
   // Mechanism constants
-  static constexpr double GEARING = 384.0;
+  static constexpr double GEAR_RATIO = 384.0;
   static constexpr wpi::math::DCMotor COMP_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
   static constexpr wpi::math::DCMotor PRACTICE_MOTOR = wpi::math::DCMotor::NeoVortex();
 
   // motion profiling constants
-  static constexpr wpi::units::turns_per_second_t MOTIONMAGIC_VELOCITY = 0.25_tps;
-  static constexpr wpi::units::turns_per_second_squared_t MOTIONMAGIC_ACCELERATION = 3_tr_per_s_sq;
+  static constexpr wpi::units::turns_per_second_t CRUISE_VELOCITY = 0.25_tps;
+  static constexpr wpi::units::turns_per_second_squared_t MAX_ACCELERATION = 3_tr_per_s_sq;
 
  private:
   // Telemetry
@@ -79,7 +81,7 @@ class SubArm : public wpi::cmd::SubsystemBase {
   ICTunableTable _tunables{"Arm/tunable"};
   wpi::tunables::Tunable<wpi::units::degree_t> _tolerance = _tunables.Add("tolerance", 1_deg);
 
-  wpi::units::degree_t _currentTargetPosition = START_ANGLE;
+  wpi::units::degree_t _targetAngle = START_ANGLE;
   bool _hasLocalised = false;
 
   // Components (e.g. motor controllers and sensors) should generally be

@@ -25,23 +25,21 @@ void RobotContainer::ConfigureBindings() {
   }}.OnTrue(SubElevator::GetInstance().Localise());
 
   // Arm
-  _operatorController.A().OnTrue(SubArm::GetInstance().SetPosition(SubArm::ARM_MIN_ANGLE));
-  _operatorController.B().OnTrue(SubArm::GetInstance().SetPosition(90_deg));
+  _operatorController.A().OnTrue(SubArm::GetInstance().SetTarget(SubArm::MIN_ANGLE));
+  _operatorController.B().OnTrue(SubArm::GetInstance().SetTarget(90_deg));
   _operatorController.DpadUp().WhileTrue(SubArm::GetInstance().Jog(2_V));
   _operatorController.DpadDown().WhileTrue(SubArm::GetInstance().Jog(-2_V));
 
   // Elevator
-  _operatorController.X().OnTrue(
-    SubElevator::GetInstance().CmdElevatorToPosition(SubElevator::MIN_HEIGHT));
-  _operatorController.Y().OnTrue(
-    SubElevator::GetInstance().CmdElevatorToPosition(SubElevator::MAX_HEIGHT));
-  _operatorController.RightBumper().WhileTrue(SubElevator::GetInstance().ManualUp());
-  _operatorController.LeftBumper().WhileTrue(SubElevator::GetInstance().ManualDown());
+  _operatorController.X().OnTrue(SubElevator::GetInstance().SetTarget(SubElevator::MIN_HEIGHT));
+  _operatorController.Y().OnTrue(SubElevator::GetInstance().SetTarget(SubElevator::MAX_HEIGHT));
+  _operatorController.RightBumper().WhileTrue(SubElevator::GetInstance().Jog(1_V));
+  _operatorController.LeftBumper().WhileTrue(SubElevator::GetInstance().Jog(-1_V));
 
   // Shooter
   _operatorController.RightTrigger()
-    .WhileTrue(SubShooter::GetInstance().SetShooterTarget([] { return 50_tps; }))
-    .OnFalse(SubShooter::GetInstance().StopShooter());
+    .WhileTrue(SubShooter::GetInstance().SetTarget([] { return 50_tps; }))
+    .OnFalse(SubShooter::GetInstance().Stop());
 }
 
 wpi::cmd::CommandPtr RobotContainer::GetAutonomousCommand() {
