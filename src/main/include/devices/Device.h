@@ -2,6 +2,7 @@
 // and removes itself at destruction. Log paths must be unique.
 #pragma once
 
+#include <chrono>
 #include <span>
 #include <string>
 #include <string_view>
@@ -16,6 +17,11 @@ class BaseStatusSignal;
 }
 
 namespace devices {
+
+// The longest a device constructor waits for its config to land, and again for fresh readings. A
+// device that isn't answering holds up startup for up to twice this, then the robot carries on
+// without it.
+constexpr std::chrono::milliseconds STARTUP_WAIT{250};
 
 // Forward declarations
 namespace registry {
@@ -40,6 +46,11 @@ class Device {
   std::string_view GetLogPath() const { return _logPath; }
 
  protected:
+  // Fills the report for the first time and logs it, so getters work as soon as the constructor
+  // returns. Call last in the device's constructor, once its config has landed and its readings
+  // are fresh. Under replay, the report comes from loop 0 of the input log file.
+  void FillFirstReport();
+
   std::string _logPath;
   std::string _deviceType;
   wpi::telemetry::TelemetryTable& _telemetryTable;

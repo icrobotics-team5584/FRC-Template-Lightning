@@ -39,6 +39,10 @@ class ConfigWriter {
   // attempts in a row. Call once per loop.
   void UpdateLogs();
 
+  // Waits until this writer's queued write has landed. Returns false if that takes longer than
+  // timeout. A write that doesn't land in time keeps retrying in the background.
+  bool WaitUntilLanded(std::chrono::milliseconds timeout);
+
   // Waits until every ConfigWriter's writes have landed. Returns false if that takes longer than
   // timeout.
   static bool WaitUntilAllLanded(std::chrono::milliseconds timeout);

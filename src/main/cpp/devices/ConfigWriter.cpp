@@ -159,6 +159,13 @@ void ConfigWriter::UpdateLogs() {
   _notAppliedAlert.Set(failedAttempts >= FAILED_ATTEMPTS_BEFORE_ALERT);
 }
 
+bool ConfigWriter::WaitUntilLanded(std::chrono::milliseconds timeout) {
+  ConfigWorker& worker = ConfigWorker::GetInstance();
+  std::unique_lock lock{worker._mutex};
+  // A failed write puts itself back in _pending, so this keeps waiting through retries.
+  return worker._changed.wait_for(lock, timeout, [this] { return !_pending && !_isWriting; });
+}
+
 bool ConfigWriter::WaitUntilAllLanded(std::chrono::milliseconds timeout) {
   ConfigWorker& worker = ConfigWorker::GetInstance();
   std::unique_lock lock{worker._mutex};

@@ -33,6 +33,8 @@ class LoggedRobot : public wpi::IterativeRobotBase {
   // things like measure how long code takes to run or sample time for high-rate odometry.
   static void SyncTimer();
 
+  // Starts loop 0, so whatever devices read and log while the robot is being built is in the log
+  // file, and replays from it.
   LoggedRobot();
   ~LoggedRobot() override;
 

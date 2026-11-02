@@ -1,14 +1,18 @@
 #include "devices/ICSpark.h"
 
+#include "utilities/replay/Replay.h"
+
 #include <wpi/driverstation/RobotState.hpp>
 #include <wpi/telemetry/TelemetryTable.hpp>
 #include <wpi/units/math.hpp>
 
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <rev/SparkFlex.h>
 #include <rev/SparkMax.h>
 #include <string>
+#include <thread>
 #include <utility>
 
 namespace devices {
@@ -90,6 +94,19 @@ ICSpark::ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CAN
   ApplyConfig(config, encoderPort);
   // Runs after ApplyConfig, so each tunable starts from the config's value.
   _tunables.Publish(_logPath + "/tunable/");
+
+  // Waits for the config, then for the first reading to arrive. REVLib has no way to wait for a
+  // reading, so this checks every few milliseconds. Under replay, the report comes from the input
+  // log file instead.
+  if (!replay::IsActive()) {
+    _configWriter.WaitUntilLanded(STARTUP_WAIT);
+    const auto giveUpTime = std::chrono::steady_clock::now() + STARTUP_WAIT;
+    while (!_spark->GetEncoder().GetPosition().IsValid() &&
+           std::chrono::steady_clock::now() < giveUpTime) {
+      std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    }
+  }
+  FillFirstReport();
 }
 
 ICSparkMax::ICSparkMax(std::string_view logPath, wpi::CANPort canPort, int canId,

@@ -1,5 +1,7 @@
 #include "devices/ICTalonFX.h"
 
+#include "utilities/replay/Replay.h"
+
 #include <wpi/telemetry/TelemetryTable.hpp>
 #include <wpi/units/frequency.hpp>
 #include <wpi/units/math.hpp>
@@ -92,6 +94,15 @@ ICTalonFX::ICTalonFX(std::string_view logPath, wpi::CANPort canPort, int canId,
   _telemetryTable.Log("canId", _canId);
 
   _tunables.Publish(_logPath + "/tunable/");
+
+  // Waits for the config, then for readings sent after it, so the first report is in the
+  // configured units. Under replay, the report comes from the input log file instead.
+  if (!replay::IsActive()) {
+    _configWriter.WaitUntilLanded(STARTUP_WAIT);
+    ctre::phoenix6::BaseStatusSignal::WaitForAll(
+      wpi::units::millisecond_t{static_cast<double>(STARTUP_WAIT.count())}, _signals);
+  }
+  FillFirstReport();
 }
 
 ICTalonFX::~ICTalonFX() {
