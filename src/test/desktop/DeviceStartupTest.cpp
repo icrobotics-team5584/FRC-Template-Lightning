@@ -97,8 +97,11 @@ TEST_CASE("A sim motor's report is filled before the first loop", "[DeviceStartu
   CHECK(buildTime < 2 * devices::STARTUP_WAIT);
 }
 
-TEST_CASE("Under replay, a robot's devices start from loop 0", "[DeviceStartup]") {
-  REQUIRE(LoggedRobot::StartReplay(WriteTwoLoopLog()));
+TEST_CASE("Under replay a robot's devices start from loop 0", "[DeviceStartup]") {
+  // LoggedRobot::StartReplay would also open an output log file, held in a static that outlives the
+  // test. After a test that built a live robot, logging into that file as the program exits hangs
+  // it.
+  replay::Start(WriteTwoLoopLog());
   {
     OneMotorRobot robot;
     CHECK_THAT(robot.motor->GetPosition().value(), WithinAbs(2.5, 1e-9));
