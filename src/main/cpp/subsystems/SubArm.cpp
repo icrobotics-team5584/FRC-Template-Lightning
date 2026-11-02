@@ -133,7 +133,7 @@ wpi::cmd::CommandPtr SubArm::SetPosition(wpi::units::degree_t angle) {
 }
 
 wpi::cmd::CommandPtr SubArm::Jog(wpi::units::volt_t volts) {
-  return wpi::cmd::RunEnd(
+  return RunEnd(
     [this, volts] {
       wpi::units::degree_t currentPosition = _armMotor->GetPosition();
       wpi::units::volt_t gravityVoltage = wpi::units::math::cos(currentPosition) * KG * 1_V;
@@ -173,21 +173,23 @@ void SubArm::SetBrakeMode(bool brake) {
 }
 
 wpi::cmd::CommandPtr SubArm::Localise() {
-  return wpi::cmd::RunOnce([this] {
+  return RunOnce([this] {
     _hasLocalised = false;
     ToggleSoftLimit(false);       // disable soft limit (here be dragons!!)
     _armMotor->Unlock();          // let the motor move
     _armMotor->SetVoltage(-2_V);  // start moving arm down slowly
   })
-    .AndThen(wpi::cmd::WaitUntil([this] {
-      // stop moving down when current limit reached (i.e. arm hits the ground)
-      return wpi::units::math::abs(_armMotor->GetTorqueCurrent()) > LOCALISE_CURRENT_LIMIT;
-    }))
+    // The arm is still speeding up at first, so wait before checking whether it has stopped.
+    .AndThen(wpi::cmd::Wait(LOCALISE_GRACE_TIME))
+    // The arm has reached its lower hard stop once it stops moving.
+    .AndThen(wpi::cmd::WaitUntil(
+      [this] { return wpi::units::math::abs(_armMotor->GetVelocity()) < LOCALISE_STALL_VELOCITY; }))
     .AndThen([this] {
-      _armMotor->Stop();  // stop motors
-      _armMotor->SetEncoderPosition(0_tr);
+      _armMotor->Stop();
+      _armMotor->SetEncoderPosition(ARM_MIN_ANGLE);
       _hasLocalised = true;
-    })  // set the arm position at the lower stop
+    })
+    .WithTimeout(LOCALISE_TIMEOUT)
     .FinallyDo([this] {
       ToggleSoftLimit(true);  // re-enable soft limit
       if (!_hasLocalised) {

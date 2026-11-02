@@ -33,6 +33,7 @@ class SubShooter : public wpi::cmd::SubsystemBase {
 
   wpi::cmd::CommandPtr SetShooterTarget(
     const std::function<wpi::units::turns_per_second_t()>& speed);
+  // Lets the flywheel coast to a stop.
   wpi::cmd::CommandPtr StopShooter();
 
   /**

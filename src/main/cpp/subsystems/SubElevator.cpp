@@ -157,7 +157,7 @@ void SubElevator::EnableSoftLimit(bool enabled) {
 }
 
 wpi::cmd::CommandPtr SubElevator::ManualUp() {
-  return wpi::cmd::RunEnd(
+  return RunEnd(
     [this] {
       auto currentHeight = HeightFromRotations(_elevatorMotor->GetPosition());
       if (currentHeight < MAX_HEIGHT) {
@@ -170,7 +170,7 @@ wpi::cmd::CommandPtr SubElevator::ManualUp() {
 }
 
 wpi::cmd::CommandPtr SubElevator::ManualDown() {
-  return wpi::cmd::RunEnd(
+  return RunEnd(
     [this] {
       auto currentHeight = HeightFromRotations(_elevatorMotor->GetPosition());
       if (currentHeight > MIN_HEIGHT + 0.1_m) {
@@ -199,23 +199,25 @@ bool SubElevator::IsAtTarget() {
 
 // Auto elevator reset by bringing elevator to localise position then reset (can be used in tele-op)
 wpi::cmd::CommandPtr SubElevator::Localise() {
-  return wpi::cmd::RunOnce([this] {
+  return RunOnce([this] {
     EnableSoftLimit(false);            // disable soft limit (here be dragons!!)
     _elevatorMotor->Unlock();          // let the motor move
     _elevatorMotor->SetVoltage(-1_V);  // start moving down slowly
     _hasLocalised = false;
   })
+    // The elevator is still speeding up at first, so wait before checking whether it has stopped.
+    .AndThen(wpi::cmd::Wait(LOCALISE_GRACE_TIME))
+    // The elevator has reached the bottom once it stops moving.
     .AndThen(wpi::cmd::WaitUntil([this] {
-      return GetMotorCurrent() >
-             LOCALISE_CURRENT_LIMIT;  // stop moving down when current limit reached
+      return wpi::units::math::abs(_elevatorMotor->GetVelocity()) <
+             RotationsFromMetersPerSecond(LOCALISE_STALL_VELOCITY);
     }))
-    .AndThen(RunOnce([this] {
-      _elevatorMotor->SetEncoderPosition(RotationsFromHeight(MIN_HEIGHT));
-    }))  // set localise
     .AndThen([this] {
-      Stop();  // stop motors
+      _elevatorMotor->SetEncoderPosition(RotationsFromHeight(MIN_HEIGHT));
+      Stop();
       _hasLocalised = true;
     })
+    .WithTimeout(LOCALISE_TIMEOUT)
     .FinallyDo([this] {
       EnableSoftLimit(true);  // re-enable soft limit
       if (!_hasLocalised) {

@@ -101,5 +101,5 @@ wpi::cmd::CommandPtr SubShooter::SetShooterTarget(
 }
 
 wpi::cmd::CommandPtr SubShooter::StopShooter() {
-  return RunOnce([this] { _shooterMotor->SetVelocityTarget(0_tps); });
+  return RunOnce([this] { _shooterMotor->Stop(); });
 }
