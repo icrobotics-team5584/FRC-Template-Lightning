@@ -20,7 +20,6 @@
 #include <wpi/units/current.hpp>
 #include <wpi/units/length.hpp>
 #include <wpi/units/mass.hpp>
-#include <wpi/units/time.hpp>
 #include <wpi/units/velocity.hpp>
 
 #include <functional>
@@ -78,12 +77,6 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   static constexpr wpi::units::kilogram_t CARRIAGE_MASS = 6_kg;
   static constexpr wpi::units::meters_per_second_t CRUISE_VELOCITY = 3.2_mps;
   static constexpr wpi::units::meters_per_second_squared_t ACCELERATION = 15_mps_sq;
-
-  // Localise drives the elevator down until it stops moving at the bottom.
-  static constexpr wpi::units::second_t LOCALISE_GRACE_TIME = 0.5_s;
-  static constexpr wpi::units::meters_per_second_t LOCALISE_STALL_VELOCITY = 0.02_mps;
-  // Long enough for the elevator to travel its whole height at the localise voltage.
-  static constexpr wpi::units::second_t LOCALISE_TIMEOUT = 3_s;
 
  private:
   // Telemetry

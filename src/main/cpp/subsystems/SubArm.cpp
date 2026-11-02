@@ -6,6 +6,7 @@
 
 #include <wpi/commands2/Commands.hpp>
 #include <wpi/units/math.hpp>
+#include <wpi/units/time.hpp>
 #include <wpi/units/voltage.hpp>
 
 #include <algorithm>
@@ -173,6 +174,11 @@ void SubArm::SetBrakeMode(bool brake) {
 }
 
 wpi::cmd::CommandPtr SubArm::Localise() {
+  static constexpr wpi::units::second_t GRACE_TIME = 0.5_s;
+  static constexpr wpi::units::degrees_per_second_t STALL_VELOCITY = 2_deg_per_s;
+  // Long enough for the arm to travel its whole range at the localise voltage.
+  static constexpr wpi::units::second_t TIMEOUT = 15_s;
+
   return RunOnce([this] {
     _hasLocalised = false;
     ToggleSoftLimit(false);       // disable soft limit (here be dragons!!)
@@ -180,16 +186,16 @@ wpi::cmd::CommandPtr SubArm::Localise() {
     _armMotor->SetVoltage(-2_V);  // start moving arm down slowly
   })
     // The arm is still speeding up at first, so wait before checking whether it has stopped.
-    .AndThen(wpi::cmd::Wait(LOCALISE_GRACE_TIME))
+    .AndThen(wpi::cmd::Wait(GRACE_TIME))
     // The arm has reached its lower hard stop once it stops moving.
     .AndThen(wpi::cmd::WaitUntil(
-      [this] { return wpi::units::math::abs(_armMotor->GetVelocity()) < LOCALISE_STALL_VELOCITY; }))
+      [this] { return wpi::units::math::abs(_armMotor->GetVelocity()) < STALL_VELOCITY; }))
     .AndThen([this] {
       _armMotor->Stop();
       _armMotor->SetEncoderPosition(ARM_MIN_ANGLE);
       _hasLocalised = true;
     })
-    .WithTimeout(LOCALISE_TIMEOUT)
+    .WithTimeout(TIMEOUT)
     .FinallyDo([this] {
       ToggleSoftLimit(true);  // re-enable soft limit
       if (!_hasLocalised) {

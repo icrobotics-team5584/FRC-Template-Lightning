@@ -7,6 +7,7 @@
 #include <wpi/commands2/Commands.hpp>
 #include <wpi/math/system/Models.hpp>
 #include <wpi/units/math.hpp>
+#include <wpi/units/time.hpp>
 #include <wpi/units/voltage.hpp>
 
 #include <algorithm>
@@ -199,6 +200,11 @@ bool SubElevator::IsAtTarget() {
 
 // Auto elevator reset by bringing elevator to localise position then reset (can be used in tele-op)
 wpi::cmd::CommandPtr SubElevator::Localise() {
+  static constexpr wpi::units::second_t GRACE_TIME = 0.5_s;
+  static constexpr wpi::units::meters_per_second_t STALL_VELOCITY = 0.02_mps;
+  // Long enough for the elevator to travel its whole height at the localise voltage.
+  static constexpr wpi::units::second_t TIMEOUT = 3_s;
+
   return RunOnce([this] {
     EnableSoftLimit(false);            // disable soft limit (here be dragons!!)
     _elevatorMotor->Unlock();          // let the motor move
@@ -206,18 +212,18 @@ wpi::cmd::CommandPtr SubElevator::Localise() {
     _hasLocalised = false;
   })
     // The elevator is still speeding up at first, so wait before checking whether it has stopped.
-    .AndThen(wpi::cmd::Wait(LOCALISE_GRACE_TIME))
+    .AndThen(wpi::cmd::Wait(GRACE_TIME))
     // The elevator has reached the bottom once it stops moving.
     .AndThen(wpi::cmd::WaitUntil([this] {
       return wpi::units::math::abs(_elevatorMotor->GetVelocity()) <
-             RotationsFromMetersPerSecond(LOCALISE_STALL_VELOCITY);
+             RotationsFromMetersPerSecond(STALL_VELOCITY);
     }))
     .AndThen([this] {
       _elevatorMotor->SetEncoderPosition(RotationsFromHeight(MIN_HEIGHT));
       Stop();
       _hasLocalised = true;
     })
-    .WithTimeout(LOCALISE_TIMEOUT)
+    .WithTimeout(TIMEOUT)
     .FinallyDo([this] {
       EnableSoftLimit(true);  // re-enable soft limit
       if (!_hasLocalised) {

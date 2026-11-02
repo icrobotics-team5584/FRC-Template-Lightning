@@ -20,7 +20,6 @@
 #include <wpi/units/length.hpp>
 #include <wpi/units/mass.hpp>
 #include <wpi/units/moment_of_inertia.hpp>
-#include <wpi/units/time.hpp>
 #include <wpi/units/voltage.hpp>
 
 #include <memory>
@@ -57,12 +56,6 @@ class SubArm : public wpi::cmd::SubsystemBase {
 
   wpi::units::degree_t GetTargetPosition() const;
   bool HasLocalised() const;
-
-  // Localise drives the arm down until it stops moving against its lower hard stop.
-  static constexpr wpi::units::second_t LOCALISE_GRACE_TIME = 0.5_s;
-  static constexpr wpi::units::degrees_per_second_t LOCALISE_STALL_VELOCITY = 2_deg_per_s;
-  // Long enough for the arm to travel its whole range at the localise voltage.
-  static constexpr wpi::units::second_t LOCALISE_TIMEOUT = 15_s;
 
   static constexpr wpi::units::degree_t START_ANGLE = 0_deg;
 
