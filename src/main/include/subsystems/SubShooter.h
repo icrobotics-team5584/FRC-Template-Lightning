@@ -10,6 +10,8 @@
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/math/system/DCMotor.hpp>
 #include <wpi/simulation/FlywheelSim.hpp>
+#include <wpi/telemetry/Telemetry.hpp>
+#include <wpi/telemetry/TelemetryTable.hpp>
 #include <wpi/units/angular_velocity.hpp>
 #include <wpi/units/moment_of_inertia.hpp>
 
@@ -44,6 +46,9 @@ class SubShooter : public wpi::cmd::SubsystemBase {
   static constexpr double GEAR_RATIO = 1.0;
 
  private:
+  // Telemetry
+  wpi::telemetry::TelemetryTable& _telemetry = wpi::telemetry::GetTable("Shooter");
+
   wpi::math::DCMotor _motorModel;
   std::unique_ptr<devices::ICMotor> _shooterMotor;
 

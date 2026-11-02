@@ -111,8 +111,8 @@ SubArm::SubArm(botVars::Robot robot)
 
 // This method will be called once per scheduler run
 void SubArm::Periodic() {
-  logger::Log("Arm/Has Localized", _hasLocalised);
-  logger::Log("Arm/Current Target Position", _currentTargetPosition);
+  _telemetry.Log("hasLocalised", _hasLocalised);
+  _telemetry.Log("targetPosition", _currentTargetPosition);
 }
 
 void SubArm::SimulationPeriodic() {
@@ -120,7 +120,7 @@ void SubArm::SimulationPeriodic() {
   _armSim.Update(20_ms);
   _armMotor->IterateSim(_armSim.GetVelocity(), _armSim.GetAngle());
 
-  logger::Log("Arm/IsAtTarget", IsAtTarget());
+  _telemetry.Log("isAtTarget", IsAtTarget());
 }
 
 wpi::cmd::CommandPtr SubArm::SetPosition(wpi::units::degree_t angle) {
@@ -162,7 +162,7 @@ wpi::cmd::CommandPtr SubArm::ManualBackwards() {
 
 bool SubArm::IsAtTarget() {
   wpi::units::degree_t currentPosition = _armMotor->GetPosition();
-  wpi::units::degree_t tolerance = 1_deg;
+  wpi::units::degree_t tolerance = _tolerance.Get();
   return (currentPosition > _currentTargetPosition - tolerance &&
           currentPosition < _currentTargetPosition + tolerance);
 }
@@ -181,7 +181,7 @@ void SubArm::ToggleSoftLimit(bool enabled) {
 
 void SubArm::SetBrakeMode(bool brake) {
   _armMotor->SetIdleMode(brake ? devices::IdleMode::BRAKE : devices::IdleMode::COAST);
-  logger::Log("Arm/Brake Mode", brake);
+  _telemetry.Log("brakeMode", brake);
 }
 
 void SubArm::ToggleVoltageLock(bool enabled) {

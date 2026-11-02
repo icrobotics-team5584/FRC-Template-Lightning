@@ -5,12 +5,15 @@
 #pragma once
 
 #include "utilities/BotVars.h"
-#include "utilities/Logger.h"
+#include "utilities/ICTunableTable.h"
 
 #include <wpi/commands2/CommandPtr.hpp>
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/math/system/DCMotor.hpp>
 #include <wpi/simulation/SingleJointedArmSim.hpp>
+#include <wpi/telemetry/Telemetry.hpp>
+#include <wpi/telemetry/TelemetryTable.hpp>
+#include <wpi/tunables/Tunables.hpp>
 #include <wpi/units/angle.hpp>
 #include <wpi/units/angular_acceleration.hpp>
 #include <wpi/units/angular_velocity.hpp>
@@ -68,6 +71,13 @@ class SubArm : public wpi::cmd::SubsystemBase {
   static constexpr wpi::units::turns_per_second_squared_t MOTIONMAGIC_ACCELERATION = 3_tr_per_s_sq;
 
  private:
+  // Telemetry
+  wpi::telemetry::TelemetryTable& _telemetry = wpi::telemetry::GetTable("Arm");
+
+  // Tunables
+  ICTunableTable _tunables{"Arm/tunable"};
+  wpi::tunables::Tunable<wpi::units::degree_t> _tolerance = _tunables.Add("tolerance", 1_deg);
+
   wpi::units::degree_t _currentTargetPosition = START_ANGLE;
   bool _hasLocalised = false;
 

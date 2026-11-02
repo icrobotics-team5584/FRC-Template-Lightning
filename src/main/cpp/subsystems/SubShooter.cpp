@@ -4,8 +4,6 @@
 
 #include "subsystems/SubShooter.h"
 
-#include "utilities/Logger.h"
-
 #include <wpi/math/system/Models.hpp>
 #include <wpi/system/Timer.hpp>
 
@@ -86,7 +84,7 @@ SubShooter::SubShooter(botVars::Robot robot)
 void SubShooter::Periodic() {
   auto loopStart = wpi::Timer::GetMonotonicTimestamp();
 
-  logger::Log("Shooter/Loop Time", (wpi::Timer::GetMonotonicTimestamp() - loopStart));
+  _telemetry.Log("loopTime", wpi::Timer::GetMonotonicTimestamp() - loopStart);
 }
 
 void SubShooter::SimulationPeriodic() {

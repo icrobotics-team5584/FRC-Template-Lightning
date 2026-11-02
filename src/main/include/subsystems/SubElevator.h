@@ -5,12 +5,15 @@
 #pragma once
 
 #include "utilities/BotVars.h"
-#include "utilities/Logger.h"
+#include "utilities/ICTunableTable.h"
 
 #include <wpi/commands2/CommandPtr.hpp>
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/math/system/DCMotor.hpp>
 #include <wpi/simulation/ElevatorSim.hpp>
+#include <wpi/telemetry/Telemetry.hpp>
+#include <wpi/telemetry/TelemetryTable.hpp>
+#include <wpi/tunables/Tunables.hpp>
 #include <wpi/units/acceleration.hpp>
 #include <wpi/units/angle.hpp>
 #include <wpi/units/angular_velocity.hpp>
@@ -77,6 +80,13 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   static constexpr wpi::units::ampere_t LOCALISE_CURRENT_LIMIT = 40_A;
 
  private:
+  // Telemetry
+  wpi::telemetry::TelemetryTable& _telemetry = wpi::telemetry::GetTable("Elevator");
+
+  // Tunables
+  ICTunableTable _tunables{"Elevator/tunable"};
+  wpi::tunables::Tunable<wpi::units::meter_t> _tolerance = _tunables.Add("tolerance", 0.05_m);
+
   wpi::units::meter_t _targetHeight = START_HEIGHT;
   bool _hasLocalised = false;
 

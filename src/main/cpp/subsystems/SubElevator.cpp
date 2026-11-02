@@ -193,7 +193,7 @@ bool SubElevator::HasLocalised() const {
 
 bool SubElevator::IsAtTarget() {
   wpi::units::meter_t currentHeight = HeightFromRotations(_elevatorMotor->GetPosition());
-  wpi::units::meter_t tolerance = 0.05_m;
+  wpi::units::meter_t tolerance = _tolerance.Get();
   return (currentHeight > _targetHeight - tolerance && currentHeight < _targetHeight + tolerance);
 }
 
@@ -243,8 +243,8 @@ void SubElevator::SetBrakeMode(bool mode) {
 
 // This method will be called once per scheduler run
 void SubElevator::Periodic() {
-  logger::Log("Elevator/Target Height", _targetHeight);
-  logger::Log("Elevator/Has Localised", _hasLocalised);
+  _telemetry.Log("targetHeight", _targetHeight);
+  _telemetry.Log("hasLocalised", _hasLocalised);
 }
 
 void SubElevator::SimulationPeriodic() {
