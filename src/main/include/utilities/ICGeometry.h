@@ -1,20 +1,21 @@
 #pragma once
-#include <frc/geometry/Pose2d.h>
-#include <frc/geometry/Translation3d.h>
+#include <wpi/math/geometry/Pose2d.hpp>
+#include <wpi/math/geometry/Translation3d.hpp>
 
 namespace icGeometry {
-const units::meter_t FIELD_WIDTH = 8.036_m;
-const units::meter_t FIELD_LENGTH = 16.541_m;
+const wpi::units::meter_t FIELD_WIDTH = 8.036_m;
+const wpi::units::meter_t FIELD_LENGTH = 16.541_m;
 
-frc::Pose2d XPoseFlip(frc::Pose2d pose);
-frc::Translation3d XTranslationFlip(frc::Translation3d translation3d);
-frc::Pose2d YPoseFlip(frc::Pose2d pose);
-frc::Pose2d XYPoseFlip(frc::Pose2d pose);
+wpi::math::Pose2d XPoseFlip(wpi::math::Pose2d pose);
+wpi::math::Translation3d XTranslationFlip(wpi::math::Translation3d translation3d);
+wpi::math::Pose2d YPoseFlip(wpi::math::Pose2d pose);
+wpi::math::Pose2d XYPoseFlip(wpi::math::Pose2d pose);
 
-frc::Rotation2d PoseDirection(frc::Pose2d origin, frc::Pose2d destination);
-frc::Pose2d GetFieldRelativePose(frc::Pose2d allianceRelativePose);
+wpi::math::Rotation2d PoseDirection(wpi::math::Pose2d origin, wpi::math::Pose2d destination);
+wpi::math::Pose2d GetFieldRelativePose(wpi::math::Pose2d allianceRelativePose);
 
-std::function<frc::Pose2d()> MaybeFlip(frc::Pose2d pose, bool shouldFlip);
-frc::Translation2d MaybeTranslationFlip(frc::Translation2d translation, bool shouldFlip);
+std::function<wpi::math::Pose2d()> MaybeFlip(wpi::math::Pose2d pose, bool shouldFlip);
+wpi::math::Translation2d MaybeTranslationFlip(
+  wpi::math::Translation2d translation, bool shouldFlip);
 
 }  // namespace icGeometry

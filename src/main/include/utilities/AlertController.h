@@ -1,24 +1,23 @@
 #pragma once
-#include <frc/Alert.h>
-#include <frc/Timer.h>
-
-#include <units/current.h>
-#include <units/temperature.h>
+#include <wpi/system/Timer.hpp>
+#include <wpi/units/current.hpp>
+#include <wpi/units/temperature.hpp>
+#include <wpi/util/Alert.hpp>
 
 namespace alertController {
 struct MotorAlertConfig {
-  frc::Alert temperatureAlert;
-  frc::Alert currentAlert;
-  frc::Alert recordedTemperatureAlert;
-  frc::Alert recordedCurrentAlert;
-  units::celsius_t maxDegrees;
-  units::ampere_t maxCurrent;
-  frc::Timer highCurrentTimer = frc::Timer();
+  wpi::util::Alert temperatureAlert;
+  wpi::util::Alert currentAlert;
+  wpi::util::Alert recordedTemperatureAlert;
+  wpi::util::Alert recordedCurrentAlert;
+  wpi::units::celsius_t maxDegrees;
+  wpi::units::ampere_t maxCurrent;
+  wpi::Timer highCurrentTimer = wpi::Timer();
 };
 
 // updates the alert for the temperature. automatically updates to true or false
-void UpdateTemperatureAlert(MotorAlertConfig& config, units::celsius_t motorTemperature);
+void UpdateTemperatureAlert(MotorAlertConfig& config, wpi::units::celsius_t motorTemperature);
 
 // updates the alert for the current. automatically updates to true if has been over 3s or false.
-void UpdateCurrentAlert(MotorAlertConfig& config, units::ampere_t motorCurrent);
+void UpdateCurrentAlert(MotorAlertConfig& config, wpi::units::ampere_t motorCurrent);
 };  // namespace alertController

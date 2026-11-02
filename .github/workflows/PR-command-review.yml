@@ -1,5 +1,5 @@
 # Listens for "/review" comments on pull requests and asks claude for a review.
-name: PR Command - Claude Review
+name: PR Command - /review
 
 on:
   issue_comment:
@@ -14,7 +14,10 @@ permissions:
 
 jobs:
   claude-review:
-    if: github.event.issue.pull_request != null && contains(github.event.comment.body, '/review')
+    if: |
+      github.event.issue.pull_request != null &&
+      contains(github.event.comment.body, '/review') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -31,11 +34,92 @@ jobs:
           additional_permissions: |
             actions: read
           claude_args: |
-            --model claude-sonnet-5
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*),mcp__github_ci__get_ci_status,mcp__github_ci__get_workflow_run_details"
+            --model claude-sonnet-5-5
+            --allowedTools "Write,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh api:*),mcp__github_ci__get_ci_status,mcp__github_ci__get_workflow_run_details"
           prompt: |
-            Read the review instructions in .github/claude-review-instructions.md
-            and follow them when reviewing pull request #${{ github.event.issue.number }}
-            in this repository.
+            Review pull request #${{ github.event.issue.number }} in this repository.
             The triggering comment was: "${{ github.event.comment.body }}"
-            Post inline comments on specific lines where you have feedback.
+
+            ## Finding issues
+            Read the diff with `gh pr diff`. Then read the code around each change and anything
+            else in the repo it affects (callers, configs, CI workflows, docs), so each finding
+            is checked against how this repo actually works. Cite that evidence as `path:line`.
+
+            Only report findings you have verified. Skip anything clang-format or clang-tidy would catch.
+            Give each finding a severity:
+            - 🔴 High: breaks the build, wrong behaviour, or a safety/security problem.
+            - 🟡 Medium: likely bug, regression, or inconsistent with the rest of the repo.
+            - 🔵 Low: worth fixing, safe to ignore.
+
+            If an earlier review from you exists on this PR (its body contains `<!-- claude-review -->`),
+            don't repeat findings that are already there. Mark findings that weren't there with ` · New`.
+
+            ## Inline comments
+            One comment per finding, on the lines it is about. Body format:
+
+              **🟡 Medium · <imperative title, under 10 words>**
+
+              <1-4 sentences: what is wrong, why, and the evidence with `path:line`.>
+
+              ```suggestion
+              <replacement for the commented lines>
+              ```
+
+            Add the suggestion block only when the fix fits inside the commented lines. It replaces
+            every line from start_line to line, so include all of them with their indentation.
+
+            ## Review body
+            Use this template:
+
+              <!-- claude-review -->
+              ## Claude review overview
+
+              ### <🟢 Looks good | 🟡 Changes recommended | 🔴 Changes required>
+
+              <One sentence: the most important takeaway.>
+
+              **Findings:** <total> (<n> 🔴 · <n> 🟡 · <n> 🔵)
+
+              <details open>
+              <summary><strong>Open (<total>)</strong></summary>
+
+              - 🟡 [<title>](#discussion_r<comment id>)
+              </details>
+
+              <details>
+              <summary><strong>What changed in this PR</strong></summary>
+
+              <One sentence on the purpose of the PR.>
+
+              | File | Description |
+              | ---- | ----------- |
+              | `<path>` | <what changed> |
+              </details>
+
+            Use 🔴 Changes required if any finding is High. With no findings, use 🟢 and omit the Open section.
+
+            ## Posting
+            Post everything as a single GitHub review so it sends one notification.
+            1. Write /tmp/review.json, with `#discussion_rTBD` as every link in the body:
+                 {
+                   "event": "COMMENT",
+                   "body": "<review body>",
+                   "comments": [
+                     {"path": "src/foo.cpp", "line": 42, "side": "RIGHT", "body": "..."},
+                     {"path": "src/bar.cpp", "start_line": 10, "line": 14, "side": "RIGHT", "body": "..."}
+                   ]
+                 }
+               Only use line numbers present in the diff, and be careful with line numbers that differ between LEFT and RIGHT.
+            2. Submit it, and note the returned review `id`:
+                 gh api --method POST repos/${{ github.repository }}/pulls/${{ github.event.issue.number }}/reviews --input /tmp/review.json
+               If this returns a 422, fix the JSON and retry. After three failures, give up and explain in a PR comment.
+            3. Get the IDs of the comments it created:
+                 gh api repos/${{ github.repository }}/pulls/${{ github.event.issue.number }}/reviews/<review id>/comments --jq '.[] | {id, path, line}'
+            4. Write the body to /tmp/body.md with the real comment IDs in the links, then update the review:
+                 gh api --method PUT repos/${{ github.repository }}/pulls/${{ github.event.issue.number }}/reviews/<review id> -F body=@/tmp/body.md
+
+            ## Progress comment
+            The review is the only place for findings and summaries. When you finish, the progress
+            comment should hold the checklist and one line linking to the review, eg:
+              Posted [review](https://github.com/${{ github.repository }}/pull/${{ github.event.issue.number }}#pullrequestreview-<review id>) with 2 findings.
+            Don't restate the summary, the findings or what you checked in it.

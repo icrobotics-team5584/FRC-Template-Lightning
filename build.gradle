@@ -1,33 +1,37 @@
 plugins {
+    id "c"
     id "cpp"
     id "google-test-test-suite"
-    id "edu.wpi.first.GradleRIO" version "2026.2.1"
+    id "org.wpilib.GradleRIO" version "2027.0.0-alpha-7"
 }
 
-// Define my targets (RoboRIO) and artifacts (deployable files)
+// Define my targets (SystemCore) and artifacts (deployable files)
 // This is added by GradleRIO's backing project DeployUtils.
 deploy {
     targets {
-        roborio(getTargetTypeClass('RoboRIO')) {
+        systemcore(getTargetTypeClass('SystemCore')) {
             // Team number is loaded either from the .wpilib/wpilib_preferences.json
             // or from command line. If not found an exception will be thrown.
             // You can use getTeamOrDefault(team) instead of getTeamNumber if you
             // want to store a team number in this file.
-            team = project.frc.getTeamNumber()
-            debug = project.frc.getDebugOrDefault(false)
+            team = project.wpilib.getTeamNumber()
+            // Use the default systemcore host name. This must be called after setting team
+            // as happens on the line above
+            useDefaultSystemcoreHostName()
+            debug = project.wpilib.getDebugOrDefault(false)
 
             artifacts {
                 // First part is artifact name, 2nd is artifact type
                 // getTargetTypeClass is a shortcut to get the class type using a string
 
-                frcCpp(getArtifactTypeClass('FRCNativeArtifact')) {
+                wpilibCpp(getArtifactTypeClass('WPILibNativeArtifact')) {
                 }
 
                 // Static files artifact
-                frcStaticFileDeploy(getArtifactTypeClass('FileTreeArtifact')) {
+                wpilibStaticFileDeploy(getArtifactTypeClass('FileTreeArtifact')) {
                     files = project.fileTree('src/main/deploy')
-                    directory = '/home/lvuser/deploy'
-                    deleteOldFiles = false // Change to true to delete files on roboRIO that no
+                    directory = '/home/systemcore/deploy'
+                    deleteOldFiles = false // Change to true to delete files on SystemCore that no
                                            // longer exist in deploy directory of this project
                 }
             }
@@ -35,10 +39,28 @@ deploy {
     }
 }
 
-def deployArtifact = deploy.targets.roborio.artifacts.frcCpp
+def deployArtifact = deploy.targets.systemcore.artifacts.wpilibCpp
 
 // Set this to true to enable desktop support.
-def includeDesktopSupport = true
+// PhotonVision currently has no Windows ARM64 native release.
+// Use an x64 JDK to enable desktop simulation/tests on Windows ARM.
+def includeDesktopSupport = wpi.platforms.desktop != 'windowsarm64'
+
+// An installer only caches binaries for its own desktop architecture. Resolve
+// from the official alpha repository when an x64 JDK uses an ARM installation.
+if (includeDesktopSupport) {
+    def desktopArchive = new File(wpi.wpilibHome.get().asFile,
+        "maven/org/wpilib/wpilibc/wpilibc-cpp/2027.0.0-alpha-7/wpilibc-cpp-2027.0.0-alpha-7-${wpi.platforms.desktop}debug.zip")
+    if (!desktopArchive.exists()) {
+        wpi.maven.useLocal = false
+        wpi.maven.useDevelopment = true
+        wpi.maven.mirror('AlphaDownloads') {
+            development = 'https://frcmaven.wpi.edu/artifactory/api/download/development'
+            release = 'https://frcmaven.wpi.edu/artifactory/api/download/release'
+        }
+        wpi.maven.useMirror('AlphaDownloads')
+    }
+}
 
 // Set to true to run simulation in debug mode
 wpi.cpp.debugSimulation = false
@@ -50,8 +72,35 @@ wpi.sim.addDriverstation()
 
 model {
     components {
-        frcUserProgram(NativeExecutableSpec) {
-            targetPlatform wpi.platforms.roborio
+        // Compile the pinned C17 engine for both robot and desktop targets.
+        box2d(NativeLibrarySpec) {
+            targetPlatform wpi.platforms.systemcore
+            if (includeDesktopSupport) {
+                targetPlatform wpi.platforms.desktop
+            }
+            sources.c {
+                source {
+                    srcDir 'third_party/box2d/src'
+                    include '*.c'
+                }
+                exportedHeaders {
+                    srcDir 'third_party/box2d/include'
+                }
+            }
+            binaries.all {
+                if (it instanceof SharedLibraryBinarySpec) {
+                    buildable = false
+                }
+                if (toolChain instanceof VisualCpp) {
+                    cCompiler.args '/std:c17', '/fp:precise'
+                } else {
+                    // We don't care about warnings from trusted third-party code. Use -w.
+                    cCompiler.args '-std=gnu17', '-ffp-contract=off', '-w'
+                }
+            }
+        }
+        wpilibUserProgram(NativeExecutableSpec) {
+            targetPlatform wpi.platforms.systemcore
             if (includeDesktopSupport) {
                 targetPlatform wpi.platforms.desktop
             }
@@ -77,11 +126,14 @@ model {
             // Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
             wpi.cpp.vendor.cpp(it)
             wpi.cpp.deps.wpilib(it)
+            binaries.all {
+                lib library: 'box2d', linkage: 'static'
+            }
         }
     }
     testSuites {
-        frcUserProgramTest(GoogleTestTestSuiteSpec) {
-            testing $.components.frcUserProgram
+        wpilibUserProgramCatch2Test(GoogleTestTestSuiteSpec) {
+            testing $.components.wpilibUserProgram
 
             sources.cpp {
                 source {
@@ -95,7 +147,49 @@ model {
 
             wpi.cpp.vendor.cpp(it)
             wpi.cpp.deps.wpilib(it)
-            wpi.cpp.deps.googleTest(it)
+            wpi.cpp.deps.catch2(it)
+            binaries.all {
+                if (targetPlatform.name == wpi.platforms.desktop) {
+                    lib library: 'box2d', linkage: 'static'
+                    sources {
+                        desktop(CppSourceSet) {
+                            source {
+                                srcDir 'src/test/desktop'
+                                include '**/*.cpp'
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+// Replays a log file through the robot code: ./gradlew replay -Plog=<path>
+def desktopPlatform = wpi.platforms.desktop
+def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
+
+tasks.register('replay', Exec) {
+    description = 'Replays a log file through the robot code. Usage: ./gradlew replay -Plog=<path>'
+    dependsOn "installWpilibUserProgram${desktopPlatform.capitalize()}ReleaseExecutable"
+    workingDir projectDir
+    executable file("build/install/wpilibUserProgram/${desktopPlatform}/release/wpilibUserProgram${isWindows ? '.bat' : ''}")
+    doFirst {
+        if (!project.hasProperty('log')) {
+            throw new GradleException('Name the log file to replay: ./gradlew replay -Plog=<path>')
+        }
+        // Resolved from where gradlew was run, not from the project, so a tab-completed path works.
+        def logFilePath = gradle.startParameter.currentDir.toPath().resolve(project.property('log'))
+        args '--log', logFilePath.toAbsolutePath().toString()
+    }
+}
+
+// The CI build: ./gradlew ciBuild
+// `build` compiles the robot code many times (robot, desktop and tests, each in debug and release).
+// CI builds only the three it uses, which halves its compile time compared to a full build.
+tasks.register('ciBuild') {
+    description = 'Builds the release robot program, runs the debug tests and installs the desktop program for replay.'
+    dependsOn 'wpilibUserProgramLinuxsystemcoreReleaseExecutable'
+    dependsOn "runWpilibUserProgramCatch2Test${desktopPlatform.capitalize()}DebugGoogleTestExe"
+    dependsOn "installWpilibUserProgram${desktopPlatform.capitalize()}ReleaseExecutable"
 }

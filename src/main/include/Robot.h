@@ -4,17 +4,21 @@
 
 #pragma once
 
+#include <wpi/commands2/CommandPtr.hpp>
+
 #include <optional>
 
-#include <frc/TimedRobot.h>
-#include <frc2/command/CommandPtr.h>
-
+#include "LoggedRobot.h"
 #include "RobotContainer.h"
 
-class Robot : public frc::TimedRobot {
+class Robot : public LoggedRobot {
  public:
   Robot();
   void RobotPeriodic() override;
+  void SimulationPeriodic() override;
+
+  // Mode functions run before RobotPeriodic(), so they see the previous loop's reports. The same
+  // goes for Initialize() of any command they schedule. Put logic that reads sensors in commands.
   void DisabledInit() override;
   void DisabledPeriodic() override;
   void DisabledExit() override;
@@ -24,12 +28,12 @@ class Robot : public frc::TimedRobot {
   void TeleopInit() override;
   void TeleopPeriodic() override;
   void TeleopExit() override;
-  void TestInit() override;
-  void TestPeriodic() override;
-  void TestExit() override;
+  void UtilityInit() override;
+  void UtilityPeriodic() override;
+  void UtilityExit() override;
 
  private:
-  std::optional<frc2::CommandPtr> m_autonomousCommand;
+  std::optional<wpi::cmd::CommandPtr> m_autonomousCommand;
 
   RobotContainer m_container;
 };

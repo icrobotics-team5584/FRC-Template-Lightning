@@ -4,12 +4,27 @@
 
 #include "Robot.h"
 
-#include <frc2/command/CommandScheduler.h>
+#include "utilities/RobotVisualisation.h"
 
-Robot::Robot() {}
+#include <wpi/commands2/CommandScheduler.hpp>
+
+#include <string_view>
+
+#include "devices/DeviceRegistry.h"
+#include "simulation/SimArena.h"
+
+Robot::Robot() = default;
 
 void Robot::RobotPeriodic() {
-  frc2::CommandScheduler::GetInstance().Run();
+  devices::registry::UpdateAllReports();
+  devices::registry::ApplyAllTunes();
+  wpi::cmd::CommandScheduler::GetInstance().Run();
+  RobotVisualisation::GetInstance().Log();
+  devices::registry::UpdateAllLogs();
+}
+
+void Robot::SimulationPeriodic() {
+  simulation::SimArena::GetInstance().Step();
 }
 
 void Robot::DisabledInit() {}
@@ -22,7 +37,7 @@ void Robot::AutonomousInit() {
   m_autonomousCommand = m_container.GetAutonomousCommand();
 
   if (m_autonomousCommand) {
-    frc2::CommandScheduler::GetInstance().Schedule(m_autonomousCommand.value());
+    wpi::cmd::CommandScheduler::GetInstance().Schedule(m_autonomousCommand.value());
   }
 }
 
@@ -40,16 +55,25 @@ void Robot::TeleopPeriodic() {}
 
 void Robot::TeleopExit() {}
 
-void Robot::TestInit() {
-  frc2::CommandScheduler::GetInstance().CancelAll();
+void Robot::UtilityInit() {
+  wpi::cmd::CommandScheduler::GetInstance().CancelAll();
 }
 
-void Robot::TestPeriodic() {}
+void Robot::UtilityPeriodic() {}
 
-void Robot::TestExit() {}
+void Robot::UtilityExit() {}
 
-#ifndef RUNNING_FRC_TESTS
-int main() {
-  return frc::StartRobot<Robot>();
+#ifndef RUNNING_WPILIB_TESTS
+// Runs the robot. With --log <path>, replays that log file instead.
+int main(int argc, char** argv) {
+  for (int i = 1; i + 1 < argc; i++) {
+    if (std::string_view(argv[i]) == "--log") {
+      if (!LoggedRobot::StartReplay(argv[i + 1])) {
+        return 1;
+      }
+      break;
+    }
+  }
+  return wpi::StartRobot<Robot>();
 }
 #endif

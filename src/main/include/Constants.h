@@ -1,6 +1,10 @@
 #pragma once
 
-namespace canid {
+#include <wpi/hardware/bus/CANPort.hpp>
+
+namespace can0 {
+constexpr wpi::CANPort PORT = wpi::CANPort::CAN_S0;
+
 constexpr int DRIVEBASE_FRONT_RIGHT_DRIVE = 1;
 constexpr int DRIVEBASE_FRONT_RIGHT_TURN = 2;
 constexpr int DRIVEBASE_FRONT_RIGHT_ENCODER = 3;
@@ -26,7 +30,7 @@ constexpr int ARM_MOTOR = 16;
 constexpr int PIGEON_2 = 13;
 
 constexpr int PDH = 40;
-}  // namespace canid
+}  // namespace can0
 
 namespace dio {
 constexpr int BRAKE_COAST_BUTTON = 0;
