@@ -17,23 +17,16 @@
 
 namespace {
 
-// Position control gains, shared by both motor controllers
-constexpr double KP = 30.0;
-constexpr double KD = 0.2;
-// Volts per drum turn per second: about 0.1154 V per motor turn per second, times the gear ratio.
-constexpr double KV = SubElevator::GEAR_RATIO * 0.1154;
-constexpr double KG = 0.15;
-
 ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
   ctre::phoenix6::configs::TalonFXConfiguration config;
 
   // Position control
-  config.Slot0.kP = KP;
+  config.Slot0.kP = 30.0;
   config.Slot0.kI = 0.0;
-  config.Slot0.kD = KD;
-  config.Slot0.kV = KV;
+  config.Slot0.kD = 0.2;
+  config.Slot0.kV = 0.62;
   config.Slot0.kA = 0.0;
-  config.Slot0.kG = KG;
+  config.Slot0.kG = 0.55;
 
   // Brake mode
   config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
@@ -68,12 +61,12 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
   devices::ICSparkConfig& base = config.base;
 
   // Position control
-  base.closedLoop.slot0.p = KP;
+  base.closedLoop.slot0.p = 30.0;
   base.closedLoop.slot0.i = 0.0;
-  base.closedLoop.slot0.d = KD;
-  base.closedLoop.slot0.feedForward.kV = KV;
+  base.closedLoop.slot0.d = 0.2;
+  base.closedLoop.slot0.feedForward.kV = 0.62;
   base.closedLoop.slot0.feedForward.kA = 0.0;
-  base.closedLoop.slot0.feedForward.kG = KG;
+  base.closedLoop.slot0.feedForward.kG = 0.55;
 
   // Brake mode
   base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;
@@ -149,7 +142,7 @@ wpi::cmd::CommandPtr SubElevator::Jog(wpi::units::volt_t volts) {
       if (isAtLimit) {
         _elevatorMotor->Stop();
       } else {
-        _elevatorMotor->SetVoltage(KG * 1_V + volts);
+        _elevatorMotor->SetVoltage(volts);
       }
     },
     [this] { _elevatorMotor->SetPositionTarget(_elevatorMotor->GetPosition()); });
@@ -163,7 +156,7 @@ wpi::cmd::CommandPtr SubElevator::Localise() {
   static constexpr wpi::units::second_t GRACE_TIME = 0.5_s;
   static constexpr wpi::units::meters_per_second_t STALL_VELOCITY = 0.02_mps;
   // Long enough for the elevator to travel its whole height at the localise voltage.
-  static constexpr wpi::units::second_t TIMEOUT = 3_s;
+  static constexpr wpi::units::second_t TIMEOUT = 5_s;
 
   return RunOnce([this] {
     _hasLocalised = false;

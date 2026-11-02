@@ -68,13 +68,13 @@ class SubArm : public wpi::cmd::SubsystemBase {
   static constexpr wpi::units::degree_t START_ANGLE = 0_deg;
 
   // Mechanism constants
-  static constexpr double GEAR_RATIO = 384.0;
+  static constexpr double GEAR_RATIO = 100.0;
   static constexpr wpi::math::DCMotor COMP_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
   static constexpr wpi::math::DCMotor PRACTICE_MOTOR = wpi::math::DCMotor::NeoVortex();
 
   // Motion profile constants
-  static constexpr wpi::units::turns_per_second_t CRUISE_VELOCITY = 0.25_tps;
-  static constexpr wpi::units::turns_per_second_squared_t MAX_ACCELERATION = 3_tr_per_s_sq;
+  static constexpr wpi::units::turns_per_second_t CRUISE_VELOCITY = 0.5_tps;
+  static constexpr wpi::units::turns_per_second_squared_t MAX_ACCELERATION = 2_tr_per_s_sq;
 
  private:
   // Telemetry

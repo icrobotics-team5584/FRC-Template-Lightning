@@ -12,20 +12,14 @@
 
 namespace {
 
-// Velocity control gains, shared by both motor controllers
-constexpr double KP = 0.4;
-// Volts per flywheel turn per second: about 0.1154 V per motor turn per second, times the gear
-// ratio.
-constexpr double KV = SubShooter::GEAR_RATIO * 0.1154;
-
 ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
   ctre::phoenix6::configs::TalonFXConfiguration config;
 
   // Velocity control (velocity targets use slot 1)
-  config.Slot1.kP = KP;
+  config.Slot1.kP = 0.4;
   config.Slot1.kI = 0.0;
   config.Slot1.kD = 0.0;
-  config.Slot1.kV = KV;
+  config.Slot1.kV = 0.124;
 
   // Coast mode
   config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Coast;
@@ -48,10 +42,10 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
   devices::ICSparkConfig& base = config.base;
 
   // Velocity control (velocity targets use slot 1)
-  base.closedLoop.slot1.p = KP;
+  base.closedLoop.slot1.p = 0.4;
   base.closedLoop.slot1.i = 0.0;
   base.closedLoop.slot1.d = 0.0;
-  base.closedLoop.slot1.feedForward.kV = KV;
+  base.closedLoop.slot1.feedForward.kV = 0.124;
 
   // Coast mode
   base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kCoast;

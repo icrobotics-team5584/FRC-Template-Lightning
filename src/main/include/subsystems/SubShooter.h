@@ -65,6 +65,6 @@ class SubShooter : public wpi::cmd::SubsystemBase {
   std::unique_ptr<devices::ICMotor> _shooterMotor;
 
   // Simulation
-  static constexpr wpi::units::kilogram_square_meter_t MOI = 0.05_kg_sq_m;
+  static constexpr wpi::units::kilogram_square_meter_t MOI = 0.004_kg_sq_m;
   wpi::sim::FlywheelSim _flywheelSim;
 };

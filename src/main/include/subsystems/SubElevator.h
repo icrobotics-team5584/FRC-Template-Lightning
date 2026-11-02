@@ -79,7 +79,7 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   static constexpr wpi::units::meter_t START_HEIGHT = 0_m;
 
   // Mechanism constants
-  static constexpr double GEAR_RATIO = 1.0;
+  static constexpr double GEAR_RATIO = 5.0;
   static constexpr wpi::math::DCMotor COMP_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
   static constexpr wpi::math::DCMotor PRACTICE_MOTOR = wpi::math::DCMotor::NeoVortex();
   // The carriage of a two-stage elevator moves twice as far as the rope, so the effective drum
@@ -88,8 +88,8 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   static constexpr wpi::units::meter_t DRUM_CIRCUMFERENCE = DRUM_RADIUS * 2 * std::numbers::pi;
 
   // Motion profile constants
-  static constexpr wpi::units::meters_per_second_t CRUISE_VELOCITY = 3.2_mps;
-  static constexpr wpi::units::meters_per_second_squared_t MAX_ACCELERATION = 15_mps_sq;
+  static constexpr wpi::units::meters_per_second_t CRUISE_VELOCITY = 2.5_mps;
+  static constexpr wpi::units::meters_per_second_squared_t MAX_ACCELERATION = 10_mps_sq;
 
  private:
   // Telemetry
@@ -97,7 +97,7 @@ class SubElevator : public wpi::cmd::SubsystemBase {
 
   // Tunables
   ICTunableTable _tunables{"Elevator/tunable"};
-  wpi::tunables::Tunable<wpi::units::meter_t> _tolerance = _tunables.Add("tolerance", 0.05_m);
+  wpi::tunables::Tunable<wpi::units::meter_t> _tolerance = _tunables.Add("tolerance", 0.02_m);
 
   bool _hasLocalised = false;
 
