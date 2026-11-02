@@ -1,5 +1,6 @@
 #pragma once
 
+#include "utilities/ICTunableTable.h"
 #include "utilities/SwerveModule.h"
 
 #include <wpi/commands2/CommandPtr.hpp>
@@ -104,30 +105,26 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
     std::optional<std::array<wpi::units::newton_t, 4>> xForceFeedforwards = std::nullopt,
     std::optional<std::array<wpi::units::newton_t, 4>> yForceFeedforwards = std::nullopt);
 
+  // Telemetry
   wpi::telemetry::TelemetryTable& _telemetry = wpi::telemetry::GetTable("Drivebase");
 
   // Tunables. Angles and angular velocities show in radians on the dashboard.
-  static constexpr std::string_view TUNABLE_PATH = "Drivebase/tunable/";
-  wpi::tunables::TunableDouble _joystickDeadband = wpi::tunables::Add<double>(
-    std::string(TUNABLE_PATH) + "joystickDeadband", drivebaseConfig::JOYSTICK_DEADBAND);
+  ICTunableTable _tunables{"Drivebase/tunable"};
+  wpi::tunables::TunableDouble _joystickDeadband =
+    _tunables.Add("joystickDeadband", drivebaseConfig::JOYSTICK_DEADBAND);
   wpi::tunables::Tunable<wpi::units::meters_per_second_t> _maxVelocity =
-    wpi::tunables::Add<wpi::units::meters_per_second_t>(
-      std::string(TUNABLE_PATH) + "maxVelocity", drivebaseConfig::MAX_VELOCITY);
+    _tunables.Add("maxVelocity", drivebaseConfig::MAX_VELOCITY);
   wpi::tunables::Tunable<wpi::units::turns_per_second_t> _maxAngularVelocity =
-    wpi::tunables::Add<wpi::units::turns_per_second_t>(
-      std::string(TUNABLE_PATH) + "maxAngularVelocity",
-      drivebaseConfig::MAX_TELEOP_ANGULAR_VELOCITY);
-  wpi::tunables::TunableDouble _maxJoystickAccel = wpi::tunables::Add<double>(
-    std::string(TUNABLE_PATH) + "maxJoystickAccel", drivebaseConfig::MAX_JOYSTICK_ACCEL);
+    _tunables.Add("maxAngularVelocity", drivebaseConfig::MAX_TELEOP_ANGULAR_VELOCITY);
+  wpi::tunables::TunableDouble _maxJoystickAccel =
+    _tunables.Add("maxJoystickAccel", drivebaseConfig::MAX_JOYSTICK_ACCEL);
   wpi::tunables::TunableDouble _maxAngularJoystickAccel =
-    wpi::tunables::Add<double>(std::string(TUNABLE_PATH) + "maxAngularJoystickAccel",
-      drivebaseConfig::MAX_ANGULAR_JOYSTICK_ACCEL);
-  wpi::tunables::TunableDouble _translationExponent = wpi::tunables::Add<double>(
-    std::string(TUNABLE_PATH) + "translationExponent", drivebaseConfig::TRANSLATION_EXPONENT);
-  wpi::tunables::TunableDouble _rotationExponent = wpi::tunables::Add<double>(
-    std::string(TUNABLE_PATH) + "rotationExponent", drivebaseConfig::ROTATION_EXPONENT);
-  wpi::tunables::TunableBool _voltageFFEnabled =
-    wpi::tunables::Add<bool>(std::string(TUNABLE_PATH) + "voltageFFEnabled", true);
+    _tunables.Add("maxAngularJoystickAccel", drivebaseConfig::MAX_ANGULAR_JOYSTICK_ACCEL);
+  wpi::tunables::TunableDouble _translationExponent =
+    _tunables.Add("translationExponent", drivebaseConfig::TRANSLATION_EXPONENT);
+  wpi::tunables::TunableDouble _rotationExponent =
+    _tunables.Add("rotationExponent", drivebaseConfig::ROTATION_EXPONENT);
+  wpi::tunables::TunableBool _voltageFFEnabled = _tunables.Add("voltageFFEnabled", true);
 
   // Gyro
   ctre::phoenix6::hardware::Pigeon2 _gyro{can0::PIGEON_2, can0::PORT};
