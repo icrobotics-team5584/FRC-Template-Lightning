@@ -116,10 +116,10 @@ void SubElevator::SimulationPeriodic() {
 }
 
 wpi::cmd::CommandPtr SubElevator::SetTarget(const std::function<wpi::units::meter_t()>& height) {
-  return RunOnce([this, height] {
+  return Run([this, height] {
     wpi::units::meter_t clampedHeight = std::clamp(height(), MIN_HEIGHT, MAX_HEIGHT);
     _elevatorMotor->SetProfiledPositionTarget(RotationsFromHeight(clampedHeight));
-  }).AndThen(Idle());
+  });
 }
 
 wpi::cmd::CommandPtr SubElevator::SetTarget(wpi::units::meter_t height) {

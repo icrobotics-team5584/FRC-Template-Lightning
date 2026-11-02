@@ -106,9 +106,9 @@ void SubArm::SimulationPeriodic() {
 }
 
 wpi::cmd::CommandPtr SubArm::SetTarget(const std::function<wpi::units::degree_t()>& angle) {
-  return RunOnce([this, angle] {
+  return Run([this, angle] {
     _armMotor->SetProfiledPositionTarget(std::clamp(angle(), MIN_ANGLE, MAX_ANGLE));
-  }).AndThen(Idle());
+  });
 }
 
 wpi::cmd::CommandPtr SubArm::SetTarget(wpi::units::degree_t angle) {
