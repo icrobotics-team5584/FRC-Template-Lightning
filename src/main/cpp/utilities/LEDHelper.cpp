@@ -1,7 +1,6 @@
 #include "utilities/LEDHelper.h"
 
-#include "utilities/Logger.h"
-
+#include <wpi/telemetry/Telemetry.hpp>
 #include <wpi/util/Color.hpp>
 
 #include <functional>
@@ -109,7 +108,7 @@ wpi::cmd::CommandPtr LEDHelper::SetFollowProgress(
   const std::function<double()>& progress, wpi::util::Color colour) {
   return Run([this, progress, colour] {
     double progressValue = progress();
-    logger::Log("LEDHelper/SetFollowProgress/Progress", progressValue);
+    wpi::telemetry::Log("LEDHelper/SetFollowProgress/progress", progressValue);
     wpi::LEDPattern base = wpi::LEDPattern::Solid(colour);
     wpi::LEDPattern mask = wpi::LEDPattern::ProgressMaskLayer(progress);
 

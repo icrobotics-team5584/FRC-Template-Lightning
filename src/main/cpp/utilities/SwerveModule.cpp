@@ -4,11 +4,9 @@
 
 #include "utilities/SwerveModule.h"
 
-#include "utilities/Dashboard.h"
-#include "utilities/Logger.h"
-
 #include <wpi/math/system/Models.hpp>
 #include <wpi/math/util/MathUtil.hpp>
+#include <wpi/telemetry/Telemetry.hpp>
 #include <wpi/units/math.hpp>
 
 #include <ctre/phoenix6/TalonFX.hpp>
@@ -77,21 +75,23 @@ devices::ICSparkMaxConfig MakeNeoDriveConfig() {
 
 }  // namespace
 
-SwerveModule::SwerveModule(wpi::CANPort canPort, int canDriveMotorID, int canTurnMotorID,
-  int canTurnEncoderID, wpi::units::turn_t cancoderMagOffset, botVars::Robot robot)
+SwerveModule::SwerveModule(std::string_view name, wpi::CANPort canPort, int canDriveMotorID,
+  int canTurnMotorID, int canTurnEncoderID, wpi::units::turn_t cancoderMagOffset,
+  botVars::Robot robot)
   : _driveMotorModel(robot == botVars::COMP ? COMP_DRIVE_MOTOR : PRACTICE_DRIVE_MOTOR),
     _turnMotorModel(robot == botVars::COMP ? COMP_TURN_MOTOR : PRACTICE_TURN_MOTOR),
     _wheelRadius(robot == botVars::COMP ? COMP_WHEEL_RADIUS : PRACTICE_WHEEL_RADIUS),
     _wheelCircumference(2 * std::numbers::pi * _wheelRadius),
     _cancoder(canTurnEncoderID, canPort),
+    _telemetry(wpi::telemetry::GetTable("Drivebase/" + std::string(name))),
     _turnSim(wpi::math::Models::SingleJointedArmFromPhysicalConstants(
                _turnMotorModel, 0.004_kg_sq_m, TURNING_GEAR_RATIO),
       _turnMotorModel.WithReduction(TURNING_GEAR_RATIO)),
     _driveSim(wpi::math::Models::SingleJointedArmFromPhysicalConstants(
                 _driveMotorModel, 0.01_kg_sq_m, DRIVE_GEAR_RATIO),
       _driveMotorModel.WithReduction(DRIVE_GEAR_RATIO)) {
-  const std::string turnLogPath = "swerve/TurnMotor" + std::to_string(canTurnMotorID);
-  const std::string driveLogPath = "swerve/DriveMotor" + std::to_string(canDriveMotorID);
+  const std::string turnLogPath = "Drivebase/" + std::string(name) + "/TurnMotor";
+  const std::string driveLogPath = "Drivebase/" + std::string(name) + "/DriveMotor";
   if (robot == botVars::COMP) {
     _turnMotor = devices::MakeMotor(turnLogPath, canPort, canTurnMotorID, MakeKrakenTurnConfig());
     _driveMotor =
@@ -109,8 +109,7 @@ SwerveModule::SwerveModule(wpi::CANPort canPort, int canDriveMotorID, int canTur
   _cancoderConfig.MagnetSensor.SensorDirection = SensorDirectionValue::CounterClockwise_Positive;
   _cancoderConfig.MagnetSensor.MagnetOffset = cancoderMagOffset;
   _cancoder.GetConfigurator().Apply(_cancoderConfig);
-  dashboard::PutNumber("swerve/cancoder " + std::to_string(canTurnEncoderID) + " mag offset",
-    cancoderMagOffset.value());
+  _telemetry.Log("TurnEncoder/magOffset", cancoderMagOffset);
 
   SyncSensors();
 }
@@ -145,16 +144,12 @@ wpi::math::SwerveModulePosition SwerveModule::GetPosition() {
   return {distance, GetAngle()};
 }
 
-// The motors log themselves, so only the CANcoder is sent here.
-void SwerveModule::SendSensorsToDash() {
-  std::string turnEncoderName = "swerve/turn encoder/" + std::to_string(_cancoder.GetDeviceID());
-  dashboard::PutNumber(
-    turnEncoderName + "Abs position", _cancoder.GetAbsolutePosition().GetValue().value());
-  dashboard::PutNumber(
-    turnEncoderName + "Supply Voltage", _cancoder.GetSupplyVoltage().GetValue().value());
-  dashboard::PutString(
-    turnEncoderName + "Magnet Health", _cancoder.GetMagnetHealth().GetValue().ToString());
-  dashboard::PutNumber(turnEncoderName + "Velocity", _cancoder.GetVelocity().GetValue().value());
+void SwerveModule::Log() {
+  _telemetry.Log("TurnEncoder/absPosition", _cancoder.GetAbsolutePosition().GetValue());
+  _telemetry.Log("TurnEncoder/supplyVoltage", _cancoder.GetSupplyVoltage().GetValue());
+  _telemetry.Log("TurnEncoder/magnetHealth", _cancoder.GetMagnetHealth().GetValue().ToString());
+  _telemetry.Log("TurnEncoder/velocity", _cancoder.GetVelocity().GetValue());
+  _telemetry.Log("drivenRotations", GetDrivenRotations());
 }
 
 wpi::math::Rotation2d SwerveModule::GetAngle() {
@@ -214,7 +209,6 @@ void SwerveModule::SetDesiredSpeed(
   wpi::units::newton_meter_t torque = forceFF * _wheelRadius;
   wpi::units::volt_t torqueVoltageFF =
     _driveMotorModel.WithReduction(DRIVE_GEAR_RATIO).Voltage(torque, 0_rad_per_s);
-  torqueVoltageFF *= logger::Tune("swerve/volatgeFF enabled", true);
 
   _driveMotor->SetVelocityTarget(speed / _wheelCircumference * 1_tr, torqueVoltageFF);
   _desiredSpeed = speed;

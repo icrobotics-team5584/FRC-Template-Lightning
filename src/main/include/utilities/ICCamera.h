@@ -5,11 +5,13 @@
 
 #include <wpi/commands2/Commands.hpp>
 #include <wpi/math/geometry/Translation3d.hpp>
+#include <wpi/telemetry/TelemetryTable.hpp>
 
 #include <photon/PhotonCamera.h>
 #include <photon/PhotonPoseEstimator.h>
 #include <photon/simulation/PhotonCameraSim.h>
 
+// One PhotonVision camera. It logs under Vision/<name>.
 class ICCamera {
  public:
   ICCamera(std::string_view name, wpi::math::Transform3d botToCam, wpi::fields::Field tagMap);
@@ -31,6 +33,7 @@ class ICCamera {
 
  private:
   std::string _camName;
+  wpi::telemetry::TelemetryTable& _telemetry;
 
   wpi::math::Transform3d _botToCam;
 

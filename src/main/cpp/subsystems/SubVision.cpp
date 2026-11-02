@@ -7,7 +7,6 @@
 #include "subsystems/SubDrivebase.h"
 
 #include "utilities/ICGeometry.h"
-#include "utilities/Logger.h"
 #include "utilities/PoseHandler.h"
 
 #include <wpi/driverstation/Alliance.hpp>
@@ -17,9 +16,11 @@
 #include <wpi/framework/RobotBase.hpp>
 #include <wpi/math/util/MathUtil.hpp>
 #include <wpi/system/Timer.hpp>
+#include <wpi/telemetry/Telemetry.hpp>
 
-#include <format>
 #include <photon/estimation/CameraTargetRelation.h>
+#include <span>
+#include <vector>
 
 #include "DrivebaseConfig.h"
 
@@ -41,18 +42,18 @@ SubVision::SubVision() {
     _visionSim.AddCamera(cam->GetCamSim(), cam->GetBotToCam());
   }
 
-  // Display tags on field
+  std::vector<wpi::math::Pose3d> tagPoses;
   for (const photon::VisionTargetSim& target : _visionSim.GetVisionTargets()) {
-    logger::FieldDisplay::GetInstance().DisplayPose(
-      std::format("tag{}", target.GetFiducialId()), target.GetPose().ToPose2d());
+    tagPoses.push_back(target.GetPose());
   }
+  wpi::telemetry::Log("Vision/tagPoses", std::span<const wpi::math::Pose3d>{tagPoses});
 }
 
 void SubVision::Periodic() {
   wpi::units::second_t loopStart = wpi::Timer::GetMonotonicTimestamp();
   UpdateVision();
 
-  logger::Log("Vision/Loop Time", (wpi::Timer::GetMonotonicTimestamp() - loopStart));
+  wpi::telemetry::Log("Vision/loopTime", wpi::Timer::GetMonotonicTimestamp() - loopStart);
 }
 
 void SubVision::UpdateVision() {

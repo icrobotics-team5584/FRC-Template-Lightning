@@ -1,18 +1,20 @@
 #pragma once
 
-#include "utilities/Logger.h"
-
 #include <wpi/smartdashboard/Mechanism2d.hpp>
 #include <wpi/smartdashboard/MechanismLigament2d.hpp>
 #include <wpi/smartdashboard/MechanismRoot2d.hpp>
+#include <wpi/telemetry/Telemetry.hpp>
 
+// A 2D drawing of the robot's mechanisms. Subsystems move their part of the drawing.
 class RobotVisualisation {
  public:
-  RobotVisualisation() { logger::Log("RobotVisualisation", &_display); }
   static RobotVisualisation& GetInstance() {
     static RobotVisualisation intstance;
     return intstance;
   }
+
+  // Logs the drawing. Call every loop, from Robot::RobotPeriodic().
+  void Log() { wpi::telemetry::Log("RobotVisualisation", _display); }
 
   wpi::Mechanism2d _display{0.75, 0.75};
 

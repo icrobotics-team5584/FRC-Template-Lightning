@@ -4,6 +4,8 @@
 
 #include "Robot.h"
 
+#include "utilities/RobotVisualisation.h"
+
 #include <wpi/commands2/CommandScheduler.hpp>
 
 #include <string_view>
@@ -17,6 +19,7 @@ void Robot::RobotPeriodic() {
   devices::registry::UpdateAllReports();
   devices::registry::ApplyAllTunes();
   wpi::cmd::CommandScheduler::GetInstance().Run();
+  RobotVisualisation::GetInstance().Log();
   devices::registry::UpdateAllLogs();
 }
 

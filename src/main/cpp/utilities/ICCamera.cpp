@@ -4,12 +4,14 @@
 
 #include "utilities/ICCamera.h"
 
-#include "utilities/Logger.h"
 #include "utilities/PoseHandler.h"
+
+#include <wpi/telemetry/Telemetry.hpp>
 
 ICCamera::ICCamera(
   std::string_view name, wpi::math::Transform3d botToCam, wpi::fields::Field tagMap)
   : _camName(name),
+    _telemetry(wpi::telemetry::GetTable("Vision/" + _camName)),
     _botToCam(botToCam),
     _tagMap(std::move(tagMap)),
     _cam(name),
@@ -17,10 +19,10 @@ ICCamera::ICCamera(
     _poseEstimator(_tagMap, _botToCam) {}
 
 void ICCamera::Update() {
-  logger::Log("Vision/" + _camName + "/Is Connected", _cam.IsConnected());
+  _telemetry.Log("isConnected", _cam.IsConnected());
   std::string targets = "";
   _latestResults = _cam.GetAllUnreadResults();
-  logger::Log("Vision/" + _camName + "/Results count", int(_latestResults.size()));
+  _telemetry.Log("resultsCount", static_cast<int32_t>(_latestResults.size()));
   if (_latestResults.empty()) {
     return;
   }
@@ -35,7 +37,7 @@ void ICCamera::Update() {
   for (const photon::PhotonTrackedTarget& target : result.targets) {
     targets += std::to_string(target.GetFiducialId()) + ", ";
   }
-  logger::Log("Vision/" + _camName + "/targets", targets);
+  _telemetry.Log("targets", targets);
 }
 
 const std::string& ICCamera::GetCamName() {
@@ -75,26 +77,17 @@ std::optional<wpi::math::Transform3d> ICCamera::CalculateRobotToCamera(
 void ICCamera::CalibrateRobotToCamera(wpi::math::Transform3d robotToTag) {
   if (!_latestResults.empty()) {
     auto calcResult = CalculateRobotToCamera(_latestResults.back(), robotToTag);
-    logger::Log("Vision/RobotToCamera/" + _camName + "/Result received", calcResult.has_value());
+    _telemetry.Log("RobotToCamera/resultReceived", calcResult.has_value());
 
     if (calcResult.has_value()) {
       auto robotToCamera = calcResult.value();
-      logger::Log("Vision/RobotToCamera/" + _camName + "/X", robotToCamera.X());
-      logger::Log("Vision/RobotToCamera/" + _camName + "/Y", robotToCamera.Y());
-      logger::Log("Vision/RobotToCamera/" + _camName + "/Z", robotToCamera.Z());
-      logger::Log("Vision/RobotToCamera/" + _camName + "/~X_Roll",
-        robotToCamera.Rotation().X().convert<wpi::units::degree>());
-      logger::Log("Vision/RobotToCamera/" + _camName + "/~Y_Pitch",
-        robotToCamera.Rotation().Y().convert<wpi::units::degree>());
-      logger::Log("Vision/RobotToCamera/" + _camName + "/~Z_Yaw",
-        robotToCamera.Rotation().Z().convert<wpi::units::degree>());
+      _telemetry.Log("RobotToCamera/transform", robotToCamera);
 
-      auto estimatedLeftCamPose =
+      auto estimatedCamPose =
         wpi::math::Pose3d{PoseHandler::GetInstance().GetPose()}.TransformBy(robotToCamera);
-      logger::FieldDisplay::GetInstance().DisplayPose(
-        "Estimated-" + _camName + "-Pose", estimatedLeftCamPose.ToPose2d());
+      _telemetry.Log("RobotToCamera/estimatedCameraPose", estimatedCamPose);
     }
   } else {
-    logger::Log("Vision/RobotToCamera/" + _camName + "/Result received", false);
+    _telemetry.Log("RobotToCamera/resultReceived", false);
   }
 }
