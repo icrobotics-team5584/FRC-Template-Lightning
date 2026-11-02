@@ -127,7 +127,7 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::tunables::TunableBool _voltageFFEnabled = _tunables.Add("voltageFFEnabled", true);
 
   // Gyro
-  ctre::phoenix6::hardware::Pigeon2 _gyro{can0::PIGEON_2, can0::PORT};
+  ctre::phoenix6::hardware::Pigeon2 _gyro{can0::GYRO, can0::PORT};
 
   // Coast button
   wpi::DigitalInput _toggleBrakeCoast{dio::BRAKE_COAST_BUTTON};

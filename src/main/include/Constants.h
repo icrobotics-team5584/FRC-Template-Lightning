@@ -21,13 +21,13 @@ constexpr int DRIVEBASE_BACK_LEFT_DRIVE = 10;
 constexpr int DRIVEBASE_BACK_LEFT_TURN = 11;
 constexpr int DRIVEBASE_BACK_LEFT_ENCODER = 12;
 
+constexpr int GYRO = 13;
+
 constexpr int SHOOTER_MOTOR = 14;
 
 constexpr int ELEVATOR_MOTOR = 15;
 
 constexpr int ARM_MOTOR = 16;
-
-constexpr int PIGEON_2 = 13;
 
 constexpr int PDH = 40;
 }  // namespace can0
