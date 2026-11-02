@@ -32,8 +32,8 @@ class SubShooter : public wpi::cmd::SubsystemBase {
 
   explicit SubShooter(botVars::Robot robot = botVars::GetRobot());
 
-  // Spins the flywheel at this speed. Never ends, so the command group decides when to move on,
-  // eg with IsAtTarget.
+  // Spins the flywheel at this speed, and lets it coast to a stop when the command ends. Never
+  // ends, so the command group decides when to move on, eg with IsAtTarget.
   wpi::cmd::CommandPtr SetTarget(wpi::units::turns_per_second_t speed);
   // Same as above, but checks the speed again every loop, eg to follow the distance to a target.
   wpi::cmd::CommandPtr SetTarget(const std::function<wpi::units::turns_per_second_t()>& speed);
@@ -43,16 +43,13 @@ class SubShooter : public wpi::cmd::SubsystemBase {
   // True when the flywheel is within tolerance of the SetTarget speed. False while stopped.
   bool IsAtTarget() const;
 
-  /**
-   * Will be called periodically whenever the CommandScheduler runs.
-   */
   void Periodic() override;
   void SimulationPeriodic() override;
 
-  static constexpr wpi::units::kilogram_square_meter_t MOI = 0.05_kg_sq_m;
+  // Mechanism constants
+  static constexpr double GEAR_RATIO = 1.0;
   static constexpr wpi::math::DCMotor COMP_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
   static constexpr wpi::math::DCMotor PRACTICE_MOTOR = wpi::math::DCMotor::NeoVortex();
-  static constexpr double GEAR_RATIO = 1.0;
 
  private:
   // Telemetry
@@ -63,9 +60,11 @@ class SubShooter : public wpi::cmd::SubsystemBase {
   wpi::tunables::Tunable<wpi::units::turns_per_second_t> _tolerance =
     _tunables.Add("tolerance", 2_tps);
 
+  // Motor
   wpi::math::DCMotor _motorModel;
   std::unique_ptr<devices::ICMotor> _shooterMotor;
 
-  // Sim
+  // Simulation
+  static constexpr wpi::units::kilogram_square_meter_t MOI = 0.05_kg_sq_m;
   wpi::sim::FlywheelSim _flywheelSim;
 };

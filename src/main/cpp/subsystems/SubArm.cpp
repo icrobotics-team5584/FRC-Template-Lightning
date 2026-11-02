@@ -16,26 +16,28 @@
 
 namespace {
 
-// position control gains, shared by both motor controllers
+// Position control gains, shared by both motor controllers
 constexpr double KP = 5.0;
-constexpr double KV = 44.3;
+// Volts per arm turn per second: about 0.1154 V per motor turn per second, times the gear ratio.
+constexpr double KV = SubArm::GEAR_RATIO * 0.1154;
 constexpr double KG = 0.1;
 
 ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
   ctre::phoenix6::configs::TalonFXConfiguration config;
 
-  // position control
-  auto& slot0Configs = config.Slot0;
-  slot0Configs.GravityType = ctre::phoenix6::signals::GravityTypeValue::Arm_Cosine;
-  slot0Configs.kP = KP;
-  slot0Configs.kI = 0.0;
-  slot0Configs.kD = 0.0;
-  slot0Configs.kS = 0.0;
-  slot0Configs.kV = KV;
-  slot0Configs.kA = 0.0;
-  slot0Configs.kG = KG;
+  // Position control
+  config.Slot0.GravityType = ctre::phoenix6::signals::GravityTypeValue::Arm_Cosine;
+  config.Slot0.kP = KP;
+  config.Slot0.kI = 0.0;
+  config.Slot0.kD = 0.0;
+  config.Slot0.kV = KV;
+  config.Slot0.kA = 0.0;
+  config.Slot0.kG = KG;
 
-  // limits: current, soft limit
+  // Brake mode
+  config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
+
+  // Current and soft limits
   config.CurrentLimits.SupplyCurrentLimitEnable = true;
   config.CurrentLimits.SupplyCurrentLowerLimit = 20.0_A;
   config.CurrentLimits.SupplyCurrentLimit = 80.0_A;
@@ -47,15 +49,12 @@ ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
   config.SoftwareLimitSwitch.ForwardSoftLimitThreshold = SubArm::MAX_ANGLE;
   config.SoftwareLimitSwitch.ReverseSoftLimitThreshold = SubArm::MIN_ANGLE;
 
-  // brake mode
-  config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
+  // Gear ratio
+  config.Feedback.SensorToMechanismRatio = SubArm::GEAR_RATIO;
 
-  // motion profiling
+  // Motion profile
   config.MotionMagic.MotionMagicCruiseVelocity = SubArm::CRUISE_VELOCITY;
   config.MotionMagic.MotionMagicAcceleration = SubArm::MAX_ACCELERATION;
-
-  // encoder ratio
-  config.Feedback.SensorToMechanismRatio = SubArm::GEAR_RATIO;
   return config;
 }
 
@@ -63,18 +62,20 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
   devices::ICSparkFlexConfig config;
   devices::ICSparkConfig& base = config.base;
 
-  // position control
+  // Position control
   base.closedLoop.slot0.p = KP;
   base.closedLoop.slot0.i = 0.0;
   base.closedLoop.slot0.d = 0.0;
-  base.closedLoop.slot0.feedForward.kS = 0.0;
   base.closedLoop.slot0.feedForward.kV = KV;
   base.closedLoop.slot0.feedForward.kA = 0.0;
   base.closedLoop.slot0.feedForward.kCos = KG;
   // The mechanism is the arm, so one mechanism turn is one arm turn.
   base.closedLoop.slot0.feedForward.kCosRatio = 1.0;
 
-  // limits: current, soft limit
+  // Brake mode
+  base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;
+
+  // Current and soft limits
   // A SPARK only limits the motor's current, which matches the TalonFX's stator limit.
   base.smartCurrentLimit = {.stallLimit = 80_A};
   base.softLimit = {
@@ -84,15 +85,12 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
     .reverseSoftLimitEnabled = true,
   };
 
-  // brake mode
-  base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;
+  // Gear ratio
+  base.gearRatio = SubArm::GEAR_RATIO;
 
-  // motion profiling
+  // Motion profile
   base.closedLoop.slot0.maxMotion.cruiseVelocity = SubArm::CRUISE_VELOCITY;
   base.closedLoop.slot0.maxMotion.maxAcceleration = SubArm::MAX_ACCELERATION;
-
-  // encoder ratio
-  base.gearRatio = SubArm::GEAR_RATIO;
   return config;
 }
 
@@ -120,10 +118,14 @@ void SubArm::SimulationPeriodic() {
   _armMotor->IterateSim(_armSim.GetVelocity(), _armSim.GetAngle());
 }
 
+wpi::cmd::CommandPtr SubArm::SetTarget(const std::function<wpi::units::degree_t()>& angle) {
+  return Run([this, angle] {
+    _armMotor->SetProfiledPositionTarget(std::clamp(angle(), MIN_ANGLE, MAX_ANGLE));
+  });
+}
+
 wpi::cmd::CommandPtr SubArm::SetTarget(wpi::units::degree_t angle) {
-  return RunOnce([this, angle] {
-    _armMotor->SetProfiledPositionTarget(std::clamp(angle, MIN_ANGLE, MAX_ANGLE));
-  }).AndThen(Idle());
+  return SetTarget([angle] { return angle; });
 }
 
 wpi::cmd::CommandPtr SubArm::Jog(wpi::units::volt_t volts) {
@@ -146,23 +148,6 @@ wpi::cmd::CommandPtr SubArm::Stop() {
   return RunOnce([this] { _armMotor->Stop(); }).AndThen(Idle());
 }
 
-bool SubArm::IsAtTarget() const {
-  return _armMotor->OnPosTarget(_tolerance.Get());
-}
-
-bool SubArm::HasLocalised() const {
-  return _hasLocalised;
-}
-
-void SubArm::SetSoftLimitsEnabled(bool enabled) {
-  _armMotor->SetSoftLimitsEnabled(enabled);
-}
-
-void SubArm::SetBrakeMode(bool brake) {
-  _armMotor->SetIdleMode(brake ? devices::IdleMode::BRAKE : devices::IdleMode::COAST);
-  _telemetry.Log("brakeMode", brake);
-}
-
 wpi::cmd::CommandPtr SubArm::Localise() {
   static constexpr wpi::units::second_t GRACE_TIME = 0.5_s;
   static constexpr wpi::units::degrees_per_second_t STALL_VELOCITY = 2_deg_per_s;
@@ -172,7 +157,7 @@ wpi::cmd::CommandPtr SubArm::Localise() {
   return RunOnce([this] {
     _hasLocalised = false;
     // The soft limits would stop the arm before it reaches the hard stop.
-    SetSoftLimitsEnabled(false);
+    _armMotor->SetSoftLimitsEnabled(false);
     _armMotor->Unlock();
     _armMotor->SetVoltage(-2_V);
   })
@@ -188,9 +173,22 @@ wpi::cmd::CommandPtr SubArm::Localise() {
     })
     .WithTimeout(TIMEOUT)
     .FinallyDo([this] {
-      SetSoftLimitsEnabled(true);
+      _armMotor->SetSoftLimitsEnabled(true);
       if (!_hasLocalised) {
         _armMotor->Lock();
       }
     });
+}
+
+bool SubArm::IsAtTarget() const {
+  return _armMotor->OnPosTarget(_tolerance.Get());
+}
+
+bool SubArm::HasLocalised() const {
+  return _hasLocalised;
+}
+
+void SubArm::SetBrakeMode(bool brake) {
+  _armMotor->SetIdleMode(brake ? devices::IdleMode::BRAKE : devices::IdleMode::COAST);
+  _telemetry.Log("brakeMode", brake);
 }

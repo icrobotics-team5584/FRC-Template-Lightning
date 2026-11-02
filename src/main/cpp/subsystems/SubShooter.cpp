@@ -12,13 +12,22 @@
 
 namespace {
 
-// velocity control gains, shared by both motor controllers
+// Velocity control gains, shared by both motor controllers
 constexpr double KP = 0.4;
-constexpr double KV = 0.2;
+// Volts per flywheel turn per second: about 0.1154 V per motor turn per second, times the gear
+// ratio.
+constexpr double KV = SubShooter::GEAR_RATIO * 0.1154;
 
 ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
   ctre::phoenix6::configs::TalonFXConfiguration config;
-  // Coast Mode
+
+  // Velocity control (velocity targets use slot 1)
+  config.Slot1.kP = KP;
+  config.Slot1.kI = 0.0;
+  config.Slot1.kD = 0.0;
+  config.Slot1.kV = KV;
+
+  // Coast mode
   config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Coast;
 
   // Current limits
@@ -29,13 +38,7 @@ ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
   config.CurrentLimits.StatorCurrentLimitEnable = true;
   config.CurrentLimits.StatorCurrentLimit = 80.0_A;
 
-  // PIDs (velocity targets use slot 1)
-  config.Slot1.kP = KP;
-  config.Slot1.kI = 0.0;
-  config.Slot1.kD = 0.0;
-  config.Slot1.kV = KV;
-
-  // Feedback Sensor Ratio
+  // Gear ratio
   config.Feedback.SensorToMechanismRatio = SubShooter::GEAR_RATIO;
   return config;
 }
@@ -43,20 +46,21 @@ ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
 devices::ICSparkFlexConfig MakeVortexConfig() {
   devices::ICSparkFlexConfig config;
   devices::ICSparkConfig& base = config.base;
-  // Coast Mode
+
+  // Velocity control (velocity targets use slot 1)
+  base.closedLoop.slot1.p = KP;
+  base.closedLoop.slot1.i = 0.0;
+  base.closedLoop.slot1.d = 0.0;
+  base.closedLoop.slot1.feedForward.kV = KV;
+
+  // Coast mode
   base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kCoast;
 
   // Current limits
   // A SPARK only limits the motor's current, which matches the TalonFX's stator limit.
   base.smartCurrentLimit = {.stallLimit = 80_A};
 
-  // PIDs (velocity targets use slot 1)
-  base.closedLoop.slot1.p = KP;
-  base.closedLoop.slot1.i = 0.0;
-  base.closedLoop.slot1.d = 0.0;
-  base.closedLoop.slot1.feedForward.kV = KV;
-
-  // Feedback Sensor Ratio
+  // Gear ratio
   base.gearRatio = SubShooter::GEAR_RATIO;
   return config;
 }
@@ -87,7 +91,8 @@ void SubShooter::SimulationPeriodic() {
 
 wpi::cmd::CommandPtr SubShooter::SetTarget(
   const std::function<wpi::units::turns_per_second_t()>& speed) {
-  return Run([this, speed] { _shooterMotor->SetVelocityTarget(speed()); });
+  return RunEnd([this, speed] { _shooterMotor->SetVelocityTarget(speed()); },
+    [this] { _shooterMotor->Stop(); });
 }
 
 wpi::cmd::CommandPtr SubShooter::SetTarget(wpi::units::turns_per_second_t speed) {

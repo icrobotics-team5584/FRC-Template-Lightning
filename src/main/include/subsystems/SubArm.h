@@ -22,6 +22,7 @@
 #include <wpi/units/moment_of_inertia.hpp>
 #include <wpi/units/voltage.hpp>
 
+#include <functional>
 #include <memory>
 
 #include "Constants.h"
@@ -39,6 +40,8 @@ class SubArm : public wpi::cmd::SubsystemBase {
   // Moves the arm to this angle, clamped to the arm's limits. Does nothing until localised.
   // Never ends, so the command group decides when to move on, eg with IsAtTarget.
   wpi::cmd::CommandPtr SetTarget(wpi::units::degree_t angle);
+  // Same as above, but checks the angle again every loop, eg to follow the distance to a target.
+  wpi::cmd::CommandPtr SetTarget(const std::function<wpi::units::degree_t()>& angle);
   // Moves the arm at this voltage, on top of the voltage that holds it against gravity. Positive
   // volts move it forwards. Stops at the arm's limits, and holds position when the command ends.
   wpi::cmd::CommandPtr Jog(wpi::units::volt_t volts);
@@ -52,27 +55,24 @@ class SubArm : public wpi::cmd::SubsystemBase {
   bool IsAtTarget() const;
   bool HasLocalised() const;
 
+  // Chooses whether the motor brakes or coasts when it isn't being driven.
   void SetBrakeMode(bool brake);
-  // Turns the soft limits at MIN_ANGLE and MAX_ANGLE on or off. Localise turns them back on.
-  void SetSoftLimitsEnabled(bool enabled);
 
-  /**
-   * Will be called periodically whenever the CommandScheduler runs.
-   */
   void Periodic() override;
   void SimulationPeriodic() override;
 
-  static constexpr wpi::units::degree_t START_ANGLE = 0_deg;
-
+  // Angles are measured from horizontal, because the gravity feedforward uses cos(angle).
+  // MIN_ANGLE is the lower hard stop, where Localise zeroes the encoder.
   static constexpr wpi::units::degree_t MIN_ANGLE = 0_deg;
   static constexpr wpi::units::degree_t MAX_ANGLE = 180_deg;
+  static constexpr wpi::units::degree_t START_ANGLE = 0_deg;
 
   // Mechanism constants
   static constexpr double GEAR_RATIO = 384.0;
   static constexpr wpi::math::DCMotor COMP_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
   static constexpr wpi::math::DCMotor PRACTICE_MOTOR = wpi::math::DCMotor::NeoVortex();
 
-  // motion profiling constants
+  // Motion profile constants
   static constexpr wpi::units::turns_per_second_t CRUISE_VELOCITY = 0.25_tps;
   static constexpr wpi::units::turns_per_second_squared_t MAX_ACCELERATION = 3_tr_per_s_sq;
 
@@ -86,14 +86,11 @@ class SubArm : public wpi::cmd::SubsystemBase {
 
   bool _hasLocalised = false;
 
-  // Components (e.g. motor controllers and sensors) should generally be
-  // declared private and exposed only through public methods.
-
-  // motors
+  // Motor
   wpi::math::DCMotor _motorModel;
   std::unique_ptr<devices::ICMotor> _armMotor;
 
-  // simulation
+  // Simulation
   static constexpr wpi::units::meter_t ARM_LENGTH = 1_m;
   static constexpr wpi::units::kilogram_t ARM_MASS = 1.5_kg;
   static constexpr wpi::units::kilogram_square_meter_t MOI =
