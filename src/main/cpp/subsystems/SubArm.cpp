@@ -109,25 +109,21 @@ SubArm::SubArm(botVars::Robot robot)
   _armMotor->Lock();
 }
 
-// This method will be called once per scheduler run
 void SubArm::Periodic() {
   _telemetry.Log("hasLocalised", _hasLocalised);
+  _telemetry.Log("isAtTarget", IsAtTarget());
 }
 
 void SubArm::SimulationPeriodic() {
   _armSim.SetInputVoltage(_armMotor->GetSimVoltage());
   _armSim.Update(20_ms);
   _armMotor->IterateSim(_armSim.GetVelocity(), _armSim.GetAngle());
-
-  _telemetry.Log("isAtTarget", IsAtTarget());
 }
 
 wpi::cmd::CommandPtr SubArm::SetTarget(wpi::units::degree_t angle) {
   return RunOnce([this, angle] {
-    if (_hasLocalised) {
-      _armMotor->SetProfiledPositionTarget(std::clamp(angle, MIN_ANGLE, MAX_ANGLE));
-    }
-  });
+    _armMotor->SetProfiledPositionTarget(std::clamp(angle, MIN_ANGLE, MAX_ANGLE));
+  }).AndThen(Idle());
 }
 
 wpi::cmd::CommandPtr SubArm::Jog(wpi::units::volt_t volts) {
@@ -147,7 +143,7 @@ wpi::cmd::CommandPtr SubArm::Jog(wpi::units::volt_t volts) {
 }
 
 wpi::cmd::CommandPtr SubArm::Stop() {
-  return RunOnce([this] { _armMotor->Stop(); });
+  return RunOnce([this] { _armMotor->Stop(); }).AndThen(Idle());
 }
 
 bool SubArm::IsAtTarget() const {
@@ -175,9 +171,10 @@ wpi::cmd::CommandPtr SubArm::Localise() {
 
   return RunOnce([this] {
     _hasLocalised = false;
-    SetSoftLimitsEnabled(false);  // disable soft limit (here be dragons!!)
-    _armMotor->Unlock();          // let the motor move
-    _armMotor->SetVoltage(-2_V);  // start moving arm down slowly
+    // The soft limits would stop the arm before it reaches the hard stop.
+    SetSoftLimitsEnabled(false);
+    _armMotor->Unlock();
+    _armMotor->SetVoltage(-2_V);
   })
     // The arm is still speeding up at first, so wait before checking whether it has stopped.
     .AndThen(wpi::cmd::Wait(GRACE_TIME))
@@ -191,9 +188,9 @@ wpi::cmd::CommandPtr SubArm::Localise() {
     })
     .WithTimeout(TIMEOUT)
     .FinallyDo([this] {
-      SetSoftLimitsEnabled(true);  // re-enable soft limit
+      SetSoftLimitsEnabled(true);
       if (!_hasLocalised) {
-        _armMotor->Lock();  // re-lock the motor if reset fails
+        _armMotor->Lock();
       }
     });
 }

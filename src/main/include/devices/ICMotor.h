@@ -79,7 +79,7 @@ class ICMotor : public Device {
   virtual wpi::units::ampere_t GetTorqueCurrent() const = 0;
   virtual wpi::units::celsius_t GetTemperature() const = 0;
 
-  // Simulation.
+  // Simulation. Values are in the mechanism's direction, so an inverted motor needs no sign flips.
   virtual wpi::units::volt_t GetSimVoltage() = 0;
   virtual void IterateSim(wpi::units::turns_per_second_t velocity, wpi::units::turn_t position) = 0;
 

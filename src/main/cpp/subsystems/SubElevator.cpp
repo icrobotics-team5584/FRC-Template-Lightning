@@ -36,9 +36,6 @@ ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
   // Brake Mode
   config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Brake;
 
-  // invert motors
-  config.MotorOutput.Inverted = ctre::phoenix6::signals::InvertedValue::Clockwise_Positive;
-
   // Current Limits
   config.CurrentLimits.SupplyCurrentLimitEnable = true;
   config.CurrentLimits.SupplyCurrentLowerLimit = 20.0_A;
@@ -59,7 +56,7 @@ ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
   config.MotionMagic.MotionMagicCruiseVelocity =
     SubElevator::RotationsFromMetersPerSecond(SubElevator::CRUISE_VELOCITY);
   config.MotionMagic.MotionMagicAcceleration =
-    SubElevator::RotationsFromMetersPerSecond(SubElevator::MAX_ACCELERATION * 1_s) / 1_s;
+    SubElevator::MAX_ACCELERATION / SubElevator::DRUM_CIRCUMFERENCE * 1_tr;
   return config;
 }
 
@@ -78,9 +75,6 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
   // Brake Mode
   base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kBrake;
 
-  // invert motors
-  base.inverted = true;
-
   // Current Limits
   // A SPARK only limits the motor's current, which matches the TalonFX's stator limit.
   base.smartCurrentLimit = {.stallLimit = 80_A};
@@ -98,7 +92,7 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
   base.closedLoop.slot0.maxMotion.cruiseVelocity =
     SubElevator::RotationsFromMetersPerSecond(SubElevator::CRUISE_VELOCITY);
   base.closedLoop.slot0.maxMotion.maxAcceleration =
-    SubElevator::RotationsFromMetersPerSecond(SubElevator::MAX_ACCELERATION * 1_s) / 1_s;
+    SubElevator::MAX_ACCELERATION / SubElevator::DRUM_CIRCUMFERENCE * 1_tr;
   return config;
 }
 
@@ -111,9 +105,10 @@ SubElevator::SubElevator(botVars::Robot robot)
         ? devices::MakeMotor("Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeKrakenConfig())
         : devices::MakeMotor("Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeVortexConfig(),
             PRACTICE_MOTOR)),
-    _elevatorSim(wpi::math::Models::ElevatorFromPhysicalConstants(_motorModel, CARRIAGE_MASS,
-                   DRUM_RADIUS,  // sim elevator isnt 2 stage
-                   GEAR_RATIO),
+    // The sim models a single stage. Giving it the effective drum radius makes its heights match
+    // the real two-stage elevator.
+    _elevatorSim(wpi::math::Models::ElevatorFromPhysicalConstants(
+                   _motorModel, CARRIAGE_MASS, DRUM_RADIUS, GEAR_RATIO),
       _motorModel.WithReduction(GEAR_RATIO), MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT) {
   // The elevator can't move until it has localised.
   _elevatorMotor->Lock();
@@ -123,7 +118,7 @@ wpi::cmd::CommandPtr SubElevator::SetTarget(const std::function<wpi::units::mete
   return RunOnce([this, height] {
     wpi::units::meter_t clampedHeight = std::clamp(height(), MIN_HEIGHT, MAX_HEIGHT);
     _elevatorMotor->SetProfiledPositionTarget(RotationsFromHeight(clampedHeight));
-  });
+  }).AndThen(Idle());
 }
 
 wpi::cmd::CommandPtr SubElevator::SetTarget(wpi::units::meter_t height) {
@@ -131,21 +126,16 @@ wpi::cmd::CommandPtr SubElevator::SetTarget(wpi::units::meter_t height) {
 }
 
 wpi::units::turn_t SubElevator::RotationsFromHeight(wpi::units::meter_t height) {
-  return height.value() / DRUM_CIRCUMFERENCE.value() * 1_tr;
+  return height / DRUM_CIRCUMFERENCE * 1_tr;
 }
 
 wpi::units::meter_t SubElevator::HeightFromRotations(wpi::units::turn_t turns) {
-  return turns.value() * DRUM_CIRCUMFERENCE.value() * 1_m;
+  return turns / 1_tr * DRUM_CIRCUMFERENCE;
 }
 
 wpi::units::turns_per_second_t SubElevator::RotationsFromMetersPerSecond(
-  wpi::units::meters_per_second_t meterspersec) {
-  return meterspersec.value() / DRUM_CIRCUMFERENCE.value() * 1_tps;
-}
-
-// Get motor current
-wpi::units::ampere_t SubElevator::GetMotorCurrent() {
-  return wpi::units::math::abs(_elevatorMotor->GetTorqueCurrent());
+  wpi::units::meters_per_second_t velocity) {
+  return velocity / DRUM_CIRCUMFERENCE * 1_tr;
 }
 
 void SubElevator::SetSoftLimitsEnabled(bool enabled) {
@@ -168,7 +158,7 @@ wpi::cmd::CommandPtr SubElevator::Jog(wpi::units::volt_t volts) {
 }
 
 wpi::cmd::CommandPtr SubElevator::Stop() {
-  return RunOnce([this] { _elevatorMotor->Stop(); });
+  return RunOnce([this] { _elevatorMotor->Stop(); }).AndThen(Idle());
 }
 
 bool SubElevator::HasLocalised() const {
@@ -179,7 +169,6 @@ bool SubElevator::IsAtTarget() const {
   return _elevatorMotor->OnPosTarget(RotationsFromHeight(_tolerance.Get()));
 }
 
-// Auto elevator reset by bringing elevator to localise position then reset (can be used in tele-op)
 wpi::cmd::CommandPtr SubElevator::Localise() {
   static constexpr wpi::units::second_t GRACE_TIME = 0.5_s;
   static constexpr wpi::units::meters_per_second_t STALL_VELOCITY = 0.02_mps;
@@ -187,10 +176,11 @@ wpi::cmd::CommandPtr SubElevator::Localise() {
   static constexpr wpi::units::second_t TIMEOUT = 3_s;
 
   return RunOnce([this] {
-    SetSoftLimitsEnabled(false);       // disable soft limit (here be dragons!!)
-    _elevatorMotor->Unlock();          // let the motor move
-    _elevatorMotor->SetVoltage(-1_V);  // start moving down slowly
     _hasLocalised = false;
+    // The soft limits would stop the elevator before it reaches the bottom.
+    SetSoftLimitsEnabled(false);
+    _elevatorMotor->Unlock();
+    _elevatorMotor->SetVoltage(-1_V);
   })
     // The elevator is still speeding up at first, so wait before checking whether it has stopped.
     .AndThen(wpi::cmd::Wait(GRACE_TIME))
@@ -206,9 +196,9 @@ wpi::cmd::CommandPtr SubElevator::Localise() {
     })
     .WithTimeout(TIMEOUT)
     .FinallyDo([this] {
-      SetSoftLimitsEnabled(true);  // re-enable soft limit
+      SetSoftLimitsEnabled(true);
       if (!_hasLocalised) {
-        _elevatorMotor->Lock();  // re-lock the motor if reset fails
+        _elevatorMotor->Lock();
       }
     });
 }
@@ -217,15 +207,14 @@ void SubElevator::SetBrakeMode(bool brake) {
   _elevatorMotor->SetIdleMode(brake ? devices::IdleMode::BRAKE : devices::IdleMode::COAST);
 }
 
-// This method will be called once per scheduler run
 void SubElevator::Periodic() {
   _telemetry.Log("hasLocalised", _hasLocalised);
+  _telemetry.Log("isAtTarget", IsAtTarget());
 }
 
 void SubElevator::SimulationPeriodic() {
-  // The motor is inverted, so the sim's directions are flipped to match the mechanism.
-  _elevatorSim.SetInputVoltage(-_elevatorMotor->GetSimVoltage());
+  _elevatorSim.SetInputVoltage(_elevatorMotor->GetSimVoltage());
   _elevatorSim.Update(20_ms);
-  _elevatorMotor->IterateSim(-RotationsFromMetersPerSecond(_elevatorSim.GetVelocity()),
-    -RotationsFromHeight(_elevatorSim.GetPosition()));
+  _elevatorMotor->IterateSim(RotationsFromMetersPerSecond(_elevatorSim.GetVelocity()),
+    RotationsFromHeight(_elevatorSim.GetPosition()));
 }

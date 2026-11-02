@@ -5,7 +5,6 @@
 #include "subsystems/SubShooter.h"
 
 #include <wpi/math/system/Models.hpp>
-#include <wpi/system/Timer.hpp>
 
 #include <ctre/phoenix6/TalonFX.hpp>
 
@@ -21,9 +20,6 @@ ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
   ctre::phoenix6::configs::TalonFXConfiguration config;
   // Coast Mode
   config.MotorOutput.NeutralMode = ctre::phoenix6::signals::NeutralModeValue::Coast;
-
-  // invert motors if needed
-  config.MotorOutput.Inverted = ctre::phoenix6::signals::InvertedValue::CounterClockwise_Positive;
 
   // Current limits
   config.CurrentLimits.SupplyCurrentLimitEnable = true;
@@ -49,9 +45,6 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
   devices::ICSparkConfig& base = config.base;
   // Coast Mode
   base.idleMode = rev::spark::SparkBaseConfig::IdleMode::kCoast;
-
-  // invert motors if needed
-  base.inverted = false;
 
   // Current limits
   // A SPARK only limits the motor's current, which matches the TalonFX's stator limit.
@@ -80,11 +73,8 @@ SubShooter::SubShooter(botVars::Robot robot)
     _flywheelSim(wpi::math::Models::FlywheelFromPhysicalConstants(_motorModel, MOI, GEAR_RATIO),
       _motorModel.WithReduction(GEAR_RATIO)) {}
 
-// This method will be called once per scheduler run
 void SubShooter::Periodic() {
-  auto loopStart = wpi::Timer::GetMonotonicTimestamp();
-
-  _telemetry.Log("loopTime", wpi::Timer::GetMonotonicTimestamp() - loopStart);
+  _telemetry.Log("isAtTarget", IsAtTarget());
 }
 
 void SubShooter::SimulationPeriodic() {
@@ -100,8 +90,12 @@ wpi::cmd::CommandPtr SubShooter::SetTarget(
   return Run([this, speed] { _shooterMotor->SetVelocityTarget(speed()); });
 }
 
+wpi::cmd::CommandPtr SubShooter::SetTarget(wpi::units::turns_per_second_t speed) {
+  return SetTarget([speed] { return speed; });
+}
+
 wpi::cmd::CommandPtr SubShooter::Stop() {
-  return RunOnce([this] { _shooterMotor->Stop(); });
+  return RunOnce([this] { _shooterMotor->Stop(); }).AndThen(Idle());
 }
 
 bool SubShooter::IsAtTarget() const {

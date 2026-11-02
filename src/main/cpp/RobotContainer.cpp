@@ -38,7 +38,7 @@ void RobotContainer::ConfigureBindings() {
 
   // Shooter
   _operatorController.RightTrigger()
-    .WhileTrue(SubShooter::GetInstance().SetTarget([] { return 50_tps; }))
+    .WhileTrue(SubShooter::GetInstance().SetTarget(50_tps))
     .OnFalse(SubShooter::GetInstance().Stop());
 }
 

@@ -32,11 +32,15 @@ class SubShooter : public wpi::cmd::SubsystemBase {
 
   explicit SubShooter(botVars::Robot robot = botVars::GetRobot());
 
-  // Spins the flywheel at this speed, checking the speed again every loop.
+  // Spins the flywheel at this speed. Never ends, so the command group decides when to move on,
+  // eg with IsAtTarget.
+  wpi::cmd::CommandPtr SetTarget(wpi::units::turns_per_second_t speed);
+  // Same as above, but checks the speed again every loop, eg to follow the distance to a target.
   wpi::cmd::CommandPtr SetTarget(const std::function<wpi::units::turns_per_second_t()>& speed);
-  // Lets the flywheel coast to a stop.
+  // Lets the flywheel coast to a stop. Never ends.
   wpi::cmd::CommandPtr Stop();
 
+  // True when the flywheel is within tolerance of the SetTarget speed. False while stopped.
   bool IsAtTarget() const;
 
   /**
