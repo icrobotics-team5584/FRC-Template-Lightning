@@ -60,6 +60,7 @@ class ICMotor : public Device {
   bool IsLocked() const { return _locked; }
 
   // True when the mechanism reached the goal, not an intermediate profile point.
+  // Always false unless the motor is in that kind of target control.
   virtual bool OnPosTarget(wpi::units::turn_t tolerance) const = 0;
   virtual bool OnVelTarget(wpi::units::turns_per_second_t tolerance) const = 0;
 

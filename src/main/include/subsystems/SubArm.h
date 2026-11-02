@@ -46,9 +46,8 @@ class SubArm : public wpi::cmd::SubsystemBase {
   // until this has finished. Gives up and stays locked if the hard stop isn't found in time.
   wpi::cmd::CommandPtr Localise();
 
-  bool IsAtTarget();
+  bool IsAtTarget() const;
   bool HasLocalised() const;
-  wpi::units::degree_t GetTargetAngle() const;
 
   void SetBrakeMode(bool brake);
   void SetSoftLimitsEnabled(bool enabled);
@@ -81,7 +80,6 @@ class SubArm : public wpi::cmd::SubsystemBase {
   ICTunableTable _tunables{"Arm/tunable"};
   wpi::tunables::Tunable<wpi::units::degree_t> _tolerance = _tunables.Add("tolerance", 1_deg);
 
-  wpi::units::degree_t _targetAngle = START_ANGLE;
   bool _hasLocalised = false;
 
   // Components (e.g. motor controllers and sensors) should generally be

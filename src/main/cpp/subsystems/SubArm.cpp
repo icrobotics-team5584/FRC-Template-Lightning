@@ -112,7 +112,6 @@ SubArm::SubArm(botVars::Robot robot)
 // This method will be called once per scheduler run
 void SubArm::Periodic() {
   _telemetry.Log("hasLocalised", _hasLocalised);
-  _telemetry.Log("targetAngle", _targetAngle);
 }
 
 void SubArm::SimulationPeriodic() {
@@ -126,8 +125,7 @@ void SubArm::SimulationPeriodic() {
 wpi::cmd::CommandPtr SubArm::SetTarget(wpi::units::degree_t angle) {
   return RunOnce([this, angle] {
     if (_hasLocalised) {
-      _targetAngle = std::clamp(angle, MIN_ANGLE, MAX_ANGLE);
-      _armMotor->SetProfiledPositionTarget(_targetAngle);
+      _armMotor->SetProfiledPositionTarget(std::clamp(angle, MIN_ANGLE, MAX_ANGLE));
     }
   });
 }
@@ -152,14 +150,8 @@ wpi::cmd::CommandPtr SubArm::Stop() {
   return RunOnce([this] { _armMotor->Stop(); });
 }
 
-bool SubArm::IsAtTarget() {
-  wpi::units::degree_t currentPosition = _armMotor->GetPosition();
-  wpi::units::degree_t tolerance = _tolerance.Get();
-  return (currentPosition > _targetAngle - tolerance && currentPosition < _targetAngle + tolerance);
-}
-
-wpi::units::degree_t SubArm::GetTargetAngle() const {
-  return _targetAngle;
+bool SubArm::IsAtTarget() const {
+  return _armMotor->OnPosTarget(_tolerance.Get());
 }
 
 bool SubArm::HasLocalised() const {

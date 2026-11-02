@@ -121,8 +121,8 @@ SubElevator::SubElevator(botVars::Robot robot)
 
 wpi::cmd::CommandPtr SubElevator::SetTarget(const std::function<wpi::units::meter_t()>& height) {
   return RunOnce([this, height] {
-    _targetHeight = std::clamp(height(), MIN_HEIGHT, MAX_HEIGHT);
-    _elevatorMotor->SetProfiledPositionTarget(RotationsFromHeight(_targetHeight));
+    wpi::units::meter_t clampedHeight = std::clamp(height(), MIN_HEIGHT, MAX_HEIGHT);
+    _elevatorMotor->SetProfiledPositionTarget(RotationsFromHeight(clampedHeight));
   });
 }
 
@@ -146,10 +146,6 @@ wpi::units::turns_per_second_t SubElevator::RotationsFromMetersPerSecond(
 // Get motor current
 wpi::units::ampere_t SubElevator::GetMotorCurrent() {
   return wpi::units::math::abs(_elevatorMotor->GetTorqueCurrent());
-}
-
-wpi::units::meter_t SubElevator::GetTargetHeight() const {
-  return _targetHeight;
 }
 
 void SubElevator::SetSoftLimitsEnabled(bool enabled) {
@@ -179,10 +175,8 @@ bool SubElevator::HasLocalised() const {
   return _hasLocalised;
 }
 
-bool SubElevator::IsAtTarget() {
-  wpi::units::meter_t currentHeight = HeightFromRotations(_elevatorMotor->GetPosition());
-  wpi::units::meter_t tolerance = _tolerance.Get();
-  return (currentHeight > _targetHeight - tolerance && currentHeight < _targetHeight + tolerance);
+bool SubElevator::IsAtTarget() const {
+  return _elevatorMotor->OnPosTarget(RotationsFromHeight(_tolerance.Get()));
 }
 
 // Auto elevator reset by bringing elevator to localise position then reset (can be used in tele-op)
@@ -225,7 +219,6 @@ void SubElevator::SetBrakeMode(bool brake) {
 
 // This method will be called once per scheduler run
 void SubElevator::Periodic() {
-  _telemetry.Log("targetHeight", _targetHeight);
   _telemetry.Log("hasLocalised", _hasLocalised);
 }
 

@@ -173,11 +173,17 @@ void ICTalonFX::SetProfiledVelocityTarget(
 }
 
 bool ICTalonFX::OnPosTarget(wpi::units::turn_t tolerance) const {
-  return wpi::units::math::abs(_report.common.position - _intent.common.positionTarget) < tolerance;
+  bool isPositionControl = _intent.common.controlType == ControlType::POSITION_TARGET ||
+                           _intent.common.controlType == ControlType::PROFILED_POSITION_TARGET;
+  return isPositionControl &&
+         wpi::units::math::abs(_report.common.position - _intent.common.positionTarget) < tolerance;
 }
 
 bool ICTalonFX::OnVelTarget(wpi::units::turns_per_second_t tolerance) const {
-  return wpi::units::math::abs(_report.common.velocity - _intent.common.velocityTarget) < tolerance;
+  bool isVelocityControl = _intent.common.controlType == ControlType::VELOCITY_TARGET ||
+                           _intent.common.controlType == ControlType::PROFILED_VELOCITY_TARGET;
+  return isVelocityControl &&
+         wpi::units::math::abs(_report.common.velocity - _intent.common.velocityTarget) < tolerance;
 }
 
 void ICTalonFX::SetEncoderPosition(wpi::units::turn_t position) {

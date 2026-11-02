@@ -50,9 +50,8 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   // until this has finished. Gives up and stays locked if the bottom isn't found in time.
   wpi::cmd::CommandPtr Localise();
 
-  bool IsAtTarget();
+  bool IsAtTarget() const;
   bool HasLocalised() const;
-  wpi::units::meter_t GetTargetHeight() const;
   wpi::units::ampere_t GetMotorCurrent();
 
   void SetBrakeMode(bool brake);
@@ -87,7 +86,6 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   ICTunableTable _tunables{"Elevator/tunable"};
   wpi::tunables::Tunable<wpi::units::meter_t> _tolerance = _tunables.Add("tolerance", 0.05_m);
 
-  wpi::units::meter_t _targetHeight = START_HEIGHT;
   bool _hasLocalised = false;
 
   wpi::math::DCMotor _motorModel;
