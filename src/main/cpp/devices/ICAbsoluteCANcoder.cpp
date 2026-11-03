@@ -23,11 +23,6 @@ ICAbsoluteCANcoder::ICAbsoluteCANcoder(std::string_view logPath, wpi::CANPort ca
   _telemetryTable.Log("canId", _canId);
   QueueConfigWrite();
 
-  // These are sent a few times a second by default. Sending them faster stops the wait below, which
-  // waits for every signal, from taking most of a second.
-  ctre::phoenix6::BaseStatusSignal::SetUpdateFrequencyForAll(
-    50_Hz, _magnetHealth, _faultField, _supplyVoltage);
-
   // Waits for the config, then for readings sent after it, so the first report has the magnet
   // offset applied. Under replay, the report comes from the input log file instead.
   if (!replay::IsActive()) {
