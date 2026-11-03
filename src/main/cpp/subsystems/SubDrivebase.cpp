@@ -11,12 +11,14 @@
 
 SubDrivebase::SubDrivebase() {
   _rotationP2pController.EnableContinuousInput(-0.5, 0.5);
+}
 
+ctre::phoenix6::configs::Pigeon2Configuration SubDrivebase::MakeGyroConfig() {
   ctre::phoenix6::configs::Pigeon2Configuration gyroConfig;
   gyroConfig.MountPose.MountPosePitch = 0_deg;
   gyroConfig.MountPose.MountPoseRoll = 0_deg;
   gyroConfig.MountPose.MountPoseYaw = 0_deg;
-  _gyro.GetConfigurator().Apply(gyroConfig);
+  return gyroConfig;
 }
 
 void SubDrivebase::Periodic() {
@@ -38,9 +40,7 @@ void SubDrivebase::SimulationPeriodic() {
                     .ToChassisVelocities(_frontLeft.GetVelocity(), _frontRight.GetVelocity(),
                       _backLeft.GetVelocity(), _backRight.GetVelocity())
                     .omega;
-  wpi::units::radian_t changeInRot = rotSpeed * 20_ms;
-  wpi::units::degree_t newHeading = GetGyroAngle().RotateBy(changeInRot).Degrees();
-  _gyro.SetYaw(newHeading);
+  _gyro.IterateSim(rotSpeed * 20_ms);
 
   wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions = {_frontLeft.GetPosition(),
     _frontRight.GetPosition(), _backLeft.GetPosition(), _backRight.GetPosition()};
@@ -56,8 +56,6 @@ void SubDrivebase::Log() {
   _telemetry.Log("Gyro/roll", GetRoll());
   _telemetry.Log("Gyro/pitch", GetPitch());
   _telemetry.Log("Gyro/approxTiltMagnitude", GetApproxTiltMagnitude());
-  _telemetry.Log("Gyro/rawYaw", _gyro.GetYaw().GetValue());
-  _telemetry.Log("Gyro/rawRotation", _gyro.GetRotation2d());
 
   // Velocities
   _telemetry.Log("velocity", GetVelocity());
@@ -198,11 +196,11 @@ wpi::math::Rotation2d SubDrivebase::GetGyroAngle(bool allianceRelative) {
 }
 
 wpi::units::degree_t SubDrivebase::GetPitch() {
-  return (_gyro.GetPitch().GetValue());
+  return _gyro.GetPitch();
 }
 
 wpi::units::degree_t SubDrivebase::GetRoll() {
-  return (_gyro.GetRoll().GetValue());
+  return _gyro.GetRoll();
 }
 
 wpi::units::degree_t SubDrivebase::GetApproxTiltMagnitude() {

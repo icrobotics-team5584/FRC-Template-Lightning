@@ -16,12 +16,11 @@
 #include <wpi/units/angle.hpp>
 #include <wpi/units/tunable.hpp>
 
-#include <ctre/phoenix6/Pigeon2.hpp>
-#include <ctre/phoenix6/core/CorePigeon2.hpp>
 #include <numbers>
 
 #include "Constants.h"
 #include "DrivebaseConfig.h"
+#include "devices/ICPigeon2.h"
 
 class SubDrivebase : public wpi::cmd::SubsystemBase {
  public:
@@ -98,6 +97,8 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   }
 
  private:
+  static ctre::phoenix6::configs::Pigeon2Configuration MakeGyroConfig();
+
   void Drive(wpi::math::ChassisVelocities velocities, bool fieldRelative,
     std::optional<std::array<wpi::units::newton_t, 4>> xForceFeedforwards = std::nullopt,
     std::optional<std::array<wpi::units::newton_t, 4>> yForceFeedforwards = std::nullopt);
@@ -124,7 +125,7 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::tunables::TunableBool _voltageFFEnabled = _tunables.Add("voltageFFEnabled", true);
 
   // Gyro
-  ctre::phoenix6::hardware::Pigeon2 _gyro{can0::GYRO, can0::PORT};
+  devices::ICPigeon2 _gyro{"Drivebase/Gyro", can0::PORT, can0::GYRO, MakeGyroConfig()};
 
   // Swerve
   SwerveModule _frontLeft{"FrontLeft", can0::PORT, can0::DRIVEBASE_FRONT_LEFT_DRIVE,
