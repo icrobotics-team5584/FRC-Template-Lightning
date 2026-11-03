@@ -53,8 +53,8 @@ int ICPigeon2::GetFaultField() const {
 }
 
 void ICPigeon2::SetYaw(wpi::units::degree_t newYaw) {
-  // Works out the offset from this loop's raw yaw. Any turning before the next loop is still
-  // counted, because the offset is added to that loop's raw yaw.
+  // _pendingYawOffset will be applied at the start of the next loop, so the yaw stays the same
+  // within this loop.
   _pendingYawOffset = newYaw - _report.rawYaw;
 }
 

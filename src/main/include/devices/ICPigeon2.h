@@ -36,9 +36,9 @@ class ICPigeon2 : public Device {
   // Every active fault, packed into one number. Phoenix's GetFault_* signals decode the bits.
   int GetFaultField() const;
 
-  // Makes the yaw read newYaw from the next loop on, eg to reset the heading. Until then, GetYaw
-  // keeps returning this loop's yaw. Phoenix Tuner won't show the change, because it is kept in
-  // code rather than written to the gyro.
+  // Set the current yaw. Change will only be visible from the next robot loop, for the remainder of
+  // the current robot loop, GetYaw will not change. Phoenix Tuner won't show the
+  // change, because it is kept in code rather than written to the gyro.
   void SetYaw(wpi::units::degree_t newYaw);
 
   // Turns the simulated gyro by yawChange, counter-clockwise positive, eg how far the robot turned
