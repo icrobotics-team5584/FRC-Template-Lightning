@@ -4,7 +4,6 @@
 
 #include <wpi/telemetry/TelemetryTable.hpp>
 #include <wpi/units/frequency.hpp>
-#include <wpi/units/time.hpp>
 
 #include <string>
 
@@ -33,8 +32,7 @@ ICAbsoluteCANcoder::ICAbsoluteCANcoder(std::string_view logPath, wpi::CANPort ca
   // offset applied. Under replay, the report comes from the input log file instead.
   if (!replay::IsActive()) {
     _configWriter.WaitUntilLanded(STARTUP_WAIT);
-    ctre::phoenix6::BaseStatusSignal::WaitForAll(
-      wpi::units::millisecond_t{static_cast<double>(STARTUP_WAIT.count())}, _signals);
+    ctre::phoenix6::BaseStatusSignal::WaitForAll(STARTUP_WAIT, _signals);
   }
   FillFirstReport();
 }
