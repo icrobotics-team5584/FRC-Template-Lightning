@@ -22,8 +22,6 @@ using Catch::Matchers::WithinAbs;
 
 // Clear of the CAN IDs the real robot uses.
 constexpr int CAN_ID = 47;
-// Phoenix's sim keeps a gyro's SetYaw between tests, so the SetYaw test uses its own CAN ID.
-constexpr int SET_YAW_CAN_ID = 48;
 constexpr std::string_view GYRO_PATH = "ICPigeon2Test/Gyro";
 
 // Waits for Phoenix's sim to send the latest values, then reads them into the report.
@@ -34,30 +32,32 @@ void WaitAndUpdateReport() {
 
 }  // namespace
 
-TEST_CASE("A sim Pigeon2 reports the yaw it was given", "[ICPigeon2]") {
+// Phoenix's sim keeps a gyro's yaw between tests, so this checks the change from the starting yaw.
+TEST_CASE("A sim Pigeon2 turns by the yaw change it was given", "[ICPigeon2]") {
   devices::ICPigeon2 gyro{GYRO_PATH, wpi::CANPort::CAN_S2, CAN_ID, {}};
   CHECK(gyro.IsResponding());
+  const wpi::units::degree_t startYaw = gyro.GetYaw();
 
   gyro.IterateSim(30_deg);
   WaitAndUpdateReport();
-  CHECK_THAT(gyro.GetYaw().value(), WithinAbs(30, 0.01));
-  CHECK_THAT(gyro.GetRotation2d().Degrees().value(), WithinAbs(30, 0.01));
+  CHECK_THAT((gyro.GetYaw() - startYaw).value(), WithinAbs(30, 0.01));
+  CHECK_THAT(gyro.GetRotation2d().Degrees().value(), WithinAbs(gyro.GetYaw().value(), 0.01));
 }
 
 // SetYaw only writes the gyro, so the report keeps the old yaw until the next loop reads it.
 // The sim keeps turning from the new yaw, the same as a real gyro.
 TEST_CASE("A Pigeon2 reads the new yaw on the loop after SetYaw", "[ICPigeon2]") {
-  devices::ICPigeon2 gyro{GYRO_PATH, wpi::CANPort::CAN_S2, SET_YAW_CAN_ID, {}};
-  gyro.IterateSim(30_deg);
-  WaitAndUpdateReport();
+  devices::ICPigeon2 gyro{GYRO_PATH, wpi::CANPort::CAN_S2, CAN_ID, {}};
+  const wpi::units::degree_t oldYaw = gyro.GetYaw();
+
+  gyro.SetYaw(oldYaw + 90_deg);
+  CHECK_THAT(gyro.GetYaw().value(), WithinAbs(oldYaw.value(), 0.01));
 
   gyro.SetYaw(90_deg);
-  CHECK_THAT(gyro.GetYaw().value(), WithinAbs(30, 0.01));
-
   WaitAndUpdateReport();
   CHECK_THAT(gyro.GetYaw().value(), WithinAbs(90, 0.01));
 
-  gyro.IterateSim(40_deg);
+  gyro.IterateSim(10_deg);
   WaitAndUpdateReport();
   CHECK_THAT(gyro.GetYaw().value(), WithinAbs(100, 0.01));
 }

@@ -126,8 +126,6 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
 
   // Gyro
   devices::ICPigeon2 _gyro{"Drivebase/Gyro", can0::PORT, can0::GYRO, MakeGyroConfig()};
-  // How far the simulated robot has turned since the sim started. SetYaw doesn't change it.
-  wpi::units::degree_t _simYaw = 0_deg;
 
   // Swerve
   SwerveModule _frontLeft{"FrontLeft", can0::PORT, can0::DRIVEBASE_FRONT_LEFT_DRIVE,

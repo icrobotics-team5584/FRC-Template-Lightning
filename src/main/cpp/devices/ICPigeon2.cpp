@@ -56,10 +56,10 @@ void ICPigeon2::SetYaw(wpi::units::degree_t newYaw) {
   _pigeon.SetYaw(newYaw);
 }
 
-void ICPigeon2::IterateSim(wpi::units::degree_t yaw) {
+void ICPigeon2::IterateSim(wpi::units::degree_t yawChange) {
   ctre::phoenix6::sim::Pigeon2SimState& sim = _pigeon.GetSimState();
   sim.SetSupplyVoltage(12_V);
-  sim.SetRawYaw(yaw);
+  sim.AddYaw(yawChange);
 }
 
 void ICPigeon2::UpdateReport() {

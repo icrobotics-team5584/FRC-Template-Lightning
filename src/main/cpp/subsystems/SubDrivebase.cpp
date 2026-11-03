@@ -40,8 +40,7 @@ void SubDrivebase::SimulationPeriodic() {
                     .ToChassisVelocities(_frontLeft.GetVelocity(), _frontRight.GetVelocity(),
                       _backLeft.GetVelocity(), _backRight.GetVelocity())
                     .omega;
-  _simYaw += rotSpeed * 20_ms;
-  _gyro.IterateSim(_simYaw);
+  _gyro.IterateSim(rotSpeed * 20_ms);
 
   wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions = {_frontLeft.GetPosition(),
     _frontRight.GetPosition(), _backLeft.GetPosition(), _backRight.GetPosition()};

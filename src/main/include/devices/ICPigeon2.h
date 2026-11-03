@@ -39,9 +39,9 @@ class ICPigeon2 : public Device {
   // to confirm. The report still holds the old yaw until the next loop reads the new one.
   void SetYaw(wpi::units::degree_t newYaw);
 
-  // Sets how far the simulated robot has turned since the sim started, counter-clockwise positive.
-  // Readings add any SetYaw on top, the same as the real gyro.
-  void IterateSim(wpi::units::degree_t yaw);
+  // Turns the simulated gyro by yawChange, counter-clockwise positive, eg how far the robot turned
+  // this loop.
+  void IterateSim(wpi::units::degree_t yawChange);
 
  private:
   void UpdateReport() override;
