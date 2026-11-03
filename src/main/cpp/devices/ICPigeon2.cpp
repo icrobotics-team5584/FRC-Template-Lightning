@@ -1,0 +1,97 @@
+#include "devices/ICPigeon2.h"
+
+#include "utilities/replay/Replay.h"
+
+#include <wpi/telemetry/TelemetryTable.hpp>
+
+#include "devices/DeviceRegistry.h"
+
+namespace devices {
+
+ICPigeon2::ICPigeon2(std::string_view logPath, wpi::CANPort canPort, int canId,
+  const ctre::phoenix6::configs::Pigeon2Configuration& config)
+  : Device(logPath, "Pigeon2"),
+    _canPort(canPort),
+    _canId(canId),
+    _pigeon(canId, ctre::phoenix6::CANBus{canPort}),
+    _config(config) {
+  registry::ClaimCanId(_canPort, _canId, logPath);
+  _telemetryTable.Log("canPort", static_cast<int>(_canPort));
+  _telemetryTable.Log("canId", _canId);
+  QueueConfigWrite();
+
+  // Waits for the config, then for readings sent after it, so the first report has the mount pose
+  // applied. Under replay, the report comes from the input log file instead.
+  if (!replay::IsActive()) {
+    _configWriter.WaitUntilLanded(STARTUP_WAIT);
+    ctre::phoenix6::BaseStatusSignal::WaitForAll(STARTUP_WAIT, _signals);
+  }
+  FillFirstReport();
+}
+
+ICPigeon2::~ICPigeon2() {
+  registry::ReleaseCanId(_canPort, _canId);
+}
+
+bool ICPigeon2::IsResponding() const {
+  return _report.isResponding;
+}
+wpi::units::degree_t ICPigeon2::GetYaw() const {
+  return _report.yaw;
+}
+wpi::math::Rotation2d ICPigeon2::GetRotation2d() const {
+  return wpi::math::Rotation2d{_report.yaw};
+}
+wpi::units::degree_t ICPigeon2::GetPitch() const {
+  return _report.pitch;
+}
+wpi::units::degree_t ICPigeon2::GetRoll() const {
+  return _report.roll;
+}
+int ICPigeon2::GetFaultField() const {
+  return _report.faultField;
+}
+
+void ICPigeon2::SetYaw(wpi::units::degree_t newYaw) {
+  _pigeon.SetYaw(newYaw);
+}
+
+void ICPigeon2::IterateSim(wpi::units::degree_t yaw) {
+  ctre::phoenix6::sim::Pigeon2SimState& sim = _pigeon.GetSimState();
+  sim.SetSupplyVoltage(12_V);
+  sim.SetRawYaw(yaw);
+}
+
+void ICPigeon2::UpdateReport() {
+  _report = Pigeon2Report{
+    .isResponding = ctre::phoenix6::BaseStatusSignal::IsAllGood(_signals),
+    .yaw = _yaw.GetValue(),
+    .pitch = _pitch.GetValue(),
+    .roll = _roll.GetValue(),
+    .faultField = _faultField.GetValue(),
+  };
+}
+
+void ICPigeon2::ReplayReport() {
+  _report = Pigeon2Report::ReplayFrom(_logPath);
+}
+
+void ICPigeon2::UpdateLogs() {
+  _telemetryTable.Log("report", _report);
+  _configWriter.UpdateLogs();
+}
+
+std::span<ctre::phoenix6::BaseStatusSignal* const> ICPigeon2::GetPhoenixSignals() const {
+  return _signals;
+}
+
+void ICPigeon2::QueueConfigWrite() {
+  const auto& mountPose = _config.MountPose;
+  _telemetryTable.Log("config/MountPose/MountPoseYaw", mountPose.MountPoseYaw);
+  _telemetryTable.Log("config/MountPose/MountPosePitch", mountPose.MountPosePitch);
+  _telemetryTable.Log("config/MountPose/MountPoseRoll", mountPose.MountPoseRoll);
+  _configWriter.Queue([this, config = _config](
+                        bool /*reset*/) { return _pigeon.GetConfigurator().Apply(config).IsOK(); });
+}
+
+}  // namespace devices
