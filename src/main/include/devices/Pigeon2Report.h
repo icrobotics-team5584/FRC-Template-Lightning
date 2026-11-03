@@ -14,11 +14,11 @@ namespace devices {
 
 struct Pigeon2Report {
   bool isResponding{false};
-  // The yaw the gyro sent, before any ICPigeon2::SetYaw. Counter-clockwise positive. It keeps
+  // The yaw the gyro sent, before any offset. Counter-clockwise positive. It keeps
   // counting past a full turn instead of wrapping.
-  wpi::units::degree_t yaw{0};
-  wpi::units::degree_t pitch{0};
-  wpi::units::degree_t roll{0};
+  wpi::units::degree_t rawYaw{0};
+  wpi::units::degree_t rawPitch{0};
+  wpi::units::degree_t rawRoll{0};
   // Every active fault, packed into one number. Phoenix's GetFault_* signals decode the bits.
   int faultField{0};
 

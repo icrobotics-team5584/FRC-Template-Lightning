@@ -16,9 +16,9 @@ namespace {
 // function, called once per field with the field's name and the field.
 void ForEachLogField(auto& report, auto runPerField) {
   runPerField("isResponding", report.isResponding);
-  runPerField("yaw", report.yaw);
-  runPerField("pitch", report.pitch);
-  runPerField("roll", report.roll);
+  runPerField("rawYaw", report.rawYaw);
+  runPerField("rawPitch", report.rawPitch);
+  runPerField("rawRoll", report.rawRoll);
   runPerField("faultField", report.faultField);
 }
 

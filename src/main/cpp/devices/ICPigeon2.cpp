@@ -37,7 +37,7 @@ bool ICPigeon2::IsResponding() const {
   return _report.isResponding;
 }
 wpi::units::degree_t ICPigeon2::GetYaw() const {
-  return _report.yaw + _yawOffset;
+  return _report.rawYaw + _yawOffset;
 }
 wpi::math::Rotation2d ICPigeon2::GetRotation2d() const {
   return wpi::math::Rotation2d{GetYaw()};
@@ -67,9 +67,9 @@ void ICPigeon2::IterateSim(wpi::units::degree_t yawChange) {
 void ICPigeon2::UpdateReport() {
   _report = Pigeon2Report{
     .isResponding = ctre::phoenix6::BaseStatusSignal::IsAllGood(_signals),
-    .yaw = _yaw.GetValue(),
-    .pitch = _pitch.GetValue(),
-    .roll = _roll.GetValue(),
+    .rawYaw = _yaw.GetValue(),
+    .rawPitch = _pitch.GetValue(),
+    .rawRoll = _roll.GetValue(),
     .faultField = _faultField.GetValue(),
   };
   _yawOffset = _pendingYawOffset;
@@ -83,6 +83,7 @@ void ICPigeon2::ReplayReport() {
 void ICPigeon2::UpdateLogs() {
   _telemetryTable.Log("report", _report);
   _telemetryTable.Log("yawOffset", _yawOffset);
+  _telemetryTable.Log("yaw", GetYaw());
   _configWriter.UpdateLogs();
 }
 
