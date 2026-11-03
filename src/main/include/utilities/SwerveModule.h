@@ -8,7 +8,6 @@
 #include <wpi/math/kinematics/SwerveModuleVelocity.hpp>
 #include <wpi/math/system/DCMotor.hpp>
 #include <wpi/simulation/DCMotorSim.hpp>
-#include <wpi/telemetry/TelemetryTable.hpp>
 #include <wpi/units/angle.hpp>
 #include <wpi/units/force.hpp>
 #include <wpi/units/length.hpp>
@@ -16,11 +15,11 @@
 #include <wpi/units/velocity.hpp>
 #include <wpi/units/voltage.hpp>
 
-#include <ctre/phoenix6/CANcoder.hpp>
 #include <memory>
 #include <numbers>
 #include <string_view>
 
+#include "devices/ICAbsoluteCANcoder.h"
 #include "devices/ICMotor.h"
 
 // One swerve module: a drive motor, a turn motor and a CANcoder for the absolute wheel angle.
@@ -33,8 +32,6 @@ class SwerveModule {
     wpi::units::newton_t xForceFF = 0_N, wpi::units::newton_t yForceFF = 0_N);
   // Copies the CANcoder's absolute angle into the turn motor's encoder.
   void SyncSensors();
-  // Logs the CANcoder and the distance driven. The motors log themselves.
-  void Log();
   // Turns the wheel the shortest way round to this angle.
   void SetDesiredAngle(wpi::units::degree_t angle);
   // forceFF is the extra push the wheel should give, eg to follow a path's acceleration.
@@ -78,10 +75,7 @@ class SwerveModule {
   std::unique_ptr<devices::ICMotor> _turnMotor;
   std::unique_ptr<devices::ICMotor> _driveMotor;
 
-  ctre::phoenix6::hardware::CANcoder _cancoder;
-  ctre::phoenix6::configs::CANcoderConfiguration _cancoderConfig;
-
-  wpi::telemetry::TelemetryTable& _telemetry;
+  devices::ICAbsoluteCANcoder _turnEncoder;
 
   wpi::units::degree_t _desiredAngle = 0_deg;
   wpi::units::meters_per_second_t _desiredSpeed = 0_mps;
