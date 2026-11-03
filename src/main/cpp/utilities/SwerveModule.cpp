@@ -6,7 +6,6 @@
 
 #include <wpi/math/system/Models.hpp>
 #include <wpi/math/util/MathUtil.hpp>
-#include <wpi/telemetry/Telemetry.hpp>
 #include <wpi/units/math.hpp>
 
 #include <ctre/phoenix6/TalonFX.hpp>
@@ -94,7 +93,6 @@ SwerveModule::SwerveModule(std::string_view name, wpi::CANPort canPort, int canD
     _wheelCircumference(2 * std::numbers::pi * _wheelRadius),
     _turnEncoder("Drivebase/" + std::string(name) + "/TurnEncoder", canPort, canTurnEncoderID,
       MakeTurnEncoderConfig(cancoderMagOffset)),
-    _telemetry(wpi::telemetry::GetTable("Drivebase/" + std::string(name))),
     _turnSim(wpi::math::Models::SingleJointedArmFromPhysicalConstants(
                _turnMotorModel, 0.004_kg_sq_m, TURNING_GEAR_RATIO),
       _turnMotorModel.WithReduction(TURNING_GEAR_RATIO)),
@@ -114,7 +112,6 @@ SwerveModule::SwerveModule(std::string_view name, wpi::CANPort canPort, int canD
       driveLogPath, canPort, canDriveMotorID, MakeNeoDriveConfig(), PRACTICE_DRIVE_MOTOR);
   }
 
-  // Every device has its config and a fresh reading by now, so the encoder angle is safe to copy.
   SyncSensors();
 }
 
@@ -146,10 +143,6 @@ void SwerveModule::SetDesiredVelocity(wpi::math::SwerveModuleVelocity& desiredVe
 wpi::math::SwerveModulePosition SwerveModule::GetPosition() {
   wpi::units::meter_t distance = _driveMotor->GetPosition() / 1_tr * _wheelCircumference;
   return {distance, GetAngle()};
-}
-
-void SwerveModule::Log() {
-  _telemetry.Log("drivenRotations", GetDrivenRotations());
 }
 
 wpi::math::Rotation2d SwerveModule::GetAngle() {

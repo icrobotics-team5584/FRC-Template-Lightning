@@ -78,11 +78,6 @@ void SubDrivebase::Log() {
   // Logged every loop so the dashboard keeps showing the controllers' latest state.
   _telemetry.Log("P2P/rotationController", _rotationP2pController);
   _telemetry.Log("P2P/translationController", _translationP2pController);
-
-  _frontLeft.Log();
-  _frontRight.Log();
-  _backLeft.Log();
-  _backRight.Log();
 }
 
 wpi::util::array<wpi::math::SwerveModulePosition, 4U> SubDrivebase::GetSwervePositions() {

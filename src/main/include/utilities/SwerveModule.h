@@ -8,7 +8,6 @@
 #include <wpi/math/kinematics/SwerveModuleVelocity.hpp>
 #include <wpi/math/system/DCMotor.hpp>
 #include <wpi/simulation/DCMotorSim.hpp>
-#include <wpi/telemetry/TelemetryTable.hpp>
 #include <wpi/units/angle.hpp>
 #include <wpi/units/force.hpp>
 #include <wpi/units/length.hpp>
@@ -33,8 +32,6 @@ class SwerveModule {
     wpi::units::newton_t xForceFF = 0_N, wpi::units::newton_t yForceFF = 0_N);
   // Copies the CANcoder's absolute angle into the turn motor's encoder.
   void SyncSensors();
-  // Logs the distance driven. The motors and the CANcoder log themselves.
-  void Log();
   // Turns the wheel the shortest way round to this angle.
   void SetDesiredAngle(wpi::units::degree_t angle);
   // forceFF is the extra push the wheel should give, eg to follow a path's acceleration.
@@ -79,8 +76,6 @@ class SwerveModule {
   std::unique_ptr<devices::ICMotor> _driveMotor;
 
   devices::ICAbsoluteCANcoder _turnEncoder;
-
-  wpi::telemetry::TelemetryTable& _telemetry;
 
   wpi::units::degree_t _desiredAngle = 0_deg;
   wpi::units::meters_per_second_t _desiredSpeed = 0_mps;
