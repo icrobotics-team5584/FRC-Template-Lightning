@@ -71,7 +71,7 @@ TEST_CASE("WaitUntilLanded waits through failed attempts", "[DeviceStartup]") {
   int attempts = 0;
   writer.Queue([&attempts](bool) { return ++attempts >= 3; });
 
-  CHECK(writer.WaitUntilLanded(std::chrono::seconds{2}));
+  CHECK(writer.WaitUntilLanded(2_s));
   CHECK(attempts == 3);
 }
 
@@ -79,7 +79,7 @@ TEST_CASE("WaitUntilLanded gives up on a write that never lands", "[DeviceStartu
   devices::ConfigWriter writer{"DeviceStartupTest/Writer"};
   writer.Queue([](bool) { return false; });
 
-  CHECK_FALSE(writer.WaitUntilLanded(std::chrono::milliseconds{50}));
+  CHECK_FALSE(writer.WaitUntilLanded(50_ms));
 }
 
 // The report starts at 0 °C, and the sim motors report room temperature, so a temperature above 0
@@ -89,7 +89,8 @@ TEST_CASE("A sim motor's report is filled before the first loop", "[DeviceStartu
   std::unique_ptr<devices::ICMotor> kraken = MakeKraken();
   std::unique_ptr<devices::ICMotor> neo = devices::MakeMotor(
     "DeviceStartupTest/Neo", wpi::CANPort::CAN_S2, CAN_ID + 1, devices::ICSparkMaxConfig{});
-  const auto buildTime = std::chrono::steady_clock::now() - startTime;
+  const wpi::units::second_t buildTime{
+    std::chrono::duration<double>{std::chrono::steady_clock::now() - startTime}.count()};
 
   CHECK(kraken->GetTemperature() > 0_degC);
   CHECK(neo->GetTemperature() > 0_degC);

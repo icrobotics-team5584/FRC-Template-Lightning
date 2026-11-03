@@ -96,13 +96,13 @@ ICSpark::ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CAN
   _tunables.Publish(_logPath + "/tunable/");
 
   // Waits for the config, then for the first reading to arrive. REVLib has no way to wait for a
-  // reading, so this checks every few milliseconds. Under replay, the report comes from the input
-  // log file instead.
+  // reading, so this checks every 5 ms until STARTUP_WAIT is used up. Under replay, the report
+  // comes from the input log file instead.
   if (!replay::IsActive()) {
     _configWriter.WaitUntilLanded(STARTUP_WAIT);
-    const auto giveUpTime = std::chrono::steady_clock::now() + STARTUP_WAIT;
-    while (!_spark->GetEncoder().GetPosition().IsValid() &&
-           std::chrono::steady_clock::now() < giveUpTime) {
+    const int maxChecks = STARTUP_WAIT / 5_ms;
+    for (int check = 0; check < maxChecks && !_spark->GetEncoder().GetPosition().IsValid();
+      check++) {
       std::this_thread::sleep_for(std::chrono::milliseconds{5});
     }
   }
