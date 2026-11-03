@@ -102,6 +102,14 @@ LoggedRobot::LoggedRobot() : IterativeRobotBase(LOOP_PERIOD) {
   // reads the copy that driverStation::Log() writes instead.
   wpi::DriverStation::StartDataLog(logFile, true);
   SyncTimer();
+
+  // Starts loop 0, which holds what devices read while the robot is being built. Each device fills
+  // its first report in its constructor, so subsystem constructors can read sensors. Under replay,
+  // the devices read loop 0 from the input log file instead.
+  if (replay::IsActive()) {
+    replay::ReadNextLoop();
+  }
+  MarkLoopStart();
 }
 
 LoggedRobot::~LoggedRobot() {

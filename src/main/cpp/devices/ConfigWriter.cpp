@@ -4,6 +4,7 @@
 #include <wpi/telemetry/TelemetryTable.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <thread>
@@ -159,10 +160,18 @@ void ConfigWriter::UpdateLogs() {
   _notAppliedAlert.Set(failedAttempts >= FAILED_ATTEMPTS_BEFORE_ALERT);
 }
 
-bool ConfigWriter::WaitUntilAllLanded(std::chrono::milliseconds timeout) {
+bool ConfigWriter::WaitUntilLanded(wpi::units::second_t timeout) {
   ConfigWorker& worker = ConfigWorker::GetInstance();
   std::unique_lock lock{worker._mutex};
-  return worker._changed.wait_for(lock, timeout, [&worker] {
+  // A failed write puts itself back in _pending, so this keeps waiting through retries.
+  return worker._changed.wait_for(lock, std::chrono::duration<double>{timeout.value()},
+    [this] { return !_pending && !_isWriting; });
+}
+
+bool ConfigWriter::WaitUntilAllLanded(wpi::units::second_t timeout) {
+  ConfigWorker& worker = ConfigWorker::GetInstance();
+  std::unique_lock lock{worker._mutex};
+  return worker._changed.wait_for(lock, std::chrono::duration<double>{timeout.value()}, [&worker] {
     return std::none_of(worker._writers.begin(), worker._writers.end(),
       [](const ConfigWriter* writer) { return writer->_pending || writer->_isWriting; });
   });
