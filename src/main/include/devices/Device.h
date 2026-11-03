@@ -2,7 +2,8 @@
 // and removes itself at destruction. Log paths must be unique.
 #pragma once
 
-#include <chrono>
+#include <wpi/units/time.hpp>
+
 #include <span>
 #include <string>
 #include <string_view>
@@ -21,7 +22,7 @@ namespace devices {
 // The longest a device constructor waits for its config to land, and again for fresh readings. A
 // device that isn't answering holds up startup for up to twice this, then the robot carries on
 // without it.
-constexpr std::chrono::milliseconds STARTUP_WAIT{250};
+constexpr wpi::units::millisecond_t STARTUP_WAIT = 250_ms;
 
 // Forward declarations
 namespace registry {

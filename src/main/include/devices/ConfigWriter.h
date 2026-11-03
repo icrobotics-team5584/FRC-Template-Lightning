@@ -3,9 +3,9 @@
 // writes in a round robin.
 #pragma once
 
+#include <wpi/units/time.hpp>
 #include <wpi/util/Alert.hpp>
 
-#include <chrono>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -41,11 +41,11 @@ class ConfigWriter {
 
   // Waits until this writer's queued write has landed. Returns false if that takes longer than
   // timeout. A write that doesn't land in time keeps retrying in the background.
-  bool WaitUntilLanded(std::chrono::milliseconds timeout);
+  bool WaitUntilLanded(wpi::units::second_t timeout);
 
   // Waits until every ConfigWriter's writes have landed. Returns false if that takes longer than
   // timeout.
-  static bool WaitUntilAllLanded(std::chrono::milliseconds timeout);
+  static bool WaitUntilAllLanded(wpi::units::second_t timeout);
 
  private:
   friend class ConfigWorker;

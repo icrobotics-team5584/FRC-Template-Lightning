@@ -99,8 +99,7 @@ ICTalonFX::ICTalonFX(std::string_view logPath, wpi::CANPort canPort, int canId,
   // configured units. Under replay, the report comes from the input log file instead.
   if (!replay::IsActive()) {
     _configWriter.WaitUntilLanded(STARTUP_WAIT);
-    ctre::phoenix6::BaseStatusSignal::WaitForAll(
-      wpi::units::millisecond_t{static_cast<double>(STARTUP_WAIT.count())}, _signals);
+    ctre::phoenix6::BaseStatusSignal::WaitForAll(STARTUP_WAIT, _signals);
   }
   FillFirstReport();
 }
