@@ -44,17 +44,16 @@ TEST_CASE("A sim Pigeon2 turns by the yaw change it was given", "[ICPigeon2]") {
   CHECK_THAT(gyro.GetRotation2d().Degrees().value(), WithinAbs(gyro.GetYaw().value(), 0.01));
 }
 
-// SetYaw only writes the gyro, so the report keeps the old yaw until the next loop reads it.
-// The sim keeps turning from the new yaw, the same as a real gyro.
+// The yaw stays the same for the rest of the loop that calls SetYaw, then reads the new yaw from
+// the next loop. Turning after that adds on to the new yaw.
 TEST_CASE("A Pigeon2 reads the new yaw on the loop after SetYaw", "[ICPigeon2]") {
   devices::ICPigeon2 gyro{GYRO_PATH, wpi::CANPort::CAN_S2, CAN_ID, {}};
   const wpi::units::degree_t oldYaw = gyro.GetYaw();
 
-  gyro.SetYaw(oldYaw + 90_deg);
+  gyro.SetYaw(90_deg);
   CHECK_THAT(gyro.GetYaw().value(), WithinAbs(oldYaw.value(), 0.01));
 
-  gyro.SetYaw(90_deg);
-  WaitAndUpdateReport();
+  devices::registry::UpdateAllReports();
   CHECK_THAT(gyro.GetYaw().value(), WithinAbs(90, 0.01));
 
   gyro.IterateSim(10_deg);
@@ -107,11 +106,12 @@ TEST_CASE("A Pigeon2 replays its report", "[ICPigeon2]") {
     CHECK_THAT(gyro.GetRoll().value(), WithinAbs(-3, 1e-9));
     CHECK(gyro.GetFaultField() == 4);
 
-    // Under replay, SetYaw doesn't change what is read. The yaw comes from the log.
+    // SetYaw works the same under replay: the logged yaw turned by 5 degrees after the reset.
     gyro.SetYaw(0_deg);
+    CHECK_THAT(gyro.GetYaw().value(), WithinAbs(120, 1e-9));
     replay::ReadNextLoop();
     devices::registry::UpdateAllReports();
-    CHECK_THAT(gyro.GetYaw().value(), WithinAbs(125, 1e-9));
+    CHECK_THAT(gyro.GetYaw().value(), WithinAbs(5, 1e-9));
   }
   replay::Stop();
 }

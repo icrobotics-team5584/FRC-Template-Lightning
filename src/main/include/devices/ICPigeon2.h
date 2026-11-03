@@ -26,7 +26,8 @@ class ICPigeon2 : public Device {
 
   // Reads come from the logged report, never straight off the hardware.
   bool IsResponding() const;
-  // Counter-clockwise positive. It keeps counting past a full turn instead of wrapping.
+  // Counter-clockwise positive, including any SetYaw. It keeps counting past a full turn instead of
+  // wrapping.
   wpi::units::degree_t GetYaw() const;
   // The yaw as a Rotation2d.
   wpi::math::Rotation2d GetRotation2d() const;
@@ -35,8 +36,9 @@ class ICPigeon2 : public Device {
   // Every active fault, packed into one number. Phoenix's GetFault_* signals decode the bits.
   int GetFaultField() const;
 
-  // Tells the gyro its yaw is now newYaw, eg to reset the heading. Waits up to 100 ms for the gyro
-  // to confirm. The report still holds the old yaw until the next loop reads the new one.
+  // Makes the yaw read newYaw from the next loop on, eg to reset the heading. Until then, GetYaw
+  // keeps returning this loop's yaw. Phoenix Tuner won't show the change, because it is kept in
+  // code rather than written to the gyro.
   void SetYaw(wpi::units::degree_t newYaw);
 
   // Turns the simulated gyro by yawChange, counter-clockwise positive, eg how far the robot turned
@@ -70,6 +72,11 @@ class ICPigeon2 : public Device {
   ctre::phoenix6::configs::Pigeon2Configuration _config;
 
   Pigeon2Report _report{};
+
+  // Added to the report's yaw, so SetYaw works the same live and under replay. SetYaw sets the
+  // pending offset, and the next report starts using it, so the yaw stays the same within a loop.
+  wpi::units::degree_t _yawOffset = 0_deg;
+  wpi::units::degree_t _pendingYawOffset = 0_deg;
 
   // Declared last, so it is destroyed first: its running write uses _pigeon.
   ConfigWriter _configWriter{_logPath};

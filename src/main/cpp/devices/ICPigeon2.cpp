@@ -37,10 +37,10 @@ bool ICPigeon2::IsResponding() const {
   return _report.isResponding;
 }
 wpi::units::degree_t ICPigeon2::GetYaw() const {
-  return _report.yaw;
+  return _report.yaw + _yawOffset;
 }
 wpi::math::Rotation2d ICPigeon2::GetRotation2d() const {
-  return wpi::math::Rotation2d{_report.yaw};
+  return wpi::math::Rotation2d{GetYaw()};
 }
 wpi::units::degree_t ICPigeon2::GetPitch() const {
   return _report.pitch;
@@ -53,7 +53,9 @@ int ICPigeon2::GetFaultField() const {
 }
 
 void ICPigeon2::SetYaw(wpi::units::degree_t newYaw) {
-  _pigeon.SetYaw(newYaw);
+  // Works out the offset from this loop's yaw. Any turning before the next loop is still counted,
+  // because the offset is added to that loop's yaw.
+  _pendingYawOffset = newYaw - _report.yaw;
 }
 
 void ICPigeon2::IterateSim(wpi::units::degree_t yawChange) {
@@ -70,14 +72,17 @@ void ICPigeon2::UpdateReport() {
     .roll = _roll.GetValue(),
     .faultField = _faultField.GetValue(),
   };
+  _yawOffset = _pendingYawOffset;
 }
 
 void ICPigeon2::ReplayReport() {
   _report = Pigeon2Report::ReplayFrom(_logPath);
+  _yawOffset = _pendingYawOffset;
 }
 
 void ICPigeon2::UpdateLogs() {
   _telemetryTable.Log("report", _report);
+  _telemetryTable.Log("yawOffset", _yawOffset);
   _configWriter.UpdateLogs();
 }
 

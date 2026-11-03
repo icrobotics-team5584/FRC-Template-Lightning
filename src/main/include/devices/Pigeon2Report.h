@@ -14,7 +14,8 @@ namespace devices {
 
 struct Pigeon2Report {
   bool isResponding{false};
-  // Counter-clockwise positive. It keeps counting past a full turn instead of wrapping.
+  // The yaw the gyro sent, before any ICPigeon2::SetYaw. Counter-clockwise positive. It keeps
+  // counting past a full turn instead of wrapping.
   wpi::units::degree_t yaw{0};
   wpi::units::degree_t pitch{0};
   wpi::units::degree_t roll{0};
