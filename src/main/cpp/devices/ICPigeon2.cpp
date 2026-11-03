@@ -43,19 +43,19 @@ wpi::math::Rotation2d ICPigeon2::GetRotation2d() const {
   return wpi::math::Rotation2d{GetYaw()};
 }
 wpi::units::degree_t ICPigeon2::GetPitch() const {
-  return _report.pitch;
+  return _report.rawPitch;
 }
 wpi::units::degree_t ICPigeon2::GetRoll() const {
-  return _report.roll;
+  return _report.rawRoll;
 }
 int ICPigeon2::GetFaultField() const {
   return _report.faultField;
 }
 
 void ICPigeon2::SetYaw(wpi::units::degree_t newYaw) {
-  // Works out the offset from this loop's yaw. Any turning before the next loop is still counted,
-  // because the offset is added to that loop's yaw.
-  _pendingYawOffset = newYaw - _report.yaw;
+  // Works out the offset from this loop's raw yaw. Any turning before the next loop is still
+  // counted, because the offset is added to that loop's raw yaw.
+  _pendingYawOffset = newYaw - _report.rawYaw;
 }
 
 void ICPigeon2::IterateSim(wpi::units::degree_t yawChange) {

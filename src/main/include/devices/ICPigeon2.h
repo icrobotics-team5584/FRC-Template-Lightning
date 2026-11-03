@@ -73,7 +73,7 @@ class ICPigeon2 : public Device {
 
   Pigeon2Report _report{};
 
-  // Added to the report's yaw, so SetYaw works the same live and under replay. SetYaw sets the
+  // Added to the report's raw yaw, so SetYaw works the same live and under replay. SetYaw sets the
   // pending offset, and the next report starts using it, so the yaw stays the same within a loop.
   wpi::units::degree_t _yawOffset = 0_deg;
   wpi::units::degree_t _pendingYawOffset = 0_deg;

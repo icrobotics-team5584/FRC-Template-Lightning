@@ -77,9 +77,9 @@ TEST_CASE("A Pigeon2 replays its report", "[ICPigeon2]") {
     const std::string reportPath = "Telemetry/" + std::string(GYRO_PATH) + "/report/";
     wpi::log::IntegerLogEntry timestamp{log, logging::backends::LOOP_TIMESTAMP_PATH};
     wpi::log::BooleanLogEntry isResponding{log, reportPath + "isResponding"};
-    wpi::log::DoubleLogEntry yaw{log, reportPath + "yaw"};
-    wpi::log::DoubleLogEntry pitch{log, reportPath + "pitch"};
-    wpi::log::DoubleLogEntry roll{log, reportPath + "roll"};
+    wpi::log::DoubleLogEntry yaw{log, reportPath + "rawYaw"};
+    wpi::log::DoubleLogEntry pitch{log, reportPath + "rawPitch"};
+    wpi::log::DoubleLogEntry roll{log, reportPath + "rawRoll"};
     wpi::log::IntegerLogEntry faultField{log, reportPath + "faultField"};
 
     // Telemetry stores units in SI base units, so degrees are stored in radians.
