@@ -18,7 +18,7 @@ namespace devices {
 
 class ICPigeon2 : public Device {
  public:
-  // Writes the config, eg the mount pose. Readings already use it when this returns.
+  // Create a Pigeon 2.
   // Throws if another device already uses this CAN ID on this CAN port.
   ICPigeon2(std::string_view logPath, wpi::CANPort canPort, int canId,
     const ctre::phoenix6::configs::Pigeon2Configuration& config);
