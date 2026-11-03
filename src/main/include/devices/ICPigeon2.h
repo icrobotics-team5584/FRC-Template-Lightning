@@ -24,12 +24,9 @@ class ICPigeon2 : public Device {
     const ctre::phoenix6::configs::Pigeon2Configuration& config);
   ~ICPigeon2() override;
 
-  // Reads come from the logged report, never straight off the hardware.
   bool IsResponding() const;
-  // Counter-clockwise positive, including any SetYaw. It keeps counting past a full turn instead of
-  // wrapping.
+  // Counter-clockwise positive, including any offset. Does not wrap at 360 degrees.
   wpi::units::degree_t GetYaw() const;
-  // The yaw as a Rotation2d.
   wpi::math::Rotation2d GetRotation2d() const;
   wpi::units::degree_t GetPitch() const;
   wpi::units::degree_t GetRoll() const;
@@ -41,8 +38,7 @@ class ICPigeon2 : public Device {
   // change, because it is kept in code rather than written to the gyro.
   void SetYaw(wpi::units::degree_t newYaw);
 
-  // Turns the simulated gyro by yawChange, counter-clockwise positive, eg how far the robot turned
-  // this loop.
+  // Turns the simulated gyro by yawChange, counter-clockwise positive.
   void IterateSim(wpi::units::degree_t yawChange);
 
  private:
@@ -73,8 +69,6 @@ class ICPigeon2 : public Device {
 
   Pigeon2Report _report{};
 
-  // Added to the report's raw yaw, so SetYaw works the same live and under replay. SetYaw sets the
-  // pending offset, and the next report starts using it, so the yaw stays the same within a loop.
   wpi::units::degree_t _yawOffset = 0_deg;
   wpi::units::degree_t _pendingYawOffset = 0_deg;
 
