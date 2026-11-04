@@ -25,22 +25,20 @@ FieldBounds MakeBounds() {
 }
 
 TEST_F(ArenaTest, AllFootprintsUseRequestedDimensionsAndRetainConfiguration) {
-  const PlanarFootprint footprints[] = {
-    CircleFootprint{0.2_m}, CapsuleFootprint{0.6_m, 0.2_m}, BoxFootprint{0.8_m, 0.4_m}};
-  const double halfLengths[] = {0.2, 0.5, 0.4};
-  for (int i = 0; i < 3; ++i) {
+  const PlanarFootprint footprints[] = {CircleFootprint{0.2_m}, BoxFootprint{0.8_m, 0.4_m}};
+  const double halfLengths[] = {0.2, 0.4};
+  for (int i = 0; i < 2; ++i) {
     SCOPED_TRACE(i);
-    PlanarBodyType type{footprints[i], 0.7_m, 3_kg, {0.8, 0.6}};
+    PlanarBodyType type{footprints[i], 3_kg, {0.8, 0.6}};
+    type.rollingResistance = 0.0;
     const auto handle = _arena.CreateBody(type, MakePose(0));
     // Measure the physical footprint; a type getter would miss incorrect geometry.
     const auto hit = b2World_CastRayClosest(
       detail::ArenaAccess::GetWorld(_arena), {-2.0f, 0.0f}, {4.0f, 0.0f}, b2DefaultQueryFilter());
     ASSERT_TRUE(hit.hit);
     EXPECT_NEAR(hit.point.x, -halfLengths[i], 1e-5);
-    type.height = 1_m;
     type.mass = 1_kg;
     type.material = {0.0, 0.0};
-    EXPECT_EQ(_arena.GetBodyType(handle).height, 0.7_m);
     EXPECT_EQ(_arena.GetBodyType(handle).mass, 3_kg);
     EXPECT_DOUBLE_EQ(_arena.GetBodyType(handle).material.friction, 0.8);
     EXPECT_DOUBLE_EQ(_arena.GetBodyType(handle).material.restitution, 0.6);
@@ -49,7 +47,8 @@ TEST_F(ArenaTest, AllFootprintsUseRequestedDimensionsAndRetainConfiguration) {
 }
 
 TEST_F(ArenaTest, RequestedMassControlsCollisionResponse) {
-  PlanarBodyType type{CircleFootprint{0.2_m}, 0.2_m, 3_kg, {0.0, 0.0}};
+  PlanarBodyType type{CircleFootprint{0.2_m}, 3_kg, {0.0, 0.0}};
+  type.rollingResistance = 0.0;
   const auto heavy = _arena.CreateBody(type, MakePose(-1));
   type.mass = 1_kg;
   const auto light = _arena.CreateBody(type, MakePose(0));
@@ -62,7 +61,7 @@ TEST_F(ArenaTest, RequestedMassControlsCollisionResponse) {
 
 TEST_F(ArenaTest, FieldRelativeStateIncludesRotationAndAngularVelocity) {
   PlanarBodyType type;
-  type.material.friction = 0.0;
+  type.rollingResistance = 0.0;
   const auto handle = _arena.CreateBody(type, MakePose(1, 2, 30));
   _arena.SetBodyVelocity(handle, MakeVelocity(1, -2, 0.5));
   StepTicks(10);
@@ -81,7 +80,8 @@ TEST_F(ArenaTest, CollisionLayersTransferMotionBetweenAllMovingPairs) {
   for (auto first : {CollisionLayer::ROBOT, CollisionLayer::GROUNDED_PIECE}) {
     for (auto second : {CollisionLayer::ROBOT, CollisionLayer::GROUNDED_PIECE}) {
       ResetSimulation();
-      PlanarBodyType type{BoxFootprint{0.5_m, 0.5_m}, 0.5_m, 2_kg, {0.0, 0.0}, first};
+      PlanarBodyType type{BoxFootprint{0.5_m, 0.5_m}, 2_kg, {0.0, 0.0}, first};
+      type.rollingResistance = 0.0;
       const auto moving = _arena.CreateBody(type, MakePose(-1));
       type.layer = second;
       const auto target = _arena.CreateBody(type, MakePose(0));
@@ -98,15 +98,15 @@ TEST_F(ArenaTest, CollisionLayersTransferMotionBetweenAllMovingPairs) {
 }
 
 TEST_F(ArenaTest, RobotsAndEveryPieceShapeCollideWithStaticObstacles) {
-  const PlanarFootprint footprints[] = {
-    CircleFootprint{0.2_m}, CapsuleFootprint{0.4_m, 0.2_m}, BoxFootprint{0.4_m, 0.4_m}};
+  const PlanarFootprint footprints[] = {CircleFootprint{0.2_m}, BoxFootprint{0.4_m, 0.4_m}};
   for (auto layer : {CollisionLayer::ROBOT, CollisionLayer::GROUNDED_PIECE}) {
     for (const auto& footprint : footprints) {
       ResetSimulation();
       PlanarBodyType obstacle{
-        BoxFootprint{0.5_m, 4_m}, 1_m, 1_kg, {0.0, 0.0}, CollisionLayer::STATIC_ELEMENT};
+        BoxFootprint{0.5_m, 4_m}, 1_kg, {0.0, 0.0}, CollisionLayer::STATIC_ELEMENT};
       const auto wall = _arena.CreateBody(obstacle, MakePose(1));
-      PlanarBodyType type{footprint, 0.2_m, 1_kg, {0.0, 0.0}, layer};
+      PlanarBodyType type{footprint, 1_kg, {0.0, 0.0}, layer};
+      type.rollingResistance = 0.0;
       const auto moving = _arena.CreateBody(type, MakePose(-1));
       _arena.SetBodyVelocity(moving, MakeVelocity(3));
       StepTicks(80);
@@ -128,7 +128,7 @@ TEST_F(ArenaTest, EveryMovingLayerStaysInsideAllFourBoundaryWalls) {
       PlanarBodyType type;
       type.layer = layer;
       type.footprint = CircleFootprint{0.2_m};
-      type.material.friction = 0.0;
+      type.rollingResistance = 0.0;
       const auto handle = _arena.CreateBody(type, MakePose(0));
       _arena.SetBodyVelocity(handle, velocity);
       StepTicks(150);
@@ -145,11 +145,12 @@ TEST_F(ArenaTest, EveryMovingLayerStaysInsideAllFourBoundaryWalls) {
   }
 }
 
-TEST_F(ArenaTest, RestitutionBouncesAndFrictionSlowsSlidingContacts) {
+TEST_F(ArenaTest, RestitutionBouncesAndFrictionSlowsMotionAlongWalls) {
   const auto run = [&](double friction, double restitution) {
     ResetSimulation();
     _arena.ConfigureBounds({{-5_m, -5_m}, {5_m, 5_m}, {friction, restitution}});
-    PlanarBodyType type{BoxFootprint{0.4_m, 0.4_m}, 0.4_m, 1_kg, {friction, restitution}};
+    PlanarBodyType type{BoxFootprint{0.4_m, 0.4_m}, 1_kg, {friction, restitution}};
+    type.rollingResistance = 0.0;
     // Isolate contact friction from the floor resistance applied to grounded pieces.
     type.layer = CollisionLayer::ROBOT;
     const auto body = _arena.CreateBody(type, MakePose(4, 0));
@@ -164,7 +165,8 @@ TEST_F(ArenaTest, RestitutionBouncesAndFrictionSlowsSlidingContacts) {
   EXPECT_LT(std::abs(rough.velocity.vy.value()), 1.0);
   ResetSimulation();
   _arena.ConfigureBounds({{-5_m, -5_m}, {5_m, 5_m}, {0.0, 1.0}});
-  PlanarBodyType type{CircleFootprint{0.2_m}, 0.4_m, 1_kg, {0.0, 1.0}};
+  PlanarBodyType type{CircleFootprint{0.2_m}, 1_kg, {0.0, 1.0}};
+  type.rollingResistance = 0.0;
   const auto body = _arena.CreateBody(type, MakePose(4));
   _arena.SetBodyVelocity(body, MakeVelocity(4));
   StepTicks(20);
@@ -174,13 +176,11 @@ TEST_F(ArenaTest, RestitutionBouncesAndFrictionSlowsSlidingContacts) {
 TEST_F(ArenaTest, BoundsCheckWholeRotatedFootprintAndPermitTouchingEdge) {
   _arena.ConfigureBounds(MakeBounds());
   PlanarBodyType type{BoxFootprint{2_m, 0.2_m}};
+  type.rollingResistance = 0.0;
   EXPECT_NO_THROW(_arena.CreateBody(type, MakePose(4)));
   EXPECT_THROW(_arena.CreateBody(type, MakePose(4.01)), std::invalid_argument);
   EXPECT_NO_THROW(_arena.CreateBody(type, MakePose(4.8, 0, 90)));
   EXPECT_THROW(_arena.CreateBody(type, MakePose(4.5, 0, 45)), std::invalid_argument);
-  type.footprint = CapsuleFootprint{1_m, 0.2_m};
-  EXPECT_THROW(_arena.CreateBody(type, MakePose(4.5)), std::invalid_argument);
-  EXPECT_NO_THROW(_arena.CreateBody(type, MakePose(4.5, 0, 90)));
   type.footprint = CircleFootprint{0.2_m};
   EXPECT_THROW(_arena.CreateBody(type, MakePose(5)), std::invalid_argument);
   EXPECT_THROW(_arena.CreateBody(type, MakePose(-5)), std::invalid_argument);
@@ -196,12 +196,7 @@ TEST_F(ArenaTest, InvalidConfigurationFailsBeforeChangingWorld) {
     PlanarBodyType type;
     type.mass = units::kilogram_t{bad};
     EXPECT_THROW(_arena.CreateBody(type, MakePose(0)), std::invalid_argument);
-    type = {};
-    type.height = units::meter_t{bad};
-    EXPECT_THROW(_arena.CreateBody(type, MakePose(0)), std::invalid_argument);
     for (const PlanarFootprint& shape : {PlanarFootprint{CircleFootprint{units::meter_t{bad}}},
-           PlanarFootprint{CapsuleFootprint{units::meter_t{bad}, 0.1_m}},
-           PlanarFootprint{CapsuleFootprint{0.2_m, units::meter_t{bad}}},
            PlanarFootprint{BoxFootprint{units::meter_t{bad}, 0.2_m}},
            PlanarFootprint{BoxFootprint{0.2_m, units::meter_t{bad}}}}) {
       type = {};

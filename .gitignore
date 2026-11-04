@@ -186,3 +186,6 @@ compile_commands.json
 
 # Eclipse generated file for annotation processors
 .factorypath
+
+# Local exploratory tests are not part of the maintained suite.
+/src/test/desktop/incidental/

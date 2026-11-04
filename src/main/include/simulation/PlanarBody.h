@@ -5,21 +5,14 @@
 #include <frc/kinematics/ChassisSpeeds.h>
 
 #include <cstdint>
-#include <optional>
 #include <units/length.h>
 #include <units/mass.h>
 #include <variant>
 
 namespace simulation {
 
+// The top-down outline of an upright cylinder.
 struct CircleFootprint {
-  units::meter_t radius{0.1};
-};
-
-// A capsule lies along local X. centreLength excludes the two round ends.
-// Use a circle instead when the centre length is zero.
-struct CapsuleFootprint {
-  units::meter_t centreLength{0.2};
   units::meter_t radius{0.1};
 };
 
@@ -29,10 +22,9 @@ struct BoxFootprint {
   units::meter_t width{0.5};
 };
 
-using PlanarFootprint = std::variant<CircleFootprint, CapsuleFootprint, BoxFootprint>;
+using PlanarFootprint = std::variant<CircleFootprint, BoxFootprint>;
 
 // Contact friction is non-negative (up to 100); restitution is in [0, 1].
-// Also controls floor sliding and top-down spin resistance for grounded pieces.
 // Box2D mixes contact friction geometrically and uses the greater restitution;
 // bounce only applies above the engine's restitution speed threshold.
 struct ContactMaterial {
@@ -43,33 +35,20 @@ struct ContactMaterial {
 // Robots and grounded pieces collide with every layer; static elements do not move.
 enum class CollisionLayer { STATIC_ELEMENT, ROBOT, GROUNDED_PIECE };
 
-// Enables solid-sphere rolling for a circular grounded piece. Its footprint radius
-// is the sphere radius. Resistance sets rolling deceleration as resistance * g.
-// Resistance must be finite in [0, 100]; zero disables coast-down resistance.
-// Defaults are unmeasured carpet approximations. Measure real coast-down,
-// spin-down and trajectories before claiming hardware accuracy.
-struct SolidSphereRollingConfig {
-  double resistance = 0.05;
-  // Effective carpet contact offset / sphere radius, in [0, 0.5]. Uncalibrated
-  // default; zero gives ideal point contact with no yaw drag or carpet drift.
-  double contactOffsetRatio = 0.2;
-  // Relative carpet spin friction in [0, 1]. Unmeasured tuning; zero disables
-  // yaw drag and rolling drift, while centre-contact sliding friction remains.
-  double spinFrictionScale = 0.5;
-};
-
-// Reuse a type for any number of game pieces. Height is metadata, not a 3D contact limit.
+// Reuse a type for any number of bodies.
 // Dimensions must be 0.001 to 1,000 m; mass must be 0.001 to 100,000 kg.
 // All values must be finite. Mass sets footprint density and rotational inertia;
 // static elements still require valid mass metadata but cannot move.
 struct PlanarBodyType {
   PlanarFootprint footprint = CircleFootprint{};
-  units::meter_t height{0.2};
   units::kilogram_t mass{1.0};
   ContactMaterial material;
   CollisionLayer layer = CollisionLayer::GROUNDED_PIECE;
-  // Without this, the piece slides. Boxes and capsules cannot use sphere rolling.
-  std::optional<SolidSphereRollingConfig> sphereRolling;
+  // Grounded pieces always roll, including after pushes and collisions.
+  // Deceleration is rollingResistance * g; lower values roll farther.
+  // Finite in [0, 100]; zero disables floor travel and yaw resistance.
+  // The default is unmeasured. Robots and static elements ignore this setting.
+  double rollingResistance = 0.05;
 };
 
 // Opaque identity owned by an arena. Removal, Reset(), and Shutdown() invalidate it.
@@ -85,20 +64,10 @@ class BodyHandle {
   std::uint64_t _value = 0;
 };
 
-// Horizontal-axis rotation, separate from the body's top-down yaw. All axes are
-// field-relative: rolling towards +X needs positive omegaY; +Y needs negative omegaX.
-struct SphereRollingState {
-  units::radians_per_second_t omegaX{0};
-  units::radians_per_second_t omegaY{0};
-  bool isSliding = false;
-};
-
 struct PlanarBodyState {
   frc::Pose2d pose;
   // Field-relative X/Y velocities, with counterclockwise angular velocity.
   frc::ChassisSpeeds velocity;
-  // Present only for a solid sphere. Slip above 0.001 m/s counts as sliding.
-  std::optional<SphereRollingState> sphereRolling;
 };
 
 // Interior rectangle in field coordinates, before adding the enclosing walls.

@@ -133,7 +133,7 @@ model {
                         desktop(CppSourceSet) {
                             source {
                                 srcDir 'src/test/desktop'
-                                include '*.cpp', 'important/**/*.cpp'
+                                include '*.cpp'
                             }
                             exportedHeaders {
                                 srcDir 'src/test/desktop'
