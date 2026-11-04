@@ -32,6 +32,7 @@ TEST_F(ArenaTest, AllFootprintsUseRequestedDimensionsAndRetainConfiguration) {
     SCOPED_TRACE(i);
     PlanarBodyType type{footprints[i], 0.7_m, 3_kg, {0.8, 0.6}};
     const auto handle = _arena.CreateBody(type, MakePose(0));
+    // Measure the physical footprint; a type getter would miss incorrect geometry.
     const auto hit = b2World_CastRayClosest(
       detail::ArenaAccess::GetWorld(_arena), {-2.0f, 0.0f}, {4.0f, 0.0f}, b2DefaultQueryFilter());
     ASSERT_TRUE(hit.hit);

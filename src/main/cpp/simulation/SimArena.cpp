@@ -142,7 +142,10 @@ struct SimArena::World {
   }
 
   // A reduced carpet contact: front friction and the bottom rolling reaction
-  // change travel, horizontal spin and yaw together. See docs/simArena.md.
+  // change travel, horizontal spin and yaw together. Positive yaw along +X bends
+  // towards -Y; reversing yaw mirrors the curve. This is an uncalibrated model.
+  // Motivation: Zengel and Tamer, DOI 10.1119/5.0099316 (publisher summary only).
+  // These equations are our approximation, not a reproduction of their solver.
   void ApplyCarpetDrift(Body& body, double& vx, double& vy, double duration) {
     const double ratio = body.type.sphereRolling->contactOffsetRatio;
     const double omega = b2Body_GetAngularVelocity(body.id);
@@ -163,6 +166,9 @@ struct SimArena::World {
       nextOmega = std::copysign(std::max(0.0, std::abs(omega) - reduction), omega);
     } else {
       const double heightRatio = std::sqrt(1.0 - ratio * ratio);
+      // For front impulse per mass j, travel changes by j*response and yaw by
+      // j*yawResponse; the bottom reaction is -j*reactionRatio. Including that
+      // reaction torque matters: applying only a sideways force is incorrect.
       const double response = (1.0 - heightRatio) / (1.0 + SOLID_SPHERE_INERTIA_FACTOR);
       const double reactionRatio =
         (SOLID_SPHERE_INERTIA_FACTOR + heightRatio) / (1.0 + SOLID_SPHERE_INERTIA_FACTOR);
@@ -214,11 +220,17 @@ struct SimArena::World {
       // A reduced symmetric patch shares friction between sliding and twisting.
       // The two fractions' squared sum is at most one; neither gets a second
       // full friction budget. Each impulse opposes its own contact motion.
+      // spinFrictionScale appears in both twist speed and yaw response, so small
+      // twists scale quadratically and twist-dominated torque scales linearly.
+      // This shares friction without resolving pressure or deformation history;
+      // detailed 3D collision torques remain unmodelled.
       const double acceleration = frictionAcceleration * slip / combinedSlip;
       if (acceleration == 0.0) {
         return;  // Extremely small valid friction can underflow; avoid dividing by zero.
       }
       const double matchingChange = slip / (1.0 + 1.0 / SOLID_SPHERE_INERTIA_FACTOR);
+      // Clamp at pure rolling. Without rolling drag, a sphere launched without
+      // spin reaches 5/7 of its initial travel speed; zero friction preserves slip.
       const double change = std::min(acceleration * rollingTime, matchingChange);
       const double changeX = change * slipX / slip;
       const double changeY = change * slipY / slip;
@@ -294,6 +306,8 @@ struct SimArena::World {
       const double reduction =
         body.type.material.friction * GRAVITY_METRES_PER_SECOND_SQUARED * duration.value();
       const auto scale = static_cast<float>(std::max(0.0, speed - reduction) / speed);
+      // Constant sliding deceleration is independent of mass. Clamp at rest;
+      // this does not model static sticking under a sustained external force.
       b2Body_SetLinearVelocity(body.id, {velocity.x * scale, velocity.y * scale});
     }
   }
@@ -551,6 +565,9 @@ void SimArena::Step() {
   RequireRunning();
   const auto started = std::chrono::steady_clock::now();
   // Half before and half after keeps coast-down distance close to continuous motion.
+  // Collisions can change travel without matching rolling spin, causing new slip.
+  // Transitions and partial-step stops still have timestep-scale error. Fast
+  // contacts and extreme size/mass ratios also remain subject to solver limits.
   _world->ApplyFloorResistance(ROBOT_PERIOD / 2);
   b2World_Step(_world->id, static_cast<float>(ROBOT_PERIOD.value()), PHYSICS_SUBSTEPS);
   _world->ApplyFloorResistance(ROBOT_PERIOD / 2);

@@ -33,6 +33,8 @@ using PlanarFootprint = std::variant<CircleFootprint, CapsuleFootprint, BoxFootp
 
 // Contact friction is non-negative (up to 100); restitution is in [0, 1].
 // Also controls floor sliding and top-down spin resistance for grounded pieces.
+// Box2D mixes contact friction geometrically and uses the greater restitution;
+// bounce only applies above the engine's restitution speed threshold.
 struct ContactMaterial {
   double friction = 0.5;
   double restitution = 0.0;
@@ -43,6 +45,9 @@ enum class CollisionLayer { STATIC_ELEMENT, ROBOT, GROUNDED_PIECE };
 
 // Enables solid-sphere rolling for a circular grounded piece. Its footprint radius
 // is the sphere radius. Resistance sets rolling deceleration as resistance * g.
+// Resistance must be finite in [0, 100]; zero disables coast-down resistance.
+// Defaults are unmeasured carpet approximations. Measure real coast-down,
+// spin-down and trajectories before claiming hardware accuracy.
 struct SolidSphereRollingConfig {
   double resistance = 0.05;
   // Effective carpet contact offset / sphere radius, in [0, 0.5]. Uncalibrated
@@ -55,6 +60,8 @@ struct SolidSphereRollingConfig {
 
 // Reuse a type for any number of game pieces. Height is metadata, not a 3D contact limit.
 // Dimensions must be 0.001 to 1,000 m; mass must be 0.001 to 100,000 kg.
+// All values must be finite. Mass sets footprint density and rotational inertia;
+// static elements still require valid mass metadata but cannot move.
 struct PlanarBodyType {
   PlanarFootprint footprint = CircleFootprint{};
   units::meter_t height{0.2};
@@ -66,6 +73,7 @@ struct PlanarBodyType {
 };
 
 // Opaque identity owned by an arena. Removal, Reset(), and Shutdown() invalidate it.
+// Copying a handle does not copy its body; a later arena cannot revive it.
 class BodyHandle {
  public:
   BodyHandle() = default;

@@ -402,6 +402,9 @@ TEST(RobotSimulationTest, SimulationPeriodicStepsArenaAfterRobotPeriodicSchedule
   frc::sim::DriverStationSim::NotifyNewData();
   {
     Robot robot;
+    robot.SimulationInit();
+    // Normal robot startup must not populate the arena with demo bodies.
+    EXPECT_EQ(b2World_GetCounters(ArenaAccess::GetWorld(arena)).bodyCount, 0);
     ProbeSubsystem subsystem;
     const auto body = AddBox(ArenaAccess::GetWorld(arena), 0.0f);
     int executions = 0;

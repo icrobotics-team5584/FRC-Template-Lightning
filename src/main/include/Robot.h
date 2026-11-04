@@ -7,14 +7,9 @@
 #include <frc/TimedRobot.h>
 #include <frc2/command/CommandPtr.h>
 
-#include <memory>
 #include <optional>
 
 #include "RobotContainer.h"
-
-namespace simulation {
-class GamePieceDemo;
-}
 
 class Robot : public frc::TimedRobot {
  public:
@@ -22,7 +17,6 @@ class Robot : public frc::TimedRobot {
   ~Robot() override;
   void RobotPeriodic() override;
   void SimulationPeriodic() override;
-  void SimulationInit() override;
   void DisabledInit() override;
   void DisabledPeriodic() override;
   void DisabledExit() override;
@@ -40,5 +34,4 @@ class Robot : public frc::TimedRobot {
   std::optional<frc2::CommandPtr> m_autonomousCommand;
 
   RobotContainer m_container;
-  std::unique_ptr<simulation::GamePieceDemo> _gamePieceDemo;
 };

@@ -26,6 +26,9 @@ struct SimEvent {
 };
 
 // The shared 2D simulation world. Use from one thread; only one arena can be active.
+// Owns field collisions and game-piece motion. Subsystem/IO models still own
+// mechanism motion and sensor publication; they do not each need a world body.
+// This is top-down physics: no airborne motion, ramps, or height clearance.
 class SimArena final {
  public:
   static constexpr units::second_t ROBOT_PERIOD{0.020};
@@ -44,6 +47,8 @@ class SimArena final {
   static bool HasActive();
 
   // Advances the world by 20 ms; call once from Robot::SimulationPeriodic().
+  // The five solver substeps do not rerun subsystems or commands. HAL time is
+  // unchanged; read simulated time with frc::Timer::GetFPGATimestamp().
   // Does nothing on a real robot. Throws after Shutdown() in simulation.
   void Step();
 
@@ -54,6 +59,8 @@ class SimArena final {
   void Shutdown();
 
   // Adds four enclosing walls. Call once before creating bodies, or after Reset().
+  // Without bounds the world is open. Each span must be 0.001 to 1,000 m,
+  // with coordinates within +/-10,000 m.
   // Throws invalid_argument for invalid bounds/material, logic_error if already configured.
   void ConfigureBounds(const FieldBounds& bounds);
   // Copies the type and creates a body at pose. Throws invalid_argument for invalid
@@ -68,6 +75,8 @@ class SimArena final {
   PlanarBodyType GetBodyType(BodyHandle handle) const;
   // Sets field-relative velocity. Leaves sphere rolling spin unchanged, so a push
   // can cause sliding. Throws for non-finite values or static elements.
+  // Limits: +/-400 m/s per linear axis, +/-1,000 rad/s yaw. The engine may
+  // further limit speed and rotation per step for collision stability.
   void SetBodyVelocity(BodyHandle handle, const frc::ChassisSpeeds& velocity);
 
   // Sets a solid sphere's horizontal-axis spin, separately from top-down yaw.
@@ -76,10 +85,12 @@ class SimArena final {
   void SetSphereRollingVelocity(
     BodyHandle handle, units::radians_per_second_t omegaX, units::radians_per_second_t omegaY);
 
+  // Counts completed physics steps; this is not a separate simulation clock.
   std::uint64_t GetCurrentTick() const { return _tick; }
   // Wall-clock duration of the last physics step, not simulated time.
   units::second_t GetLastTickWallTime() const { return _lastTickWallTime; }
   // Records the name with WPILib time and the completed step count.
+  // Events are explicit annotations, not automatic collision notifications.
   // Copies the name. Throws if it is empty or the arena has been shut down.
   void RecordEvent(std::string_view name);
   // Copy entries you need to keep after recording more events, Reset(), or Shutdown().
