@@ -39,7 +39,6 @@ class Robot : public LoggedRobot {
 
   RobotContainer m_container;
 
-  // Nothing in the robot code reads this. It is here so that its readings end up in the log file.
   devices::ICPowerDistribution _powerDistribution{
     "PowerDistribution", can0::PORT, can0::PDH, wpi::PowerDistribution::ModuleType::REV};
 };

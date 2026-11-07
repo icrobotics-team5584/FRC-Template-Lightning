@@ -16,13 +16,12 @@ class TelemetryTable;
 namespace devices {
 
 struct PowerDistributionReport {
-  // The most channels any board has. A REV PDH has 24 and a CTRE PDP has 16.
+  // The most channels any board has. REV PDH and CTRE PDP 2.0 both have 24. The CTRE PDP v1 has 16.
   static constexpr int MAX_CHANNELS = 24;
 
   wpi::units::volt_t voltage{0};
   wpi::units::ampere_t totalCurrent{0};
-  // A REV PDH has no temperature sensor, so it always reports 0 degrees. That shows as 273.15 in
-  // the log file, because the log file stores kelvin.
+  // A REV PDH has no temperature sensor, so it always reports 0 degrees (273.15K in the raw logs).
   wpi::units::celsius_t temperature{0};
   // The current of each channel in amps. On a PDP, the last 8 stay at 0.
   // These are plain numbers because telemetry would log an array of units as text.
