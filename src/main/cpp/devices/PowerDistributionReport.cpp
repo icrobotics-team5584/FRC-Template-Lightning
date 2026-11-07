@@ -6,7 +6,6 @@
 
 #include <string>
 #include <string_view>
-#include <type_traits>
 
 namespace devices {
 
@@ -18,22 +17,24 @@ namespace {
 void ForEachLogField(auto& report, auto runPerField) {
   runPerField("voltage", report.voltage);
   runPerField("totalCurrent", report.totalCurrent);
-  runPerField("temperature", report.temperature);
   runPerField("channelCurrents", report.channelCurrents);
+  runPerField("channelBreakerFaults", report.channelBreakerFaults);
+  runPerField("brownoutFault", report.brownoutFault);
+  runPerField("canWarningFault", report.canWarningFault);
+  runPerField("hardwareFault", report.hardwareFault);
+  runPerField("stickyChannelBreakerFaults", report.stickyChannelBreakerFaults);
+  runPerField("stickyBrownoutFault", report.stickyBrownoutFault);
+  runPerField("stickyCanWarningFault", report.stickyCanWarningFault);
+  runPerField("stickyCanBusOffFault", report.stickyCanBusOffFault);
+  runPerField("stickyHardwareFault", report.stickyHardwareFault);
+  runPerField("stickyFirmwareFault", report.stickyFirmwareFault);
+  runPerField("stickyHasReset", report.stickyHasReset);
 }
 
 }  // namespace
 
 void PowerDistributionReport::LogTo(wpi::telemetry::TelemetryTable& table) const {
-  ForEachLogField(*this, [&](std::string_view name, const auto& value) {
-    if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, wpi::units::celsius_t>) {
-      // WPILib 2027 alpha-7 fails to compile logging a celsius_t: its offset from kelvin breaks
-      // the conversion Telemetry does. Telemetry would log it in kelvin anyway.
-      table.Log(name, wpi::units::kelvin_t{value});
-    } else {
-      table.Log(name, value);
-    }
-  });
+  ForEachLogField(*this, [&](std::string_view name, const auto& value) { table.Log(name, value); });
 }
 
 PowerDistributionReport PowerDistributionReport::ReplayFrom(std::string_view logPath) {

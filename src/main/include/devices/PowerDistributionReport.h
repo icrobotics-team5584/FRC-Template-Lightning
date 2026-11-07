@@ -3,7 +3,6 @@
 #pragma once
 
 #include <wpi/units/current.hpp>
-#include <wpi/units/temperature.hpp>
 #include <wpi/units/voltage.hpp>
 
 #include <array>
@@ -21,11 +20,24 @@ struct PowerDistributionReport {
 
   wpi::units::volt_t voltage{0};
   wpi::units::ampere_t totalCurrent{0};
-  // A REV PDH has no temperature sensor, so it always reports 0 degrees (273.15K in the raw logs).
-  wpi::units::celsius_t temperature{0};
-  // The current of each channel in amps. On a PDP, the last 8 stay at 0.
+  // The current of each channel in amps. On a PDP v1, the last 8 stay at 0.
   // These are plain numbers because telemetry would log an array of units as text.
   std::array<double, MAX_CHANNELS> channelCurrents{};
+
+  // Faults that are happening right now (REV PDH only).
+  std::array<bool, MAX_CHANNELS> channelBreakerFaults{};
+  bool brownoutFault{false};
+  bool canWarningFault{false};
+  bool hardwareFault{false};
+
+  // Faults that have happened since they were last cleared, even if they have since stopped.
+  std::array<bool, MAX_CHANNELS> stickyChannelBreakerFaults{};
+  bool stickyBrownoutFault{false};
+  bool stickyCanWarningFault{false};
+  bool stickyCanBusOffFault{false};
+  bool stickyHardwareFault{false};
+  bool stickyFirmwareFault{false};
+  bool stickyHasReset{false};
 
   // Logs every field into the table
   void LogTo(wpi::telemetry::TelemetryTable& table) const;

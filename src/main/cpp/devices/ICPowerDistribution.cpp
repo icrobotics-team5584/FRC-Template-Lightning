@@ -33,11 +33,12 @@ wpi::units::volt_t ICPowerDistribution::GetVoltage() const {
 wpi::units::ampere_t ICPowerDistribution::GetTotalCurrent() const {
   return _report.totalCurrent;
 }
-wpi::units::celsius_t ICPowerDistribution::GetTemperature() const {
-  return _report.temperature;
-}
 wpi::units::ampere_t ICPowerDistribution::GetChannelCurrent(int channel) const {
   return wpi::units::ampere_t{_report.channelCurrents.at(channel)};
+}
+
+const PowerDistributionReport& ICPowerDistribution::GetReport() const {
+  return _report;
 }
 
 void ICPowerDistribution::IterateSim(wpi::units::volt_t voltage) {
@@ -48,13 +49,33 @@ void ICPowerDistribution::UpdateReport() {
   _report = PowerDistributionReport{
     .voltage = wpi::units::volt_t{_powerDistribution.GetVoltage()},
     .totalCurrent = wpi::units::ampere_t{_powerDistribution.GetTotalCurrent()},
-    .temperature = wpi::units::celsius_t{_powerDistribution.GetTemperature()},
   };
 
-  // A real PDP sends only 16 channels, so the last 8 in the report stay at 0.
+  // A PDP v1 sends only 16 channels, so the last 8 in the report stay at 0.
   const std::vector<double> currents = _powerDistribution.GetAllCurrents();
   std::copy_n(currents.begin(), std::min(currents.size(), _report.channelCurrents.size()),
     _report.channelCurrents.begin());
+
+  const wpi::PowerDistribution::Faults faults = _powerDistribution.GetFaults();
+  _report.brownoutFault = faults.brownout;
+  _report.canWarningFault = faults.canWarning;
+  _report.hardwareFault = faults.hardwareFault;
+
+  const wpi::PowerDistribution::StickyFaults stickyFaults = _powerDistribution.GetStickyFaults();
+  _report.stickyBrownoutFault = stickyFaults.brownout;
+  _report.stickyCanWarningFault = stickyFaults.canWarning;
+  _report.stickyCanBusOffFault = stickyFaults.canBusOff;
+  _report.stickyHardwareFault = stickyFaults.hardwareFault;
+  _report.stickyFirmwareFault = stickyFaults.firmwareFault;
+  _report.stickyHasReset = stickyFaults.hasReset;
+
+  // GetBreakerFault throws on a channel the board doesn't have, so this stops at the board's count.
+  for (size_t channel = 0;
+    channel < currents.size() && channel < _report.channelBreakerFaults.size(); channel++) {
+    _report.channelBreakerFaults[channel] = faults.GetBreakerFault(static_cast<int>(channel));
+    _report.stickyChannelBreakerFaults[channel] =
+      stickyFaults.GetBreakerFault(static_cast<int>(channel));
+  }
 }
 
 void ICPowerDistribution::ReplayReport() {

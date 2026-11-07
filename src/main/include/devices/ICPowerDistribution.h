@@ -4,7 +4,6 @@
 #include <wpi/hardware/bus/CANPort.hpp>
 #include <wpi/hardware/power/PowerDistribution.hpp>
 #include <wpi/units/current.hpp>
-#include <wpi/units/temperature.hpp>
 #include <wpi/units/voltage.hpp>
 
 #include <string_view>
@@ -24,15 +23,14 @@ class ICPowerDistribution : public Device {
 
   wpi::units::volt_t GetVoltage() const;
   wpi::units::ampere_t GetTotalCurrent() const;
-  // A REV PDH has no temperature sensor, so it always returns 0.
-  wpi::units::celsius_t GetTemperature() const;
-  // Gets the current of one channel. On a PDP, channels 16 to 23 return 0.
+  // Gets the current of one channel. On a PDP v1, channels 16 to 23 return 0.
   // Throws if the channel is outside 0 to 23.
   wpi::units::ampere_t GetChannelCurrent(int channel) const;
+  // Gets the whole report for this loop, including every fault.
+  const PowerDistributionReport& GetReport() const;
 
-  // Sets the voltage the simulated board reads on the next loop. The channel currents are not
-  // simulated, so they stay at 0 in sim. This is on purpose: the motor logs already have those
-  // currents, and copying them here would need a wiring table that someone has to keep up to date.
+  // Sets the voltage the simulated board reads on the next loop.
+  // The channel currents and faults are not simulated.
   void IterateSim(wpi::units::volt_t voltage);
 
  private:
