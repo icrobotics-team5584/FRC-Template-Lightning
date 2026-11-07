@@ -12,6 +12,7 @@
 #include "LoggedRobot.h"
 #include "RobotContainer.h"
 #include "devices/ICPowerDistribution.h"
+#include "devices/ICRobotController.h"
 
 class Robot : public LoggedRobot {
  public:
@@ -41,4 +42,6 @@ class Robot : public LoggedRobot {
 
   devices::ICPowerDistribution _powerDistribution{
     "PowerDistribution", can0::PORT, can0::PDH, wpi::PowerDistribution::ModuleType::REV};
+
+  devices::ICRobotController _robotController{"RobotController", {can0::PORT}};
 };
