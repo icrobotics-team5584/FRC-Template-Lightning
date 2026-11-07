@@ -25,6 +25,8 @@ void Robot::RobotPeriodic() {
 
 void Robot::SimulationPeriodic() {
   simulation::SimArena::GetInstance().Step();
+  // The sim has no battery model, so the board always reads a healthy battery.
+  _powerDistribution.IterateSim(12_V);
 }
 
 void Robot::DisabledInit() {}

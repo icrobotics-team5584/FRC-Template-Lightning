@@ -8,8 +8,10 @@
 
 #include <optional>
 
+#include "Constants.h"
 #include "LoggedRobot.h"
 #include "RobotContainer.h"
+#include "devices/ICPowerDistribution.h"
 
 class Robot : public LoggedRobot {
  public:
@@ -36,4 +38,7 @@ class Robot : public LoggedRobot {
   std::optional<wpi::cmd::CommandPtr> m_autonomousCommand;
 
   RobotContainer m_container;
+
+  devices::ICPowerDistribution _powerDistribution{
+    "PowerDistribution", can0::PORT, can0::PDH, wpi::PowerDistribution::ModuleType::REV};
 };
