@@ -9,6 +9,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <ratio>
 #include <span>
@@ -52,6 +53,11 @@ std::optional<double> ReadNumberField(std::string_view logPath, std::string_view
 std::optional<std::string> ReadStringField(std::string_view logPath, std::string_view name);
 std::optional<std::vector<double>> ReadNumberArrayField(
   std::string_view logPath, std::string_view name);
+// Get the bytes from a field on the current recorded loop, eg a PhotonVision packet.
+// Returns nullopt when the field is not found, or was logged under a different type than
+// expectedType, because those bytes can't be decoded safely.
+std::optional<std::vector<uint8_t>> ReadRawField(
+  std::string_view logPath, std::string_view name, std::string_view expectedType);
 
 // A type ReadField can fill from a number: a number, an enum or a wpi::units::* value.
 template <typename T>

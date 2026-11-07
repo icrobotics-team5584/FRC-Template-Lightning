@@ -15,7 +15,6 @@
 #include <wpi/driverstation/RobotState.hpp>
 #include <wpi/framework/RobotBase.hpp>
 #include <wpi/math/util/MathUtil.hpp>
-#include <wpi/system/Timer.hpp>
 #include <wpi/telemetry/Telemetry.hpp>
 
 #include <photon/estimation/CameraTargetRelation.h>
@@ -38,7 +37,7 @@ SubVision::SubVision() {
   // Sim set up
   _visionSim.AddAprilTags(_tagMap);
 
-  for (ICCamera* cam : _camList) {
+  for (devices::ICCamera* cam : _camList) {
     _visionSim.AddCamera(cam->GetCamSim(), cam->GetBotToCam());
   }
 
@@ -47,31 +46,21 @@ SubVision::SubVision() {
     tagPoses.push_back(target.GetPose());
   }
   wpi::telemetry::Log("Vision/tagPoses", std::span<const wpi::math::Pose3d>{tagPoses});
-}
-
-void SubVision::Periodic() {
-  wpi::units::second_t loopStart = wpi::Timer::GetMonotonicTimestamp();
-  UpdateVision();
-
-  wpi::telemetry::Log("Vision/loopTime", wpi::Timer::GetMonotonicTimestamp() - loopStart);
-}
-
-void SubVision::UpdateVision() {
-  for (ICCamera* cam : _camList) {
-    cam->Update();
-  }
+  // Replay reads the tag map from the deploy folder, not the log. This shows which file the robot
+  // ran, so a mismatch is easy to spot.
+  wpi::telemetry::Log("Vision/tagMapFile", _tagMapFilePath);
 }
 
 void SubVision::SimulationPeriodic() {
   _visionSim.Update(PoseHandler::GetInstance().GetSimPose());
 }
 
-std::map<std::string, std::optional<photon::EstimatedRobotPose>> SubVision::GetPose() {
-  std::map<std::string, std::optional<photon::EstimatedRobotPose>> poses = {};
-  for (ICCamera* cam : _camList) {
-    poses.insert({cam->GetCamName(), cam->GetLatestEstPose()});
+std::map<std::string, std::vector<photon::EstimatedRobotPose>> SubVision::GetPoseEstimates() {
+  std::map<std::string, std::vector<photon::EstimatedRobotPose>> estimates;
+  for (const devices::ICCamera* cam : _camList) {
+    estimates.insert({cam->GetCamName(), cam->GetPoseEstimates()});
   }
-  return poses;
+  return estimates;
 }
 
 double SubVision::GetDev(wpi::units::meter_t distance) {

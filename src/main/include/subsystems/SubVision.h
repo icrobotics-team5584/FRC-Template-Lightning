@@ -4,8 +4,6 @@
 
 #pragma once
 
-#include "utilities/ICCamera.h"
-
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/fields/Field.hpp>
 #include <wpi/fields/fields.hpp>
@@ -18,6 +16,8 @@
 #include <photon/PhotonPoseEstimator.h>
 #include <photon/simulation/VisionSystemSim.h>
 
+#include "devices/ICCamera.h"
+
 class SubVision : public wpi::cmd::SubsystemBase {
  public:
   SubVision();
@@ -26,11 +26,10 @@ class SubVision : public wpi::cmd::SubsystemBase {
     return inst;
   }
 
-  void Periodic() override;
   void SimulationPeriodic() override;
-  void UpdateVision();
 
-  std::map<std::string, std::optional<photon::EstimatedRobotPose>> GetPose();
+  // Gets this loop's pose estimates for each camera, by camera name.
+  std::map<std::string, std::vector<photon::EstimatedRobotPose>> GetPoseEstimates();
   std::optional<wpi::units::meter_t> GetAvgDistanceFromCamera(
     const photon::EstimatedRobotPose& est);
   std::optional<int> GetClosestTag(wpi::math::Pose2d currentPose);
@@ -45,9 +44,8 @@ class SubVision : public wpi::cmd::SubsystemBase {
   std::string _tagMapFilePath = wpi::filesystem::GetDeployDirectory() + "/2026-rebuilt.json";
   wpi::fields::Field _tagMap{_tagMapFilePath};
 
-  std::vector<ICCamera*> _camList{
-    // Add ICCamera objects here
-  };
+  // Declare each camera as a member above this list, then add its address here.
+  std::vector<devices::ICCamera*> _camList{};
 
   photon::VisionSystemSim _visionSim{"VisionSim"};
 

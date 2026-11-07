@@ -117,6 +117,17 @@ std::optional<std::vector<double>> ReadNumberArrayField(
   return values;
 }
 
+std::optional<std::vector<uint8_t>> ReadRawField(
+  std::string_view logPath, std::string_view name, std::string_view expectedType) {
+  const std::string path = MakePath(logPath, name);
+  std::optional<RawValue> value = GetPlayback().GetRaw(path);
+  if (!value || value->type != expectedType) {
+    ReportMissingField(path);
+    return std::nullopt;
+  }
+  return std::move(value->bytes);
+}
+
 void ReadField(std::string_view logPath, std::string_view name, std::string& value) {
   if (std::optional<std::string> recorded = ReadStringField(logPath, name)) {
     value = std::move(*recorded);

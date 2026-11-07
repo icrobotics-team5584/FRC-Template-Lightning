@@ -5,6 +5,7 @@
 #include <wpi/datalog/DataLogReader.hpp>
 #include <wpi/units/time.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -12,6 +13,12 @@
 #include <vector>
 
 namespace replay {
+
+// A value the log file stored as bytes, with the type it was logged under.
+struct RawValue {
+  std::vector<uint8_t> bytes;
+  std::string type;
+};
 
 class Playback {
  public:
@@ -41,6 +48,7 @@ class Playback {
   std::optional<double> GetNumber(std::string_view path) const;
   std::optional<std::string> GetString(std::string_view path) const;
   std::optional<std::vector<double>> GetNumberArray(std::string_view path) const;
+  std::optional<RawValue> GetRaw(std::string_view path) const;
 
  private:
   // What a start record said about an entry. A record and an entry are wpilog's own terms: an
@@ -58,6 +66,7 @@ class Playback {
   std::unordered_map<std::string, double> _numbers;
   std::unordered_map<std::string, std::string> _strings;
   std::unordered_map<std::string, std::vector<double>> _numberArrays;
+  std::unordered_map<std::string, RawValue> _raws;
   wpi::units::microsecond_t _timestamp{0};
   wpi::units::microsecond_t _timeSinceLastLoop{0};
   bool _readFirstLoop{false};
