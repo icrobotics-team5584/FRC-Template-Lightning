@@ -6,6 +6,7 @@
 #include <wpi/backend/DataLogTelemetryBackend.hpp>
 #include <wpi/datalog/DataLogReader.hpp>
 #include <wpi/datalog/DataLogWriter.hpp>
+#include <wpi/nt/ntcore_cpp.hpp>
 #include <wpi/telemetry/DiscardTelemetryBackend.hpp>
 #include <wpi/telemetry/Telemetry.hpp>
 #include <wpi/telemetry/TelemetryRegistry.hpp>
@@ -276,6 +277,20 @@ TEST_CASE("A camera estimates a pose from every result with tags", "[ICCamera]")
   CHECK_THAT(multiTag.estimatedPose.Y().value(), WithinAbs(1, 1e-9));
   CHECK(multiTag.strategy == photon::MULTI_TAG_PNP_ON_COPROCESSOR);
   CHECK(multiTag.timestamp == camera.GetResults()[2].GetTimestamp());
+}
+
+// photonlib subtracts the latency twice, so without ICCamera's correction this reads 10 ms too old.
+TEST_CASE("A camera's estimate is stamped with the time its frame was captured", "[ICCamera]") {
+  devices::ICCamera camera{CAMERA_PATH, "ICCameraTestCapture", Transform3d{}, MakeTagMap()};
+
+  const int64_t receiveNanos = wpi::nt::Now();
+  camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(1), receiveNanos);
+  devices::registry::UpdateAllReports();
+
+  REQUIRE(camera.GetPoseEstimates().size() == 1);
+  // The test result has a latency of 10 ms.
+  const double expected = static_cast<double>(receiveNanos) * 1e-9 - 0.01;
+  CHECK_THAT(camera.GetPoseEstimates()[0].timestamp.value(), WithinAbs(expected, 1e-6));
 }
 
 TEST_CASE("A camera replays loops with no results, one result and several", "[ICCamera]") {

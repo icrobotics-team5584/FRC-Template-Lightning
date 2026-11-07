@@ -111,6 +111,12 @@ void ICCamera::UpdateReport() {
     .isConnected = _cam.IsConnected(),
     .results = _cam.GetAllUnreadResults(),
   };
+  // photonlib subtracts the latency when it sets the receive time, and GetTimestamp() subtracts it
+  // again. This adds it back once, so GetTimestamp() returns the capture time.
+  for (photon::PhotonPipelineResult& result : _report.results) {
+    result.SetReceiveTimestamp(
+      wpi::units::second_t{result.ntReceiveTimestamp} + result.GetLatency());
+  }
   UpdatePoseEstimates();
 }
 
