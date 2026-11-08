@@ -30,9 +30,11 @@ class ICCamera : public Device {
   // Gets every result that arrived since the last loop, oldest first. It's empty on a loop with no
   // new frames, which is normal because a camera runs slower than the robot loop.
   const std::vector<photon::PhotonPipelineResult>& GetResults() const;
-  // Gets one robot pose for each result this loop that has a usable view of the tags. Under replay,
-  // these are worked out again from the logged results, using the current botToCam and tag map.
+  // Gets one robot pose for each result this loop that has a usable view of the tags.
   // Each estimate's timestamp is when its frame was captured, not the loop time.
+  // Under replay, these are worked out again from the logged results, using the current botToCam.
+  // Single-tag estimates also use the current tag map. Multi-tag estimates don't, because the
+  // coprocessor already solved them with the tag layout it had when the log was recorded.
   const std::vector<photon::EstimatedRobotPose>& GetPoseEstimates() const;
 
   const std::string& GetCamName() const;

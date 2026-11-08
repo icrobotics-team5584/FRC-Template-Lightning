@@ -318,7 +318,7 @@ TEST_CASE("A camera replays loops with no results, one result and several", "[IC
     CHECK(camera.GetResults()[0].SequenceID() == 1);
     REQUIRE(camera.GetPoseEstimates().size() == 1);
     CHECK_THAT(camera.GetPoseEstimates()[0].estimatedPose.X().value(), WithinAbs(3, 1e-9));
-    // The capture time is the recorded arrival time minus the 10 ms latency, not the loop time.
+    // The capture time is the recorded publish time minus the 10 ms latency, not the loop time.
     CHECK_THAT(camera.GetPoseEstimates()[0].timestamp.value(), WithinAbs(99.99, 1e-6));
 
     replay::ReadNextLoop();

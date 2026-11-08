@@ -41,8 +41,8 @@ void LogResult(
 void CameraReport::LogTo(wpi::telemetry::TelemetryTable& table) const {
   table.Log("isConnected", isConnected);
 
-  // The packet doesn't hold the time it arrived, and a result's capture time is worked out from
-  // that, so it is logged beside the packets.
+  // The packet doesn't hold the time that the coprocessor published it on NetworkTables.
+  // A result's capture time is worked out from that time, so it is logged beside the packets.
   std::vector<double> receiveTimestamps;
   for (size_t slot = 0; slot < results.size(); slot++) {
     LogResult(table, slot, results[slot]);
