@@ -40,8 +40,9 @@ class SubVision : public wpi::cmd::SubsystemBase {
   std::string _tagMapFilePath = wpi::filesystem::GetDeployDirectory() + "/2026-rebuilt.json";
   wpi::fields::Field _tagMap{_tagMapFilePath};
 
-  // Declare each camera as a member above this list, then add its address here.
-  std::vector<devices::ICCamera*> _camList{};
+  // Create cameras
+  devices::ICCamera _cam{"cameraLogPath", "cameraName", wpi::math::Transform3d{}, _tagMap};
+  std::vector<devices::ICCamera*> _camList{&_cam};
 
   photon::VisionSystemSim _visionSim{"VisionSim"};
 
