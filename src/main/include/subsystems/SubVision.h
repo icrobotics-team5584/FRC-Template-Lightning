@@ -41,7 +41,7 @@ class SubVision : public wpi::cmd::SubsystemBase {
   wpi::fields::Field _tagMap{_tagMapFilePath};
 
   // Create cameras
-  devices::ICCamera _cam{"cameraLogPath", "cameraName", wpi::math::Transform3d{}, _tagMap};
+  devices::ICCamera _cam{"cameraName", wpi::math::Transform3d{}, _tagMap};
   std::vector<devices::ICCamera*> _camList{&_cam};
 
   photon::VisionSystemSim _visionSim{"VisionSim"};

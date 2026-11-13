@@ -33,8 +33,10 @@ namespace {
 using Catch::Matchers::WithinAbs;
 using wpi::math::Transform3d;
 
-constexpr std::string_view CAMERA_PATH = "ICCameraTest/Camera";
-const std::string REPORT_PATH = "Telemetry/" + std::string(CAMERA_PATH) + "/report/";
+// Each test uses its own camera name, so a camera can't pick up results left by another test.
+std::string MakeReportPath(std::string_view cameraName) {
+  return "Telemetry/" + std::string(cameraName) + "/report/";
+}
 
 // Turns off the warning that no coprocessor is connected, because these tests never have one.
 [[maybe_unused]] const bool VERSION_CHECK_OFF = [] {
@@ -110,7 +112,8 @@ std::string MakeTempPath(std::string_view name) {
 // Writes a log file by hand, one loop at a time, the way a robot would have logged a camera.
 class CameraLogWriter {
  public:
-  explicit CameraLogWriter(const std::string& filePath) : _log(filePath, _ec) {
+  CameraLogWriter(const std::string& filePath, std::string_view cameraName)
+      : _reportPath(MakeReportPath(cameraName)), _log(filePath, _ec) {
     REQUIRE_FALSE(_ec);
   }
 
@@ -121,7 +124,7 @@ class CameraLogWriter {
     _isConnected.Append(true, _time * 1000);
     for (size_t slot = 0; slot < results.size(); slot++) {
       if (_slots.size() <= slot) {
-        _slots.emplace_back(_log, REPORT_PATH + "results/" + std::to_string(slot), "", resultType);
+        _slots.emplace_back(_log, _reportPath + "results/" + std::to_string(slot), "", resultType);
       }
       _slots[slot].Append(PackResult(results[slot]), _time * 1000);
     }
@@ -138,11 +141,12 @@ class CameraLogWriter {
   void Flush() { _log.Flush(); }
 
  private:
+  std::string _reportPath;
   std::error_code _ec;
   wpi::log::DataLogWriter _log;
   wpi::log::IntegerLogEntry _timestamp{_log, logging::backends::LOOP_TIMESTAMP_PATH};
-  wpi::log::BooleanLogEntry _isConnected{_log, REPORT_PATH + "isConnected"};
-  wpi::log::DoubleArrayLogEntry _receiveTimestamps{_log, REPORT_PATH + "receiveTimestamps"};
+  wpi::log::BooleanLogEntry _isConnected{_log, _reportPath + "isConnected"};
+  wpi::log::DoubleArrayLogEntry _receiveTimestamps{_log, _reportPath + "receiveTimestamps"};
   std::vector<wpi::log::RawLogEntry> _slots;
   int64_t _time{0};
 };
@@ -197,9 +201,10 @@ std::vector<std::string> ReadEntryNames(const std::string& filePath) {
 
 // Devices left over from other tests can report their own fields as missing, so this only looks at
 // the camera's fields.
-bool IsCameraFieldMissing() {
+bool IsCameraFieldMissing(std::string_view cameraName) {
+  const std::string reportPath = MakeReportPath(cameraName);
   for (const std::string& field : replay::GetMissingFields()) {
-    if (field.starts_with(REPORT_PATH)) {
+    if (field.starts_with(reportPath)) {
       return true;
     }
   }
@@ -219,7 +224,7 @@ TEST_CASE("A result packs and unpacks to an equal result", "[ICCamera]") {
 }
 
 TEST_CASE("A new camera has an empty report", "[ICCamera]") {
-  devices::ICCamera camera{CAMERA_PATH, "ICCameraTestNew", Transform3d{}, MakeTagMap()};
+  devices::ICCamera camera{"ICCameraTestNew", Transform3d{}, MakeTagMap()};
   CHECK_FALSE(camera.IsConnected());
   CHECK(camera.GetResults().empty());
   CHECK(camera.GetPoseEstimates().empty());
@@ -227,7 +232,7 @@ TEST_CASE("A new camera has an empty report", "[ICCamera]") {
 
 // Goes through NetworkTables, the same way results reach the camera on a real robot.
 TEST_CASE("A sim camera reads no results, one result and several", "[ICCamera]") {
-  devices::ICCamera camera{CAMERA_PATH, "ICCameraTestSim", Transform3d{}, MakeTagMap()};
+  devices::ICCamera camera{"ICCameraTestSim", Transform3d{}, MakeTagMap()};
 
   devices::registry::UpdateAllReports();
   CHECK(camera.GetResults().empty());
@@ -255,7 +260,7 @@ TEST_CASE("A sim camera reads no results, one result and several", "[ICCamera]")
 // A frame with no tags gives no estimate, so there can be fewer estimates than results.
 TEST_CASE("A camera estimates a pose from every result with tags", "[ICCamera]") {
   const Transform3d botToCam{0.5_m, 0_m, 0_m, wpi::math::Rotation3d{}};
-  devices::ICCamera camera{CAMERA_PATH, "ICCameraTestEstimate", botToCam, MakeTagMap()};
+  devices::ICCamera camera{"ICCameraTestEstimate", botToCam, MakeTagMap()};
 
   camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(1));
   camera.GetCamSim()->SubmitProcessedFrame(MakeEmptyResult(2));
@@ -281,7 +286,7 @@ TEST_CASE("A camera estimates a pose from every result with tags", "[ICCamera]")
 
 // photonlib subtracts the latency twice, so without ICCamera's correction this reads 10 ms too old.
 TEST_CASE("A camera's estimate is stamped with the time its frame was captured", "[ICCamera]") {
-  devices::ICCamera camera{CAMERA_PATH, "ICCameraTestCapture", Transform3d{}, MakeTagMap()};
+  devices::ICCamera camera{"ICCameraTestCapture", Transform3d{}, MakeTagMap()};
 
   const int64_t receiveNanos = wpi::nt::Now();
   camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(1), receiveNanos);
@@ -295,8 +300,9 @@ TEST_CASE("A camera's estimate is stamped with the time its frame was captured",
 
 TEST_CASE("A camera replays loops with no results, one result and several", "[ICCamera]") {
   const std::string filePath = MakeTempPath("ICCameraTestReplay.wpilog");
+  constexpr std::string_view CAMERA_NAME = "ICCameraTestReplay";
   {
-    CameraLogWriter log{filePath};
+    CameraLogWriter log{filePath, CAMERA_NAME};
     log.AppendLoop({}, {});
     log.AppendLoop({MakeSingleTagResult(1)}, {100.0});
     log.AppendLoop(
@@ -307,7 +313,7 @@ TEST_CASE("A camera replays loops with no results, one result and several", "[IC
 
   {
     ScopedReplay replaying{filePath};
-    devices::ICCamera camera{CAMERA_PATH, "ICCameraTestReplay", Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, Transform3d{}, MakeTagMap()};
     CHECK(camera.IsConnected());
     CHECK(camera.GetResults().empty());
     CHECK(camera.GetPoseEstimates().empty());
@@ -337,15 +343,16 @@ TEST_CASE("A camera replays loops with no results, one result and several", "[IC
     devices::registry::UpdateAllReports();
     CHECK(camera.GetResults().empty());
     CHECK(camera.GetPoseEstimates().empty());
-    CHECK_FALSE(IsCameraFieldMissing());
+    CHECK_FALSE(IsCameraFieldMissing(CAMERA_NAME));
   }
   std::filesystem::remove(filePath);
 }
 
 TEST_CASE("Replay works out poses again with the current mount position", "[ICCamera]") {
   const std::string filePath = MakeTempPath("ICCameraTestRetune.wpilog");
+  constexpr std::string_view CAMERA_NAME = "ICCameraTestRetune";
   {
-    CameraLogWriter log{filePath};
+    CameraLogWriter log{filePath, CAMERA_NAME};
     log.AppendLoop({MakeSingleTagResult(1)}, {100.0});
     log.Flush();
   }
@@ -353,7 +360,7 @@ TEST_CASE("Replay works out poses again with the current mount position", "[ICCa
   {
     ScopedReplay replaying{filePath};
     const Transform3d movedMount{1_m, 0_m, 0_m, wpi::math::Rotation3d{}};
-    devices::ICCamera camera{CAMERA_PATH, "ICCameraTestRetune", movedMount, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, movedMount, MakeTagMap()};
     REQUIRE(camera.GetPoseEstimates().size() == 1);
     CHECK_THAT(camera.GetPoseEstimates()[0].estimatedPose.X().value(), WithinAbs(2, 1e-9));
   }
@@ -363,18 +370,19 @@ TEST_CASE("Replay works out poses again with the current mount position", "[ICCa
 // Unpacking bytes in the wrong layout could read past the end of them, so they aren't unpacked.
 TEST_CASE("Replay reports results from another photonlib version as missing", "[ICCamera]") {
   const std::string filePath = MakeTempPath("ICCameraTestWrongType.wpilog");
+  constexpr std::string_view CAMERA_NAME = "ICCameraTestWrongType";
   {
-    CameraLogWriter log{filePath};
+    CameraLogWriter log{filePath, CAMERA_NAME};
     log.AppendLoop({MakeSingleTagResult(1)}, {100.0}, "photonstruct:PhotonPipelineResult:oldhash");
     log.Flush();
   }
 
   {
     ScopedReplay replaying{filePath};
-    devices::ICCamera camera{CAMERA_PATH, "ICCameraTestWrongType", Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, Transform3d{}, MakeTagMap()};
     CHECK(camera.GetResults().empty());
     REQUIRE(replay::GetMissingFields().size() == 1);
-    CHECK(replay::GetMissingFields()[0] == REPORT_PATH + "results/0");
+    CHECK(replay::GetMissingFields()[0] == MakeReportPath(CAMERA_NAME) + "results/0");
   }
   std::filesystem::remove(filePath);
 }
@@ -392,7 +400,7 @@ TEST_CASE("A camera reports the field as missing from a log file without it", "[
 
   {
     ScopedReplay replaying{filePath};
-    devices::ICCamera camera{CAMERA_PATH, "ICCameraTestMissing", Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{"ICCameraTestMissing", Transform3d{}, MakeTagMap()};
     CHECK(camera.GetResults().empty());
     CHECK_FALSE(camera.IsConnected());
     CHECK(replay::GetMissingFields().size() == 2);
@@ -404,12 +412,13 @@ TEST_CASE("A camera reports the field as missing from a log file without it", "[
 // log files above can't: that what the camera logs is what it reads back.
 TEST_CASE("A camera replays what it logged", "[ICCamera]") {
   const std::string filePath = MakeTempPath("ICCameraTestRoundTrip.wpilog");
+  constexpr std::string_view CAMERA_NAME = "ICCameraTestRoundTrip";
   std::vector<std::vector<photon::PhotonPipelineResult>> liveResults;
   std::vector<std::vector<photon::EstimatedRobotPose>> liveEstimates;
   {
     TelemetryLogFile log{filePath};
     log.StartLoop();
-    devices::ICCamera camera{CAMERA_PATH, "ICCameraTestRoundTrip", Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, Transform3d{}, MakeTagMap()};
     liveResults.push_back(camera.GetResults());
     liveEstimates.push_back(camera.GetPoseEstimates());
 
@@ -439,7 +448,7 @@ TEST_CASE("A camera replays what it logged", "[ICCamera]") {
 
   {
     ScopedReplay replaying{filePath};
-    devices::ICCamera camera{CAMERA_PATH, "ICCameraTestRoundTrip", Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, Transform3d{}, MakeTagMap()};
     for (size_t loop = 0; loop < liveResults.size(); loop++) {
       INFO("loop " << loop);
       REQUIRE(camera.GetResults().size() == liveResults[loop].size());
@@ -458,7 +467,7 @@ TEST_CASE("A camera replays what it logged", "[ICCamera]") {
       replay::ReadNextLoop();
       devices::registry::UpdateAllReports();
     }
-    CHECK_FALSE(IsCameraFieldMissing());
+    CHECK_FALSE(IsCameraFieldMissing(CAMERA_NAME));
   }
   std::filesystem::remove(filePath);
 }
@@ -466,10 +475,11 @@ TEST_CASE("A camera replays what it logged", "[ICCamera]") {
 // A person reading the log shouldn't see an old result in a slot that is no longer in use.
 TEST_CASE("A camera blanks the slots it stops using", "[ICCamera]") {
   const std::string filePath = MakeTempPath("ICCameraTestBlank.wpilog");
+  constexpr std::string_view CAMERA_NAME = "ICCameraTestBlank";
   {
     TelemetryLogFile log{filePath};
     log.StartLoop();
-    devices::ICCamera camera{CAMERA_PATH, "ICCameraTestBlank", Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, Transform3d{}, MakeTagMap()};
 
     log.StartLoop();
     camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(1));
@@ -486,7 +496,7 @@ TEST_CASE("A camera blanks the slots it stops using", "[ICCamera]") {
   }
 
   replay::Playback playback{filePath};
-  const std::string reportPath = "Telemetry/" + std::string(CAMERA_PATH) + "/report/";
+  const std::string reportPath = MakeReportPath(CAMERA_NAME);
   auto unpackSlot = [&](int slot) {
     auto raw = playback.GetRaw(reportPath + "results/" + std::to_string(slot));
     REQUIRE(raw.has_value());
@@ -513,9 +523,8 @@ TEST_CASE("A camera blanks the slots it stops using", "[ICCamera]") {
 }
 
 TEST_CASE("Two cameras can publish the same schemas", "[ICCamera]") {
-  devices::ICCamera first{CAMERA_PATH, "ICCameraTestFirst", Transform3d{}, MakeTagMap()};
-  devices::ICCamera second{
-    "ICCameraTest/Second", "ICCameraTestSecond", Transform3d{}, MakeTagMap()};
+  devices::ICCamera first{"ICCameraTestFirst", Transform3d{}, MakeTagMap()};
+  devices::ICCamera second{"ICCameraTestSecond", Transform3d{}, MakeTagMap()};
   CHECK(second.GetResults().empty());
 }
 
@@ -531,9 +540,4 @@ TEST_CASE("A result with a target finds the camera's mount position", "[ICCamera
     devices::ICCamera::CalculateRobotToCamera(MakeSingleTagResult(1), robotToTag);
   REQUIRE(robotToCamera.has_value());
   CHECK_THAT(robotToCamera->X().value(), WithinAbs(-1, 1e-9));
-}
-
-TEST_CASE("Calibrating a camera with no results is safe", "[ICCamera]") {
-  devices::ICCamera camera{CAMERA_PATH, "ICCameraTestCalibrate", Transform3d{}, MakeTagMap()};
-  CHECK_NOTHROW(camera.CalibrateRobotToCamera(wpi::math::Pose2d{}, Transform3d{}));
 }
