@@ -91,21 +91,6 @@ std::optional<wpi::math::Transform3d> ICCamera::CalculateRobotToCamera(
   return robotToTag + cameraToTag.Inverse();
 }
 
-void ICCamera::CalibrateRobotToCamera(
-  wpi::math::Pose2d robotPose, wpi::math::Transform3d robotToTag) {
-  std::optional<wpi::math::Transform3d> robotToCamera;
-  if (!_report.results.empty()) {
-    robotToCamera = CalculateRobotToCamera(_report.results.back(), robotToTag);
-  }
-  _telemetryTable.Log("RobotToCamera/resultReceived", robotToCamera.has_value());
-
-  if (robotToCamera) {
-    _telemetryTable.Log("RobotToCamera/transform", *robotToCamera);
-    _telemetryTable.Log("RobotToCamera/estimatedCameraPose",
-      wpi::math::Pose3d{robotPose}.TransformBy(*robotToCamera));
-  }
-}
-
 void ICCamera::UpdateReport() {
   _report = CameraReport{
     .isConnected = _cam.IsConnected(),

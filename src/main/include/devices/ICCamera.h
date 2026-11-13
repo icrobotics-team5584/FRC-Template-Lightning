@@ -1,4 +1,4 @@
-// One camera running on a PhotonVision coprocessor.
+// One camera running on PhotonVision
 #pragma once
 
 #include <wpi/fields/Field.hpp>
@@ -31,28 +31,22 @@ class ICCamera : public Device {
     wpi::fields::Field tagMap);
 
   bool IsConnected() const;
+
   // Gets every result that arrived since the last loop, oldest first. It's empty on a loop with no
   // new frames, which is normal because a camera runs slower than the robot loop.
   const std::vector<photon::PhotonPipelineResult>& GetResults() const;
+  
   // Gets one robot pose for each result this loop that has a usable view of the tags.
-  // Each estimate's timestamp is when its frame was captured, not the loop time.
-  // Under replay, these are worked out again from the logged results, using the current botToCam.
-  // Single-tag estimates also use the current tag map. Multi-tag estimates don't, because the
-  // coprocessor already solved them with the tag layout it had when the log was recorded.
   const std::vector<photon::EstimatedRobotPose>& GetPoseEstimates() const;
 
   const std::string& GetCamName() const;
   wpi::math::Transform3d GetBotToCam() const;
   photon::PhotonCameraSim* GetCamSim();
 
-  // Works out where the camera is on the robot, from a result that sees a tag at a known spot on
-  // the robot. Returns nullopt if the result has no targets.
+  // Works out where the camera is on the robot, from a result that sees a tag at a known spot.
+  // Returns nullopt if the result has no targets.
   static std::optional<wpi::math::Transform3d> CalculateRobotToCamera(
     const photon::PhotonPipelineResult& result, wpi::math::Transform3d robotToTag);
-
-  // Logs the camera position found from this loop's newest result under RobotToCamera/, to help
-  // measure botToCam. Nothing else is changed.
-  void CalibrateRobotToCamera(wpi::math::Pose2d robotPose, wpi::math::Transform3d robotToTag);
 
  private:
   void UpdateReport() override;
