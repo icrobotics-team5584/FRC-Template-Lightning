@@ -42,8 +42,6 @@ SubVision::SubVision() {
     tagPoses.push_back(target.GetPose());
   }
   wpi::telemetry::Log("Vision/tagPoses", std::span<const wpi::math::Pose3d>{tagPoses});
-  // Replay reads the tag map from the deploy folder, not the log. This shows which file the robot
-  // ran, so a mismatch is easy to spot.
   wpi::telemetry::Log("Vision/tagMapFile", _tagMapFilePath);
 }
 
