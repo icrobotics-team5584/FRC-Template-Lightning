@@ -29,7 +29,7 @@ void AddPhotonSchema(wpi::telemetry::TelemetryBackend& backend, std::string_view
 }
 
 // Publishes how to decode a result, so AdvantageScope can show its fields instead of raw bytes.
-// A real coprocessor publishes these too, but the C++ sim doesn't and a replay has no coprocessor.
+// Photon on a coprocessor publishes these too, but the sim doesn't.
 void PublishResultSchemas(std::string_view logPath) {
   const std::shared_ptr<wpi::telemetry::TelemetryBackend> backend =
     wpi::telemetry::TelemetryRegistry::GetBackend(logPath);
@@ -53,7 +53,7 @@ ICCamera::ICCamera(
     _camSim(&_cam),
     _poseEstimator(std::move(tagMap), botToCam) {
   _telemetryTable.Log("cameraName", _camName);
-  _telemetryTable.Log("config/botToCam", _botToCam);
+  _telemetryTable.Log("botToCam", _botToCam);
   PublishResultSchemas(_logPath);
   FillFirstReport();
 }
