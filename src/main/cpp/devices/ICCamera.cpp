@@ -44,9 +44,9 @@ void PublishResultSchemas(std::string_view logPath) {
 
 }  // namespace
 
-ICCamera::ICCamera(std::string_view logPath, std::string_view cameraName,
-  wpi::math::Transform3d botToCam, wpi::fields::Field tagMap)
-  : Device(logPath, "Camera"),
+ICCamera::ICCamera(
+  std::string_view cameraName, wpi::math::Transform3d botToCam, wpi::fields::Field tagMap)
+  : Device(cameraName, "Camera"),
     _camName(cameraName),
     _botToCam(botToCam),
     _cam(cameraName),

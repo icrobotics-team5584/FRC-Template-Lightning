@@ -21,9 +21,13 @@ namespace devices {
 
 class ICCamera : public Device {
  public:
-  // Create a camera.
-  // cameraName is the camera's name in the PhotonVision UI.
-  ICCamera(std::string_view logPath, std::string_view cameraName, wpi::math::Transform3d botToCam,
+  /**
+   * Create a camera.
+   * @param cameraName The camera's name in the PhotonVision UI and used as the log path.
+   * @param botToCam Transform from the robot's center (on the ground) to the camera's focal point.
+   * @param tagMap The field tag map.
+   */
+  ICCamera(std::string_view cameraName, wpi::math::Transform3d botToCam,
     wpi::fields::Field tagMap);
 
   bool IsConnected() const;
