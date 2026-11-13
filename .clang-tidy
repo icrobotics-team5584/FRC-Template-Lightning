@@ -78,6 +78,10 @@ CheckOptions:
     value: "UPPER_CASE"
   - key: readability-identifier-naming.ConstexprVariableCase
     value: "UPPER_CASE"
+  - key: readability-identifier-naming.StaticConstantCase
+    value: "UPPER_CASE"
+  - key: readability-identifier-naming.GlobalConstantCase
+    value: "UPPER_CASE"
   - key: readability-identifier-naming.ParameterCase
     value: "camelBack"
   # Allow single uppercase letters for conventional names (e.g. P, I, D, S, V, A)
