@@ -33,7 +33,7 @@ class SubVision : public wpi::cmd::SubsystemBase {
   // Works out a robot pose from each of this loop's results for one camera, using the camera's
   // mount position and this subsystem's tag map.
   std::vector<photon::EstimatedRobotPose> CalculatePoseEstimates(const devices::ICCamera& cam);
-  
+
   std::optional<wpi::units::meter_t> GetAvgDistanceFromCamera(
     const photon::EstimatedRobotPose& est);
   std::optional<int> GetClosestTag(wpi::math::Pose2d currentPose);
