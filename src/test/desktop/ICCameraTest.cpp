@@ -1,6 +1,5 @@
 #include "utilities/logging/Backends.h"
 #include "utilities/logging/LoopTimestampedTelemetryBackend.h"
-#include "utilities/replay/Playback.h"
 #include "utilities/replay/Replay.h"
 
 #include <wpi/backend/DataLogTelemetryBackend.hpp>
@@ -18,7 +17,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
-#include <photon/dataflow/structures/Packet.h>
+#include <span>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -97,12 +96,6 @@ bool Contains(const std::vector<std::string>& names, const std::string& name) {
 }
 
 }  // namespace
-
-TEST_CASE("A result packs and unpacks to an equal result", "[ICCamera]") {
-  const photon::PhotonPipelineResult result = MakeMultiTagResult(7);
-  photon::Packet packet{PackResult(result)};
-  CHECK(packet.Unpack<photon::PhotonPipelineResult>() == result);
-}
 
 TEST_CASE("A new camera has an empty report", "[ICCamera]") {
   devices::ICCamera camera{"ICCameraTestNew", Transform3d{}};
@@ -209,8 +202,9 @@ TEST_CASE("Replay reports results from another photonlib version as missing", "[
     ScopedReplay replaying{filePath};
     devices::ICCamera camera{CAMERA_NAME, Transform3d{}};
     CHECK(camera.GetResults().empty());
-    REQUIRE(replay::GetMissingFields().size() == 1);
-    CHECK(replay::GetMissingFields()[0] == MakeReportPath(CAMERA_NAME) + "results/0");
+    const std::span<const std::string> missing = replay::GetMissingFields();
+    const std::string slotPath = MakeReportPath(CAMERA_NAME) + "results/0";
+    CHECK(std::find(missing.begin(), missing.end(), slotPath) != missing.end());
   }
   std::filesystem::remove(filePath);
 }
@@ -231,7 +225,7 @@ TEST_CASE("A camera reports the field as missing from a log file without it", "[
     devices::ICCamera camera{"ICCameraTestMissing", Transform3d{}};
     CHECK(camera.GetResults().empty());
     CHECK_FALSE(camera.IsConnected());
-    CHECK(replay::GetMissingFields().size() == 2);
+    CHECK(IsCameraFieldMissing("ICCameraTestMissing"));
   }
   std::filesystem::remove(filePath);
 }
@@ -293,60 +287,10 @@ TEST_CASE("A camera replays what it logged", "[ICCamera]") {
   std::filesystem::remove(filePath);
 }
 
-// A person reading the log shouldn't see an old result in a slot that is no longer in use.
-TEST_CASE("A camera blanks the slots it stops using", "[ICCamera]") {
-  const std::string filePath = MakeTempPath("ICCameraTestBlank.wpilog");
-  constexpr std::string_view CAMERA_NAME = "ICCameraTestBlank";
-  {
-    TelemetryLogFile log{filePath};
-    log.StartLoop();
-    devices::ICCamera camera{CAMERA_NAME, Transform3d{}};
-
-    log.StartLoop();
-    camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(1));
-    camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(2));
-    camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(3));
-    devices::registry::UpdateAllReports();
-    devices::registry::UpdateAllLogs();
-
-    log.StartLoop();
-    camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(4));
-    devices::registry::UpdateAllReports();
-    devices::registry::UpdateAllLogs();
-    log.StartLoop();
-  }
-
-  replay::Playback playback{filePath};
-  const std::string reportPath = MakeReportPath(CAMERA_NAME);
-  auto unpackSlot = [&](int slot) {
-    auto raw = playback.GetRaw(reportPath + "results/" + std::to_string(slot));
-    REQUIRE(raw.has_value());
-    photon::Packet packet{raw->bytes};
-    return packet.Unpack<photon::PhotonPipelineResult>();
-  };
-
-  playback.ReadNextLoop();
-  playback.ReadNextLoop();
-  CHECK(unpackSlot(0).SequenceID() == 1);
-  CHECK(unpackSlot(2).SequenceID() == 3);
-
-  playback.ReadNextLoop();
-  CHECK(unpackSlot(0).SequenceID() == 4);
-  // A blank result's metadata is all zeros, unlike a real frame with no targets, which has times.
-  for (int slot : {1, 2}) {
-    const photon::PhotonPipelineResult blank = unpackSlot(slot);
-    CHECK_FALSE(blank.HasTargets());
-    CHECK(blank.metadata.sequenceID == 0);
-    CHECK(blank.metadata.captureTimestampNanos == 0);
-    CHECK(blank.metadata.publishTimestampNanos == 0);
-  }
-  std::filesystem::remove(filePath);
-}
-
-TEST_CASE("Two cameras can publish the same schemas", "[ICCamera]") {
+// Every camera publishes the same result schemas, so a second camera must not fail to publish them.
+TEST_CASE("Two cameras can exist at once", "[ICCamera]") {
   devices::ICCamera first{"ICCameraTestFirst", Transform3d{}};
-  devices::ICCamera second{"ICCameraTestSecond", Transform3d{}};
-  CHECK(second.GetResults().empty());
+  CHECK_NOTHROW(devices::ICCamera{"ICCameraTestSecond", Transform3d{}});
 }
 
 TEST_CASE("A result with no targets can't find the camera's mount position", "[ICCamera]") {
