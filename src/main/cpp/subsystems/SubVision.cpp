@@ -13,8 +13,10 @@
 #include <wpi/math/util/MathUtil.hpp>
 #include <wpi/telemetry/Telemetry.hpp>
 
+#include <optional>
 #include <photon/estimation/CameraTargetRelation.h>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "DrivebaseConfig.h"
@@ -45,14 +47,45 @@ SubVision::SubVision() {
   wpi::telemetry::Log("Vision/tagMapFile", _tagMapFilePath);
 }
 
+void SubVision::Periodic() {
+  for (const auto& [camName, estimates] : CalculatePoseEstimates()) {
+    std::vector<wpi::math::Pose3d> poses;
+    std::vector<double> timestamps;
+    for (const photon::EstimatedRobotPose& estimate : estimates) {
+      poses.push_back(estimate.estimatedPose);
+      timestamps.push_back(estimate.timestamp.value());
+    }
+    wpi::telemetry::Log(
+      "Vision/" + camName + "/poseEstimates", std::span<const wpi::math::Pose3d>{poses});
+    wpi::telemetry::Log("Vision/" + camName + "/poseEstimateTimestamps", timestamps);
+  }
+}
+
 void SubVision::SimulationPeriodic() {
   _visionSim.Update(PoseHandler::GetInstance().GetSimPose());
 }
 
-std::map<std::string, std::vector<photon::EstimatedRobotPose>> SubVision::GetPoseEstimates() {
+std::map<std::string, std::vector<photon::EstimatedRobotPose>> SubVision::CalculatePoseEstimates() {
   std::map<std::string, std::vector<photon::EstimatedRobotPose>> estimates;
   for (const devices::ICCamera* cam : _camList) {
-    estimates.insert({cam->GetCamName(), cam->GetPoseEstimates()});
+    estimates.insert({cam->GetCamName(), CalculatePoseEstimates(*cam)});
+  }
+  return estimates;
+}
+
+std::vector<photon::EstimatedRobotPose> SubVision::CalculatePoseEstimates(
+  const devices::ICCamera& cam) {
+  _poseEstimator.SetRobotToCameraTransform(cam.GetBotToCam());
+
+  std::vector<photon::EstimatedRobotPose> estimates;
+  for (const photon::PhotonPipelineResult& result : cam.GetResults()) {
+    // The coprocessor only solves a multi-tag pose when it sees at least two tags.
+    std::optional<photon::EstimatedRobotPose> estimate =
+      result.targets.size() == 1 ? _poseEstimator.EstimateLowestAmbiguityPose(result)
+                                 : _poseEstimator.EstimateCoprocMultiTagPose(result);
+    if (estimate) {
+      estimates.push_back(std::move(*estimate));
+    }
   }
   return estimates;
 }

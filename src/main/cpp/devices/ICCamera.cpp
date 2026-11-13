@@ -1,6 +1,5 @@
 #include "devices/ICCamera.h"
 
-#include <wpi/math/geometry/Pose3d.hpp>
 #include <wpi/telemetry/TelemetryBackend.hpp>
 #include <wpi/telemetry/TelemetryRegistry.hpp>
 #include <wpi/telemetry/TelemetryTable.hpp>
@@ -13,8 +12,6 @@
 #include <photon/targeting/PhotonTrackedTarget.h>
 #include <photon/targeting/PnpResult.h>
 #include <photon/targeting/TargetCorner.h>
-#include <span>
-#include <utility>
 
 namespace devices {
 
@@ -44,14 +41,12 @@ void PublishResultSchemas(std::string_view logPath) {
 
 }  // namespace
 
-ICCamera::ICCamera(
-  std::string_view cameraName, wpi::math::Transform3d botToCam, wpi::fields::Field tagMap)
+ICCamera::ICCamera(std::string_view cameraName, wpi::math::Transform3d botToCam)
   : Device(cameraName, "Camera"),
     _camName(cameraName),
     _botToCam(botToCam),
     _cam(cameraName),
-    _camSim(&_cam),
-    _poseEstimator(std::move(tagMap), botToCam) {
+    _camSim(&_cam) {
   _telemetryTable.Log("cameraName", _camName);
   _telemetryTable.Log("botToCam", _botToCam);
   PublishResultSchemas(_logPath);
@@ -64,10 +59,6 @@ bool ICCamera::IsConnected() const {
 
 const std::vector<photon::PhotonPipelineResult>& ICCamera::GetResults() const {
   return _report.results;
-}
-
-const std::vector<photon::EstimatedRobotPose>& ICCamera::GetPoseEstimates() const {
-  return _poseEstimates;
 }
 
 const std::string& ICCamera::GetCamName() const {
@@ -102,25 +93,10 @@ void ICCamera::UpdateReport() {
     result.SetReceiveTimestamp(
       wpi::units::second_t{result.ntReceiveTimestamp} + result.GetLatency());
   }
-  UpdatePoseEstimates();
 }
 
 void ICCamera::ReplayReport() {
   _report = CameraReport::ReplayFrom(_logPath);
-  UpdatePoseEstimates();
-}
-
-void ICCamera::UpdatePoseEstimates() {
-  _poseEstimates.clear();
-  for (const photon::PhotonPipelineResult& result : _report.results) {
-    // The coprocessor only solves a multi-tag pose when it sees at least two tags.
-    std::optional<photon::EstimatedRobotPose> estimate =
-      result.targets.size() == 1 ? _poseEstimator.EstimateLowestAmbiguityPose(result)
-                                 : _poseEstimator.EstimateCoprocMultiTagPose(result);
-    if (estimate) {
-      _poseEstimates.push_back(std::move(*estimate));
-    }
-  }
 }
 
 void ICCamera::UpdateLogs() {
@@ -139,15 +115,6 @@ void ICCamera::UpdateLogs() {
     }
   }
   _telemetryTable.Log("targetIds", targetIds);
-
-  std::vector<wpi::math::Pose3d> poses;
-  std::vector<double> timestamps;
-  for (const photon::EstimatedRobotPose& estimate : _poseEstimates) {
-    poses.push_back(estimate.estimatedPose);
-    timestamps.push_back(estimate.timestamp.value());
-  }
-  _telemetryTable.Log("poseEstimates", std::span<const wpi::math::Pose3d>{poses});
-  _telemetryTable.Log("poseEstimateTimestamps", timestamps);
 }
 
 }  // namespace devices

@@ -1,14 +1,11 @@
 // One camera running on PhotonVision
 #pragma once
 
-#include <wpi/fields/Field.hpp>
-#include <wpi/math/geometry/Pose2d.hpp>
 #include <wpi/math/geometry/Transform3d.hpp>
 
 #include <cstddef>
 #include <optional>
 #include <photon/PhotonCamera.h>
-#include <photon/PhotonPoseEstimator.h>
 #include <photon/simulation/PhotonCameraSim.h>
 #include <string>
 #include <string_view>
@@ -25,19 +22,14 @@ class ICCamera : public Device {
    * Create a camera.
    * @param cameraName The camera's name in the PhotonVision UI and used as the log path.
    * @param botToCam Transform from the robot's center (on the ground) to the camera's focal point.
-   * @param tagMap The field tag map.
    */
-  ICCamera(std::string_view cameraName, wpi::math::Transform3d botToCam,
-    wpi::fields::Field tagMap);
+  ICCamera(std::string_view cameraName, wpi::math::Transform3d botToCam);
 
   bool IsConnected() const;
 
   // Gets every result that arrived since the last loop, oldest first. It's empty on a loop with no
   // new frames, which is normal because a camera runs slower than the robot loop.
   const std::vector<photon::PhotonPipelineResult>& GetResults() const;
-  
-  // Gets one robot pose for each result this loop that has a usable view of the tags.
-  const std::vector<photon::EstimatedRobotPose>& GetPoseEstimates() const;
 
   const std::string& GetCamName() const;
   wpi::math::Transform3d GetBotToCam() const;
@@ -53,17 +45,13 @@ class ICCamera : public Device {
   void ReplayReport() override;
   void UpdateLogs() override;
 
-  void UpdatePoseEstimates();
-
   std::string _camName;
   wpi::math::Transform3d _botToCam;
 
   photon::PhotonCamera _cam;
   photon::PhotonCameraSim _camSim;
-  photon::PhotonPoseEstimator _poseEstimator;
 
   CameraReport _report{};
-  std::vector<photon::EstimatedRobotPose> _poseEstimates;
   // How many results/<slot> entries last loop's log used, so the ones now unused can be blanked.
   size_t _slotsUsedLastLoop{0};
 };

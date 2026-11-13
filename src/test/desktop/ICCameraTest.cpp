@@ -18,138 +18,19 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
-#include <optional>
 #include <photon/dataflow/structures/Packet.h>
-#include <span>
 #include <string>
 #include <system_error>
 #include <vector>
 
+#include "CameraTestHelpers.h"
 #include "devices/DeviceRegistry.h"
 #include "devices/ICCamera.h"
 
 namespace {
 
+using namespace cameraTest;
 using Catch::Matchers::WithinAbs;
-using wpi::math::Transform3d;
-
-// Each test uses its own camera name, so a camera can't pick up results left by another test.
-std::string MakeReportPath(std::string_view cameraName) {
-  return "Telemetry/" + std::string(cameraName) + "/report/";
-}
-
-// Turns off the warning that no coprocessor is connected, because these tests never have one.
-[[maybe_unused]] const bool VERSION_CHECK_OFF = [] {
-  photon::PhotonCamera::SetVersionCheckEnabled(false);
-  return true;
-}();
-
-// Replays a log file from its first loop, and stops the replay even if a test fails partway.
-class ScopedReplay {
- public:
-  explicit ScopedReplay(const std::string& filePath) {
-    replay::Start(filePath);
-    replay::ReadNextLoop();
-  }
-  ~ScopedReplay() { replay::Stop(); }
-};
-
-// One tag at x = 5, y = 2, z = 1, facing along the field's x axis.
-wpi::fields::Field MakeTagMap() {
-  return wpi::fields::Field{"Test", "Test", "Test", std::nullopt, 16_m, 8_m, "FRC",
-    {wpi::fields::FieldTag{1, wpi::math::Pose3d{5_m, 2_m, 1_m, wpi::math::Rotation3d{}}}}};
-}
-
-photon::PhotonTrackedTarget MakeTarget(int id, wpi::units::meter_t distance) {
-  // The braces matter: without them, the fields this leaves unset hold random values.
-  photon::PhotonTrackedTarget target{};
-  target.fiducialId = id;
-  target.objDetectId = -1;
-  target.poseAmbiguity = 0.1;
-  target.bestCameraToTarget = Transform3d{distance, 0_m, 0_m, wpi::math::Rotation3d{}};
-  target.detectedCorners = {photon::TargetCorner{1.0, 2.0}, photon::TargetCorner{3.0, 4.0}};
-  return target;
-}
-
-// A result from a frame with no tags in view.
-photon::PhotonPipelineResult MakeEmptyResult(int64_t sequenceId) {
-  photon::PhotonPipelineResult result;
-  result.metadata.sequenceID = sequenceId;
-  result.metadata.captureTimestampNanos = 1000;
-  // Sets the latency to 10 ms.
-  result.metadata.publishTimestampNanos = 1000 + 10'000'000;
-  return result;
-}
-
-// A result that sees tag 1 from 2 m away.
-photon::PhotonPipelineResult MakeSingleTagResult(int64_t sequenceId) {
-  photon::PhotonPipelineResult result = MakeEmptyResult(sequenceId);
-  result.targets.push_back(MakeTarget(1, 2_m));
-  return result;
-}
-
-// A result with two tags, where the coprocessor solved the camera to be at x = 1, y = 1.
-photon::PhotonPipelineResult MakeMultiTagResult(int64_t sequenceId) {
-  photon::PhotonPipelineResult result = MakeEmptyResult(sequenceId);
-  result.targets.push_back(MakeTarget(1, 2_m));
-  result.targets.push_back(MakeTarget(2, 3_m));
-  photon::PnpResult solve;
-  solve.best = Transform3d{1_m, 1_m, 0_m, wpi::math::Rotation3d{}};
-  result.multitagResult = photon::MultiTargetPNPResult{solve, std::vector<int16_t>{1, 2}};
-  return result;
-}
-
-std::vector<uint8_t> PackResult(const photon::PhotonPipelineResult& result) {
-  photon::Packet packet;
-  packet.Pack(result);
-  return packet.GetData();
-}
-
-std::string MakeTempPath(std::string_view name) {
-  return (std::filesystem::temp_directory_path() / name).string();
-}
-
-// Writes a log file by hand, one loop at a time, the way a robot would have logged a camera.
-class CameraLogWriter {
- public:
-  CameraLogWriter(const std::string& filePath, std::string_view cameraName)
-      : _reportPath(MakeReportPath(cameraName)), _log(filePath, _ec) {
-    REQUIRE_FALSE(_ec);
-  }
-
-  void AppendLoop(const std::vector<photon::PhotonPipelineResult>& results,
-    const std::vector<double>& receiveTimestamps, std::string_view resultType) {
-    _time += 20000;
-    _timestamp.Append(_time, _time * 1000);
-    _isConnected.Append(true, _time * 1000);
-    for (size_t slot = 0; slot < results.size(); slot++) {
-      if (_slots.size() <= slot) {
-        _slots.emplace_back(_log, _reportPath + "results/" + std::to_string(slot), "", resultType);
-      }
-      _slots[slot].Append(PackResult(results[slot]), _time * 1000);
-    }
-    _receiveTimestamps.Append(receiveTimestamps, _time * 1000);
-  }
-
-  void AppendLoop(const std::vector<photon::PhotonPipelineResult>& results,
-    const std::vector<double>& receiveTimestamps) {
-    AppendLoop(results, receiveTimestamps,
-      "photonstruct:PhotonPipelineResult:" +
-        std::string(photon::SerdeType<photon::PhotonPipelineResult>::GetSchemaHash()));
-  }
-
-  void Flush() { _log.Flush(); }
-
- private:
-  std::string _reportPath;
-  std::error_code _ec;
-  wpi::log::DataLogWriter _log;
-  wpi::log::IntegerLogEntry _timestamp{_log, logging::backends::LOOP_TIMESTAMP_PATH};
-  wpi::log::BooleanLogEntry _isConnected{_log, _reportPath + "isConnected"};
-  wpi::log::DoubleArrayLogEntry _receiveTimestamps{_log, _reportPath + "receiveTimestamps"};
-  std::vector<wpi::log::RawLogEntry> _slots;
-  int64_t _time{0};
-};
 
 // Sends telemetry to a log file for as long as it exists, in the way LoggedRobot does.
 class TelemetryLogFile {
@@ -224,15 +105,14 @@ TEST_CASE("A result packs and unpacks to an equal result", "[ICCamera]") {
 }
 
 TEST_CASE("A new camera has an empty report", "[ICCamera]") {
-  devices::ICCamera camera{"ICCameraTestNew", Transform3d{}, MakeTagMap()};
+  devices::ICCamera camera{"ICCameraTestNew", Transform3d{}};
   CHECK_FALSE(camera.IsConnected());
   CHECK(camera.GetResults().empty());
-  CHECK(camera.GetPoseEstimates().empty());
 }
 
 // Goes through NetworkTables, the same way results reach the camera on a real robot.
 TEST_CASE("A sim camera reads no results, one result and several", "[ICCamera]") {
-  devices::ICCamera camera{"ICCameraTestSim", Transform3d{}, MakeTagMap()};
+  devices::ICCamera camera{"ICCameraTestSim", Transform3d{}};
 
   devices::registry::UpdateAllReports();
   CHECK(camera.GetResults().empty());
@@ -254,48 +134,20 @@ TEST_CASE("A sim camera reads no results, one result and several", "[ICCamera]")
   // Results are only reported on the loop they arrive.
   devices::registry::UpdateAllReports();
   CHECK(camera.GetResults().empty());
-  CHECK(camera.GetPoseEstimates().empty());
-}
-
-// A frame with no tags gives no estimate, so there can be fewer estimates than results.
-TEST_CASE("A camera estimates a pose from every result with tags", "[ICCamera]") {
-  const Transform3d botToCam{0.5_m, 0_m, 0_m, wpi::math::Rotation3d{}};
-  devices::ICCamera camera{"ICCameraTestEstimate", botToCam, MakeTagMap()};
-
-  camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(1));
-  camera.GetCamSim()->SubmitProcessedFrame(MakeEmptyResult(2));
-  camera.GetCamSim()->SubmitProcessedFrame(MakeMultiTagResult(3));
-  devices::registry::UpdateAllReports();
-  REQUIRE(camera.GetResults().size() == 3);
-  REQUIRE(camera.GetPoseEstimates().size() == 2);
-
-  // The tag is at x = 5, the camera is 2 m back from it, and the robot is 0.5 m back from that.
-  const photon::EstimatedRobotPose& singleTag = camera.GetPoseEstimates()[0];
-  CHECK_THAT(singleTag.estimatedPose.X().value(), WithinAbs(2.5, 1e-9));
-  CHECK_THAT(singleTag.estimatedPose.Y().value(), WithinAbs(2, 1e-9));
-  CHECK(singleTag.strategy == photon::LOWEST_AMBIGUITY);
-  CHECK(singleTag.timestamp == camera.GetResults()[0].GetTimestamp());
-
-  // The coprocessor solved the camera at x = 1, y = 1, and the robot is 0.5 m back from that.
-  const photon::EstimatedRobotPose& multiTag = camera.GetPoseEstimates()[1];
-  CHECK_THAT(multiTag.estimatedPose.X().value(), WithinAbs(0.5, 1e-9));
-  CHECK_THAT(multiTag.estimatedPose.Y().value(), WithinAbs(1, 1e-9));
-  CHECK(multiTag.strategy == photon::MULTI_TAG_PNP_ON_COPROCESSOR);
-  CHECK(multiTag.timestamp == camera.GetResults()[2].GetTimestamp());
 }
 
 // photonlib subtracts the latency twice, so without ICCamera's correction this reads 10 ms too old.
-TEST_CASE("A camera's estimate is stamped with the time its frame was captured", "[ICCamera]") {
-  devices::ICCamera camera{"ICCameraTestCapture", Transform3d{}, MakeTagMap()};
+TEST_CASE("A camera's result is stamped with the time its frame was captured", "[ICCamera]") {
+  devices::ICCamera camera{"ICCameraTestCapture", Transform3d{}};
 
   const int64_t receiveNanos = wpi::nt::Now();
   camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(1), receiveNanos);
   devices::registry::UpdateAllReports();
 
-  REQUIRE(camera.GetPoseEstimates().size() == 1);
+  REQUIRE(camera.GetResults().size() == 1);
   // The test result has a latency of 10 ms.
   const double expected = static_cast<double>(receiveNanos) * 1e-9 - 0.01;
-  CHECK_THAT(camera.GetPoseEstimates()[0].timestamp.value(), WithinAbs(expected, 1e-6));
+  CHECK_THAT(camera.GetResults()[0].GetTimestamp().value(), WithinAbs(expected, 1e-6));
 }
 
 TEST_CASE("A camera replays loops with no results, one result and several", "[ICCamera]") {
@@ -313,19 +165,16 @@ TEST_CASE("A camera replays loops with no results, one result and several", "[IC
 
   {
     ScopedReplay replaying{filePath};
-    devices::ICCamera camera{CAMERA_NAME, Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, Transform3d{}};
     CHECK(camera.IsConnected());
     CHECK(camera.GetResults().empty());
-    CHECK(camera.GetPoseEstimates().empty());
 
     replay::ReadNextLoop();
     devices::registry::UpdateAllReports();
     REQUIRE(camera.GetResults().size() == 1);
     CHECK(camera.GetResults()[0].SequenceID() == 1);
-    REQUIRE(camera.GetPoseEstimates().size() == 1);
-    CHECK_THAT(camera.GetPoseEstimates()[0].estimatedPose.X().value(), WithinAbs(3, 1e-9));
     // The capture time is the recorded publish time minus the 10 ms latency, not the loop time.
-    CHECK_THAT(camera.GetPoseEstimates()[0].timestamp.value(), WithinAbs(99.99, 1e-6));
+    CHECK_THAT(camera.GetResults()[0].GetTimestamp().value(), WithinAbs(99.99, 1e-6));
 
     replay::ReadNextLoop();
     devices::registry::UpdateAllReports();
@@ -335,34 +184,13 @@ TEST_CASE("A camera replays loops with no results, one result and several", "[IC
     CHECK(camera.GetResults()[2].SequenceID() == 4);
     REQUIRE(camera.GetResults()[2].MultiTagResult().has_value());
     CHECK(camera.GetResults()[2].GetTargets()[0].GetDetectedCorners().size() == 2);
-    REQUIRE(camera.GetPoseEstimates().size() == 2);
-    CHECK_THAT(camera.GetPoseEstimates()[1].timestamp.value(), WithinAbs(100.69, 1e-6));
+    CHECK_THAT(camera.GetResults()[2].GetTimestamp().value(), WithinAbs(100.69, 1e-6));
 
     // The old slots still hold values in the log file, but this loop used none of them.
     replay::ReadNextLoop();
     devices::registry::UpdateAllReports();
     CHECK(camera.GetResults().empty());
-    CHECK(camera.GetPoseEstimates().empty());
     CHECK_FALSE(IsCameraFieldMissing(CAMERA_NAME));
-  }
-  std::filesystem::remove(filePath);
-}
-
-TEST_CASE("Replay works out poses again with the current mount position", "[ICCamera]") {
-  const std::string filePath = MakeTempPath("ICCameraTestRetune.wpilog");
-  constexpr std::string_view CAMERA_NAME = "ICCameraTestRetune";
-  {
-    CameraLogWriter log{filePath, CAMERA_NAME};
-    log.AppendLoop({MakeSingleTagResult(1)}, {100.0});
-    log.Flush();
-  }
-
-  {
-    ScopedReplay replaying{filePath};
-    const Transform3d movedMount{1_m, 0_m, 0_m, wpi::math::Rotation3d{}};
-    devices::ICCamera camera{CAMERA_NAME, movedMount, MakeTagMap()};
-    REQUIRE(camera.GetPoseEstimates().size() == 1);
-    CHECK_THAT(camera.GetPoseEstimates()[0].estimatedPose.X().value(), WithinAbs(2, 1e-9));
   }
   std::filesystem::remove(filePath);
 }
@@ -379,7 +207,7 @@ TEST_CASE("Replay reports results from another photonlib version as missing", "[
 
   {
     ScopedReplay replaying{filePath};
-    devices::ICCamera camera{CAMERA_NAME, Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, Transform3d{}};
     CHECK(camera.GetResults().empty());
     REQUIRE(replay::GetMissingFields().size() == 1);
     CHECK(replay::GetMissingFields()[0] == MakeReportPath(CAMERA_NAME) + "results/0");
@@ -400,7 +228,7 @@ TEST_CASE("A camera reports the field as missing from a log file without it", "[
 
   {
     ScopedReplay replaying{filePath};
-    devices::ICCamera camera{"ICCameraTestMissing", Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{"ICCameraTestMissing", Transform3d{}};
     CHECK(camera.GetResults().empty());
     CHECK_FALSE(camera.IsConnected());
     CHECK(replay::GetMissingFields().size() == 2);
@@ -414,13 +242,11 @@ TEST_CASE("A camera replays what it logged", "[ICCamera]") {
   const std::string filePath = MakeTempPath("ICCameraTestRoundTrip.wpilog");
   constexpr std::string_view CAMERA_NAME = "ICCameraTestRoundTrip";
   std::vector<std::vector<photon::PhotonPipelineResult>> liveResults;
-  std::vector<std::vector<photon::EstimatedRobotPose>> liveEstimates;
   {
     TelemetryLogFile log{filePath};
     log.StartLoop();
-    devices::ICCamera camera{CAMERA_NAME, Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, Transform3d{}};
     liveResults.push_back(camera.GetResults());
-    liveEstimates.push_back(camera.GetPoseEstimates());
 
     auto runLoop = [&](const std::vector<photon::PhotonPipelineResult>& frames) {
       log.StartLoop();
@@ -430,7 +256,6 @@ TEST_CASE("A camera replays what it logged", "[ICCamera]") {
       devices::registry::UpdateAllReports();
       devices::registry::UpdateAllLogs();
       liveResults.push_back(camera.GetResults());
-      liveEstimates.push_back(camera.GetPoseEstimates());
     };
     runLoop({});
     runLoop({MakeSingleTagResult(1)});
@@ -448,7 +273,7 @@ TEST_CASE("A camera replays what it logged", "[ICCamera]") {
 
   {
     ScopedReplay replaying{filePath};
-    devices::ICCamera camera{CAMERA_NAME, Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, Transform3d{}};
     for (size_t loop = 0; loop < liveResults.size(); loop++) {
       INFO("loop " << loop);
       REQUIRE(camera.GetResults().size() == liveResults[loop].size());
@@ -457,12 +282,8 @@ TEST_CASE("A camera replays what it logged", "[ICCamera]") {
         CHECK(replayed.metadata == liveResults[loop][i].metadata);
         CHECK(replayed.targets == liveResults[loop][i].targets);
         CHECK(replayed.multitagResult == liveResults[loop][i].multitagResult);
-      }
-      REQUIRE(camera.GetPoseEstimates().size() == liveEstimates[loop].size());
-      for (size_t i = 0; i < liveEstimates[loop].size(); i++) {
-        CHECK(camera.GetPoseEstimates()[i].estimatedPose == liveEstimates[loop][i].estimatedPose);
-        CHECK_THAT(camera.GetPoseEstimates()[i].timestamp.value(),
-          WithinAbs(liveEstimates[loop][i].timestamp.value(), 1e-6));
+        CHECK_THAT(replayed.GetTimestamp().value(),
+          WithinAbs(liveResults[loop][i].GetTimestamp().value(), 1e-6));
       }
       replay::ReadNextLoop();
       devices::registry::UpdateAllReports();
@@ -479,7 +300,7 @@ TEST_CASE("A camera blanks the slots it stops using", "[ICCamera]") {
   {
     TelemetryLogFile log{filePath};
     log.StartLoop();
-    devices::ICCamera camera{CAMERA_NAME, Transform3d{}, MakeTagMap()};
+    devices::ICCamera camera{CAMERA_NAME, Transform3d{}};
 
     log.StartLoop();
     camera.GetCamSim()->SubmitProcessedFrame(MakeSingleTagResult(1));
@@ -523,8 +344,8 @@ TEST_CASE("A camera blanks the slots it stops using", "[ICCamera]") {
 }
 
 TEST_CASE("Two cameras can publish the same schemas", "[ICCamera]") {
-  devices::ICCamera first{"ICCameraTestFirst", Transform3d{}, MakeTagMap()};
-  devices::ICCamera second{"ICCameraTestSecond", Transform3d{}, MakeTagMap()};
+  devices::ICCamera first{"ICCameraTestFirst", Transform3d{}};
+  devices::ICCamera second{"ICCameraTestSecond", Transform3d{}};
   CHECK(second.GetResults().empty());
 }
 
