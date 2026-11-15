@@ -26,12 +26,10 @@ class SubVision : public wpi::cmd::SubsystemBase {
   void SimulationPeriodic() override;
 
   // Works out a robot pose from each of this loop's camera results that can see tags, keyed by
-  // camera name. A result with no tags gives no pose, so a camera can have fewer poses than
-  // results.
+  // camera name. Results with no tags gives no pose.
   std::map<std::string, std::vector<photon::EstimatedRobotPose>> CalculatePoseEstimates();
 
-  // Works out a robot pose from each of this loop's results for one camera, using the camera's
-  // mount position and this subsystem's tag map.
+  // Works out a robot pose from each of this loop's results for one camera.
   std::vector<photon::EstimatedRobotPose> CalculatePoseEstimates(const devices::ICCamera& cam);
 
   std::optional<wpi::units::meter_t> GetAvgDistanceFromCamera(
@@ -53,7 +51,7 @@ class SubVision : public wpi::cmd::SubsystemBase {
   std::vector<devices::ICCamera*> _camList{&_cam};
 
   // One estimator is shared by every camera. It is pointed at each camera's mount position just
-  // before use, so a camera's position only needs to be stored in the camera.
+  // before use.
   photon::PhotonPoseEstimator _poseEstimator{_tagMap, wpi::math::Transform3d{}};
 
   photon::VisionSystemSim _visionSim{"VisionSim"};

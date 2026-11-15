@@ -24,9 +24,10 @@ struct CameraReport {
   // Logs every field into the table. Each result goes in its own results/<slot> entry, and the
   // length of receiveTimestamps says how many slots this loop used.
   void LogTo(wpi::telemetry::TelemetryTable& table) const;
-  // Logs a blank result into a slot, so a person reading the log can see the slot is no longer in
-  // use. Replay never reads it, because it goes by the length of receiveTimestamps.
+
+  // Logs a blank result into a slot, used to explicitly overwirte old results.
   static void LogBlankSlot(wpi::telemetry::TelemetryTable& table, size_t slot);
+  
   // Builds a report from what the device at logPath recorded on the current replayed loop.
   // A result logged by a different version of photonlib can't be decoded, so it is left out and
   // reported as a missing field.

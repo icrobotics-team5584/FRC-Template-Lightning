@@ -102,6 +102,7 @@ void ICCamera::ReplayReport() {
 void ICCamera::UpdateLogs() {
   _telemetryTable.Log("report", _report);
 
+  // Log blank slots for any result slot that was used last loop but not this loop.
   wpi::telemetry::TelemetryTable& reportTable = _telemetryTable.GetTable("report");
   for (size_t slot = _report.results.size(); slot < _slotsUsedLastLoop; slot++) {
     CameraReport::LogBlankSlot(reportTable, slot);
