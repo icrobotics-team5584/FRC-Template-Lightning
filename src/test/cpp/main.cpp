@@ -1,7 +1,7 @@
-#include <photon/PhotonCamera.h>
 #include <wpi/hal/HAL.h>
 
 #include <catch2/catch_session.hpp>
+#include <photon/PhotonCamera.h>
 #include <string_view>
 
 namespace {
