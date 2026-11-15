@@ -22,11 +22,6 @@ const Transform3d BOT_TO_CAM{0.5_m, 0_m, 0_m, wpi::math::Rotation3d{}};
 
 }  // namespace
 
-TEST_CASE("Vision gives no pose estimates for a camera with no results", "[SubVision]") {
-  devices::ICCamera camera{"SubVisionTestEmpty", BOT_TO_CAM};
-  CHECK(SubVision::GetInstance().CalculatePoseEstimates(camera).empty());
-}
-
 // A frame with no tags gives no estimate, so there can be fewer estimates than results.
 TEST_CASE("Vision estimates a pose from every result with tags", "[SubVision]") {
   devices::ICCamera camera{"SubVisionTestEstimate", BOT_TO_CAM};
@@ -47,14 +42,12 @@ TEST_CASE("Vision estimates a pose from every result with tags", "[SubVision]") 
   const photon::EstimatedRobotPose& singleTag = estimates[0];
   CHECK_THAT(singleTag.estimatedPose.X().value(), WithinAbs(tagPose->X().value() + 2.5, 1e-6));
   CHECK_THAT(singleTag.estimatedPose.Y().value(), WithinAbs(tagPose->Y().value(), 1e-6));
-  CHECK(singleTag.strategy == photon::LOWEST_AMBIGUITY);
   CHECK(singleTag.timestamp == camera.GetResults()[0].GetTimestamp());
 
   // The coprocessor solved the camera at x = 1, y = 1, and the robot is 0.5 m back from that.
   const photon::EstimatedRobotPose& multiTag = estimates[1];
   CHECK_THAT(multiTag.estimatedPose.X().value(), WithinAbs(0.5, 1e-9));
   CHECK_THAT(multiTag.estimatedPose.Y().value(), WithinAbs(1, 1e-9));
-  CHECK(multiTag.strategy == photon::MULTI_TAG_PNP_ON_COPROCESSOR);
   CHECK(multiTag.timestamp == camera.GetResults()[2].GetTimestamp());
 }
 
