@@ -27,7 +27,7 @@ struct CameraReport {
 
   // Logs a blank result into a slot, used to explicitly overwirte old results.
   static void LogBlankSlot(wpi::telemetry::TelemetryTable& table, size_t slot);
-  
+
   // Builds a report from what the device at logPath recorded on the current replayed loop.
   // A result logged by a different version of photonlib can't be decoded, so it is left out and
   // reported as a missing field.
