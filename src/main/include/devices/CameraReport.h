@@ -25,7 +25,7 @@ struct CameraReport {
   // length of receiveTimestamps says how many slots this loop used.
   void LogTo(wpi::telemetry::TelemetryTable& table) const;
 
-  // Logs a blank result into a slot, used to explicitly overwirte old results.
+  // Logs a blank result into a slot, used to explicitly overwrite old results.
   static void LogBlankSlot(wpi::telemetry::TelemetryTable& table, size_t slot);
 
   // Builds a report from what the device at logPath recorded on the current replayed loop.
