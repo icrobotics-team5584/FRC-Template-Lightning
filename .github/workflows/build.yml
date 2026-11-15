@@ -34,7 +34,9 @@ jobs:
     - name: Record and replay a log
       # ciBuild already installed the desktop robot program.
       run: |
-        mkdir -p build/replay-check
+        mkdir -p build/replay-check/src/main
+        # The robot reads files such as the tag map from the deploy folder, under the folder it runs in.
+        cp -r src/main/deploy build/replay-check/src/main/
         cd build/replay-check
         # timeout exits 124 when it stops the robot. Anything else means the robot crashed.
         status=0

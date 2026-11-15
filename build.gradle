@@ -165,6 +165,17 @@ model {
     }
 }
 
+// Copy the deploy folder to the tests folder before running tests.
+tasks.withType(RunTestExecutable).configureEach { task ->
+    inputs.dir('src/main/deploy')
+    doFirst {
+        copy {
+            from 'src/main/deploy'
+            into new File(task.outputDir, 'src/main/deploy')
+        }
+    }
+}
+
 // Replays a log file through the robot code: ./gradlew replay -Plog=<path>
 def desktopPlatform = wpi.platforms.desktop
 def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')

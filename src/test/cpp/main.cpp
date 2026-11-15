@@ -1,6 +1,7 @@
 #include <wpi/hal/HAL.h>
 
 #include <catch2/catch_session.hpp>
+#include <photon/PhotonCamera.h>
 #include <string_view>
 
 namespace {
@@ -23,5 +24,8 @@ int main(int argc, char** argv) {
   if (!IsCatchListCommand(argc, argv)) {
     HAL_Initialize();
   }
+  // Tests never have a PhotonVision coprocessor, so the camera version check
+  // would only print "camera not found" warnings.
+  photon::PhotonCamera::SetVersionCheckEnabled(false);
   return Catch::Session().run(argc, argv);
 }

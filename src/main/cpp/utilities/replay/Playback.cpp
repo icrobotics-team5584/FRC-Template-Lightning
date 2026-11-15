@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -150,7 +151,11 @@ void Playback::ReadNextLoop() {
     }
     if (std::optional<std::vector<double>> values = DecodeNumberArray(record, entry.type)) {
       _numberArrays[entry.path] = std::move(*values);
+      continue;
     }
+    // Everything else is kept as bytes, for whoever knows how to decode its type.
+    const std::span<const uint8_t> bytes = record.GetRaw();
+    _raws[entry.path] = RawValue{std::vector<uint8_t>(bytes.begin(), bytes.end()), entry.type};
   }
 
   // No timestamp left means no loop left.
@@ -170,6 +175,11 @@ std::optional<std::string> Playback::GetString(std::string_view path) const {
 std::optional<std::vector<double>> Playback::GetNumberArray(std::string_view path) const {
   const auto found = _numberArrays.find(std::string(path));
   return found == _numberArrays.end() ? std::nullopt : std::optional{found->second};
+}
+
+std::optional<RawValue> Playback::GetRaw(std::string_view path) const {
+  const auto found = _raws.find(std::string(path));
+  return found == _raws.end() ? std::nullopt : std::optional{found->second};
 }
 
 }  // namespace replay

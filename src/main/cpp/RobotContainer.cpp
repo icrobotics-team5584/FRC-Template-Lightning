@@ -4,6 +4,7 @@
 #include "subsystems/SubDrivebase.h"
 #include "subsystems/SubElevator.h"
 #include "subsystems/SubShooter.h"
+#include "subsystems/SubVision.h"
 
 #include <wpi/commands2/Commands.hpp>
 #include <wpi/commands2/button/Trigger.hpp>
@@ -12,6 +13,7 @@
 RobotContainer::RobotContainer() {
   SubDrivebase::GetInstance().SetDefaultCommand(
     SubDrivebase::GetInstance().JoystickDrive(_driverController, true));
+  SubVision::GetInstance();
   ConfigureBindings();
 }
 

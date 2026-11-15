@@ -1,10 +1,4 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #pragma once
-
-#include "utilities/ICCamera.h"
 
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/fields/Field.hpp>
@@ -18,6 +12,8 @@
 #include <photon/PhotonPoseEstimator.h>
 #include <photon/simulation/VisionSystemSim.h>
 
+#include "devices/ICCamera.h"
+
 class SubVision : public wpi::cmd::SubsystemBase {
  public:
   SubVision();
@@ -28,9 +24,14 @@ class SubVision : public wpi::cmd::SubsystemBase {
 
   void Periodic() override;
   void SimulationPeriodic() override;
-  void UpdateVision();
 
-  std::map<std::string, std::optional<photon::EstimatedRobotPose>> GetPose();
+  // Works out a robot pose from each of this loop's camera results that can see tags, keyed by
+  // camera name. Results with no tags gives no pose.
+  std::map<std::string, std::vector<photon::EstimatedRobotPose>> CalculatePoseEstimates();
+
+  // Works out a robot pose from each of this loop's results for one camera.
+  std::vector<photon::EstimatedRobotPose> CalculatePoseEstimates(const devices::ICCamera& cam);
+
   std::optional<wpi::units::meter_t> GetAvgDistanceFromCamera(
     const photon::EstimatedRobotPose& est);
   std::optional<int> GetClosestTag(wpi::math::Pose2d currentPose);
@@ -45,9 +46,13 @@ class SubVision : public wpi::cmd::SubsystemBase {
   std::string _tagMapFilePath = wpi::filesystem::GetDeployDirectory() + "/2026-rebuilt.json";
   wpi::fields::Field _tagMap{_tagMapFilePath};
 
-  std::vector<ICCamera*> _camList{
-    // Add ICCamera objects here
-  };
+  // Create cameras
+  devices::ICCamera _cam{"cameraName", wpi::math::Transform3d{}};
+  std::vector<devices::ICCamera*> _camList{&_cam};
+
+  // One estimator is shared by every camera. It is pointed at each camera's mount position just
+  // before use.
+  photon::PhotonPoseEstimator _poseEstimator{_tagMap, wpi::math::Transform3d{}};
 
   photon::VisionSystemSim _visionSim{"VisionSim"};
 
