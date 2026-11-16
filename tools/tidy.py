@@ -64,7 +64,8 @@ def find_clang_tidy() -> tuple[Path, Path]:
         )
         sys.exit(SETUP_FAILED)
     data = Path(clang_tidy.__file__).parent / "data"
-    program = next(data.glob("bin/clang-tidy*"))
+    # Names the program exactly, because bin also holds scripts such as clang-tidy-diff.py.
+    program = data / "bin" / ("clang-tidy.exe" if platform.system() == "Windows" else "clang-tidy")
     builtin_headers = next(data.glob("lib/clang/*/include"))
     return program, builtin_headers
 
