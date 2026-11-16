@@ -26,7 +26,7 @@ void ICDigitalInput::UpdateReport() {
 }
 
 void ICDigitalInput::ReplayReport() {
-  _report = DigitalInputReport::ReplayFrom(_logPath);
+  _report = logging::ReplayFrom<DigitalInputReport>(_logPath + "/report");
 }
 
 void ICDigitalInput::UpdateLogs() {

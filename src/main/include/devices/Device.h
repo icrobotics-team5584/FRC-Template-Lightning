@@ -2,6 +2,8 @@
 // and removes itself at destruction. Log paths must be unique.
 #pragma once
 
+#include "utilities/logging/ReportFields.h"
+
 #include <wpi/units/time.hpp>
 
 #include <span>
@@ -18,6 +20,10 @@ class BaseStatusSignal;
 }
 
 namespace devices {
+
+// Lets telemetry log any report or other struct in devices that lists its fields with
+// ForEachField, eg _telemetryTable.Log("report", _report).
+using logging::LogTo;
 
 // The longest a device constructor waits for its config to land, and again for fresh readings. A
 // device that isn't answering holds up startup for up to twice this, then the robot carries on
