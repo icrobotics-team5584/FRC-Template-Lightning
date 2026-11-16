@@ -1,5 +1,5 @@
-// The values a motor reports every loop. A device reads hardware into one of
-// these once each loop, so we only get one, known sensed value per robot loop.
+// The values every motor reports every loop. ICTalonFX and ICSpark each add their own fields on
+// top.
 //
 // Reports are values coming from a motor controller into the main robot code.
 // See MotorIntent for values going from the main robot code to motor controllers.

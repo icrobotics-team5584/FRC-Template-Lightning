@@ -12,9 +12,29 @@
 
 #include "devices/ConfigWriter.h"
 #include "devices/Device.h"
-#include "devices/Pigeon2Report.h"
 
 namespace devices {
+
+// The values a Pigeon2 gyro reports every loop.
+struct Pigeon2Report {
+  bool isResponding{false};
+  // The yaw the gyro sent, before any offset. Counter-clockwise positive. It keeps
+  // counting past a full turn instead of wrapping.
+  wpi::units::degree_t rawYaw{0};
+  wpi::units::degree_t rawPitch{0};
+  wpi::units::degree_t rawRoll{0};
+  // Every active fault, packed into one number. Phoenix's GetFault_* signals decode the bits.
+  int faultField{0};
+
+  // Lists every field with its name in the log file. See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) {
+    run("isResponding", report.isResponding);
+    run("rawYaw", report.rawYaw);
+    run("rawPitch", report.rawPitch);
+    run("rawRoll", report.rawRoll);
+    run("faultField", report.faultField);
+  }
+};
 
 class ICPigeon2 : public Device {
  public:

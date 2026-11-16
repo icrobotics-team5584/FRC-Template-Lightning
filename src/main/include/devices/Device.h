@@ -1,5 +1,8 @@
 // Base of every device. Self-registers to the device registry at construction
 // and removes itself at destruction. Log paths must be unique.
+//
+// Each device keeps a report: a struct of the values it read from hardware this loop. It reads the
+// hardware once per loop, so all the robot code sees the same value for the whole loop.
 #pragma once
 
 #include "utilities/logging/ReportFields.h"

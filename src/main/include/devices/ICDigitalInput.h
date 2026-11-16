@@ -6,9 +6,17 @@
 #include <string_view>
 
 #include "devices/Device.h"
-#include "devices/DigitalInputReport.h"
 
 namespace devices {
+
+// The values a digital input reports every loop.
+struct DigitalInputReport {
+  // The level on the wire: true is high, false is low.
+  bool value{false};
+
+  // Lists every field with its name in the log file. See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) { run("value", report.value); }
+};
 
 class ICDigitalInput : public Device {
  public:

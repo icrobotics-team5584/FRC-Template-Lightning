@@ -7,14 +7,23 @@
 #include <optional>
 #include <photon/PhotonCamera.h>
 #include <photon/simulation/PhotonCameraSim.h>
+#include <photon/targeting/PhotonPipelineResult.h>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "devices/CameraReport.h"
 #include "devices/Device.h"
 
 namespace devices {
+
+// The values a PhotonVision camera reports every loop. A camera sends frames at its own rate,
+// so a loop can hold no results, one or several.
+struct CameraReport {
+  // True while the coprocessor is sending heartbeats for this camera.
+  bool isConnected{false};
+  // Every result that arrived since the last loop, oldest first.
+  std::vector<photon::PhotonPipelineResult> results;
+};
 
 class ICCamera : public Device {
  public:
