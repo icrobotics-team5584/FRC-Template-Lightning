@@ -1,6 +1,11 @@
 // Base of every device. Self-registers to the device registry at construction
 // and removes itself at destruction. Log paths must be unique.
+//
+// Each device keeps a report: a struct of the values it read from hardware this loop. It reads the
+// hardware once per loop, so all the robot code sees the same value for the whole loop.
 #pragma once
+
+#include "utilities/logging/ReportFields.h"
 
 #include <wpi/units/time.hpp>
 
@@ -9,15 +14,15 @@
 #include <string_view>
 #include <vector>
 
-namespace wpi::telemetry {
-class TelemetryTable;
-}
-
 namespace ctre::phoenix6 {
 class BaseStatusSignal;
 }
 
 namespace devices {
+
+// Lets telemetry log any report or other struct in devices that lists its fields with
+// ForEachField, eg _telemetryTable.Log("report", _report).
+using logging::LogTo;
 
 // The longest a device constructor waits for its config to land, and again for fresh readings. A
 // device that isn't answering holds up startup for up to twice this, then the robot carries on
@@ -47,16 +52,18 @@ class Device {
   std::string_view GetLogPath() const { return _logPath; }
 
  protected:
-  // Fills the report for the first time and logs it, so getters work as soon as the constructor
+  // Updates the report for the first time and logs it, so getters work as soon as the constructor
   // returns. Call last in the device's constructor, once its config has landed and its readings
   // are fresh. Under replay, the report comes from loop 0 of the input log file.
-  void FillFirstReport();
+  void UpdateFirstReport();
 
   std::string _logPath;
   std::string _deviceType;
   wpi::telemetry::TelemetryTable& _telemetryTable;
 
  private:
+  // Updates the report from hardware, or replays it from the input log file under replay.
+  void UpdateOrReplayReport();
   virtual void UpdateReport() = 0;
   virtual void ReplayReport() = 0;
   virtual void ApplyTunes() {}

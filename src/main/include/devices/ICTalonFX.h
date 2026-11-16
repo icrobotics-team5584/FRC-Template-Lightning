@@ -1,19 +1,47 @@
 // The CTRE motor behind the devices::ICMotor interface.
 #pragma once
 
+#include <wpi/units/current.hpp>
+
 #include <array>
 #include <concepts>
 #include <ctre/phoenix6/TalonFX.hpp>
 #include <span>
+#include <string>
 #include <string_view>
 
 #include "devices/ConfigTunables.h"
 #include "devices/ConfigWriter.h"
 #include "devices/ICMotor.h"
+#include "devices/MotorReport.h"
 #include "devices/TalonFXIntent.h"
-#include "devices/TalonFXReport.h"
 
 namespace devices {
+
+// What a TalonFX reports every loop, on top of the common MotorReport.
+struct TalonFXReport {
+  MotorReport common{};
+  wpi::units::ampere_t supplyCurrent{0};
+  // The exact Phoenix control mode, eg, "MotionMagicVoltage".
+  std::string phoenixControlMode{};
+  // In the units of the running control mode, eg, turns for position, turns per second for
+  // velocity.
+  double closedLoopReference{0};
+  double closedLoopError{0};
+  // Every active fault, packed into one number. Phoenix's GetFault_* signals decode the bits.
+  int faultField{0};
+
+  // Lists every field with its name in the log file, starting with the common motor fields.
+  // See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) {
+    MotorReport::ForEachField(report.common, run);
+    run("supplyCurrent", report.supplyCurrent);
+    run("phoenixControlMode", report.phoenixControlMode);
+    run("closedLoopReference", report.closedLoopReference);
+    run("closedLoopError", report.closedLoopError);
+    run("faultField", report.faultField);
+  }
+};
 
 class ICTalonFX : public ICMotor {
  public:

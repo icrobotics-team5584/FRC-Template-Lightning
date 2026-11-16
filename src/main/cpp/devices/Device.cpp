@@ -16,15 +16,18 @@ Device::Device(std::string_view logPath, std::string_view deviceType)
   _telemetryTable.Log("deviceType", _deviceType);
 }
 
-void Device::FillFirstReport() {
-  if (replay::IsActive()) {
-    if (!replay::IsFinished()) {
-      ReplayReport();
-    }
-  } else {
-    UpdateReport();
-  }
+void Device::UpdateFirstReport() {
+  UpdateOrReplayReport();
   UpdateLogs();
+}
+
+void Device::UpdateOrReplayReport() {
+  if (!replay::IsActive()) {
+    UpdateReport();
+  } else if (!replay::IsFinished()) {
+    // Once the input log file runs out, the report keeps its last replayed values.
+    ReplayReport();
+  }
 }
 
 Device::~Device() {

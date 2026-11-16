@@ -12,10 +12,27 @@
 #include "devices/ConfigWriter.h"
 #include "devices/ICMotor.h"
 #include "devices/ICSparkConfig.h"
+#include "devices/MotorReport.h"
 #include "devices/SparkIntent.h"
-#include "devices/SparkReport.h"
 
 namespace devices {
+
+// What a SPARK reports every loop, on top of the common MotorReport.
+struct SparkReport {
+  MotorReport common{};
+  // Every active fault and warning, packed into one number each.
+  // rev::spark::SparkBase::Faults(int) and Warnings(int) decode the bits.
+  int faults{0};
+  int warnings{0};
+
+  // Lists every field with its name in the log file, starting with the common motor fields.
+  // See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) {
+    MotorReport::ForEachField(report.common, run);
+    run("faults", report.faults);
+    run("warnings", report.warnings);
+  }
+};
 
 class ICSpark : public ICMotor {
  public:

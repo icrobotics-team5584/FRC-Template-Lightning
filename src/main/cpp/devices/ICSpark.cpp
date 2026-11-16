@@ -106,7 +106,7 @@ ICSpark::ICSpark(std::string_view logPath, std::string_view deviceType, wpi::CAN
       std::this_thread::sleep_for(std::chrono::milliseconds{5});
     }
   }
-  FillFirstReport();
+  UpdateFirstReport();
 }
 
 ICSparkMax::ICSparkMax(std::string_view logPath, wpi::CANPort canPort, int canId,
@@ -172,7 +172,7 @@ void ICSpark::UpdateReport() {
 }
 
 void ICSpark::ReplayReport() {
-  _report = SparkReport::ReplayFrom(_logPath);
+  _report = logging::ReplayFrom<SparkReport>(_logPath + "/report");
 }
 
 void ICSpark::UpdateLogs() {

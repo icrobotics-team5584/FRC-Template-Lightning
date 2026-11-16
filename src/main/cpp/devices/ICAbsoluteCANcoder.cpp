@@ -29,7 +29,7 @@ ICAbsoluteCANcoder::ICAbsoluteCANcoder(std::string_view logPath, wpi::CANPort ca
     _configWriter.WaitUntilLanded(STARTUP_WAIT);
     ctre::phoenix6::BaseStatusSignal::WaitForAll(STARTUP_WAIT, _signals);
   }
-  FillFirstReport();
+  UpdateFirstReport();
 }
 
 ICAbsoluteCANcoder::~ICAbsoluteCANcoder() {
@@ -82,7 +82,7 @@ void ICAbsoluteCANcoder::UpdateReport() {
 }
 
 void ICAbsoluteCANcoder::ReplayReport() {
-  _report = CANcoderReport::ReplayFrom(_logPath);
+  _report = logging::ReplayFrom<CANcoderReport>(_logPath + "/report");
 }
 
 void ICAbsoluteCANcoder::UpdateLogs() {

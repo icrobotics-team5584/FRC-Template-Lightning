@@ -20,7 +20,7 @@ ICPowerDistribution::ICPowerDistribution(std::string_view logPath, wpi::CANPort 
   _telemetryTable.Log("canPort", static_cast<int>(_canPort));
   _telemetryTable.Log("canId", _canId);
   _telemetryTable.Log("moduleType", static_cast<int>(moduleType));
-  FillFirstReport();
+  UpdateFirstReport();
 }
 
 ICPowerDistribution::~ICPowerDistribution() {
@@ -79,7 +79,7 @@ void ICPowerDistribution::UpdateReport() {
 }
 
 void ICPowerDistribution::ReplayReport() {
-  _report = PowerDistributionReport::ReplayFrom(_logPath);
+  _report = logging::ReplayFrom<PowerDistributionReport>(_logPath + "/report");
 }
 
 void ICPowerDistribution::UpdateLogs() {

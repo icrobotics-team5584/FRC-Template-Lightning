@@ -101,7 +101,7 @@ ICTalonFX::ICTalonFX(std::string_view logPath, wpi::CANPort canPort, int canId,
     _configWriter.WaitUntilLanded(STARTUP_WAIT);
     ctre::phoenix6::BaseStatusSignal::WaitForAll(STARTUP_WAIT, _signals);
   }
-  FillFirstReport();
+  UpdateFirstReport();
 }
 
 ICTalonFX::~ICTalonFX() {
@@ -141,7 +141,7 @@ void ICTalonFX::UpdateReport() {
 }
 
 void ICTalonFX::ReplayReport() {
-  _report = TalonFXReport::ReplayFrom(_logPath);
+  _report = logging::ReplayFrom<TalonFXReport>(_logPath + "/report");
 }
 
 void ICTalonFX::UpdateLogs() {
