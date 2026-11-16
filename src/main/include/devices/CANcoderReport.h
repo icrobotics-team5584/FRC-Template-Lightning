@@ -7,11 +7,6 @@
 #include <wpi/units/voltage.hpp>
 
 #include <string>
-#include <string_view>
-
-namespace wpi::telemetry {
-class TelemetryTable;
-}
 
 namespace devices {
 
@@ -26,10 +21,15 @@ struct CANcoderReport {
   int faultField{0};
   wpi::units::volt_t supplyVoltage{0};
 
-  // Logs every field into the table
-  void LogTo(wpi::telemetry::TelemetryTable& table) const;
-  // Builds a report from what the device at logPath recorded on the current replayed loop.
-  static CANcoderReport ReplayFrom(std::string_view logPath);
+  // Lists every field with its name in the log file. See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) {
+    run("isResponding", report.isResponding);
+    run("absolutePosition", report.absolutePosition);
+    run("velocity", report.velocity);
+    run("magnetHealth", report.magnetHealth);
+    run("faultField", report.faultField);
+    run("supplyVoltage", report.supplyVoltage);
+  }
 };
 
 }  // namespace devices

@@ -82,7 +82,7 @@ void ICAbsoluteCANcoder::UpdateReport() {
 }
 
 void ICAbsoluteCANcoder::ReplayReport() {
-  _report = CANcoderReport::ReplayFrom(_logPath);
+  _report = logging::ReplayFrom<CANcoderReport>(_logPath + "/report");
 }
 
 void ICAbsoluteCANcoder::UpdateLogs() {

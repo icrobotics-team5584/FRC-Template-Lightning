@@ -4,12 +4,6 @@
 
 #include <wpi/units/angle.hpp>
 
-#include <string_view>
-
-namespace wpi::telemetry {
-class TelemetryTable;
-}
-
 namespace devices {
 
 struct Pigeon2Report {
@@ -22,10 +16,14 @@ struct Pigeon2Report {
   // Every active fault, packed into one number. Phoenix's GetFault_* signals decode the bits.
   int faultField{0};
 
-  // Logs every field into the table
-  void LogTo(wpi::telemetry::TelemetryTable& table) const;
-  // Builds a report from what the device at logPath recorded on the current replayed loop.
-  static Pigeon2Report ReplayFrom(std::string_view logPath);
+  // Lists every field with its name in the log file. See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) {
+    run("isResponding", report.isResponding);
+    run("rawYaw", report.rawYaw);
+    run("rawPitch", report.rawPitch);
+    run("rawRoll", report.rawRoll);
+    run("faultField", report.faultField);
+  }
 };
 
 }  // namespace devices

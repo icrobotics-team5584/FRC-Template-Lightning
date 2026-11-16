@@ -79,7 +79,7 @@ void ICPowerDistribution::UpdateReport() {
 }
 
 void ICPowerDistribution::ReplayReport() {
-  _report = PowerDistributionReport::ReplayFrom(_logPath);
+  _report = logging::ReplayFrom<PowerDistributionReport>(_logPath + "/report");
 }
 
 void ICPowerDistribution::UpdateLogs() {

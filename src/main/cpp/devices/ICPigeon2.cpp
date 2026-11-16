@@ -76,7 +76,7 @@ void ICPigeon2::UpdateReport() {
 }
 
 void ICPigeon2::ReplayReport() {
-  _report = Pigeon2Report::ReplayFrom(_logPath);
+  _report = logging::ReplayFrom<Pigeon2Report>(_logPath + "/report");
   _yawOffset = _pendingYawOffset;
 }
 

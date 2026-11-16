@@ -6,11 +6,6 @@
 #include <wpi/units/voltage.hpp>
 
 #include <array>
-#include <string_view>
-
-namespace wpi::telemetry {
-class TelemetryTable;
-}
 
 namespace devices {
 
@@ -39,10 +34,23 @@ struct PowerDistributionReport {
   bool stickyFirmwareFault{false};
   bool stickyHasReset{false};
 
-  // Logs every field into the table
-  void LogTo(wpi::telemetry::TelemetryTable& table) const;
-  // Builds a report from what the device at logPath recorded on the current replayed loop.
-  static PowerDistributionReport ReplayFrom(std::string_view logPath);
+  // Lists every field with its name in the log file. See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) {
+    run("voltage", report.voltage);
+    run("totalCurrent", report.totalCurrent);
+    run("channelCurrents", report.channelCurrents);
+    run("channelBreakerFaults", report.channelBreakerFaults);
+    run("brownoutFault", report.brownoutFault);
+    run("canWarningFault", report.canWarningFault);
+    run("hardwareFault", report.hardwareFault);
+    run("stickyChannelBreakerFaults", report.stickyChannelBreakerFaults);
+    run("stickyBrownoutFault", report.stickyBrownoutFault);
+    run("stickyCanWarningFault", report.stickyCanWarningFault);
+    run("stickyCanBusOffFault", report.stickyCanBusOffFault);
+    run("stickyHardwareFault", report.stickyHardwareFault);
+    run("stickyFirmwareFault", report.stickyFirmwareFault);
+    run("stickyHasReset", report.stickyHasReset);
+  }
 };
 
 }  // namespace devices
