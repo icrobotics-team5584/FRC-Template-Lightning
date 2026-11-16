@@ -1,6 +1,6 @@
 #include "utilities/DriverStation.h"
 
-#include "utilities/replay/Replay.h"
+#include "utilities/logging/ReportFields.h"
 
 #include <wpi/hal/DriverStation.h>
 #include <wpi/hal/DriverStationTypes.h>
@@ -14,7 +14,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-#include <type_traits>
 
 #include "wpi/driverstation/POVDirection.hpp"
 #include "wpi/driverstation/RobotState.hpp"
@@ -38,33 +37,17 @@ struct Report {
   // id instead, because that's what DriverStationSim takes back under replay.
   wpi::hal::AllianceStationID allianceStation{wpi::hal::AllianceStationID::UNKNOWN};
 
-  // Logs every field into the table, eg wpi::telemetry::GetTable(LOG_PATH).Log("report", report).
-  void LogTo(wpi::telemetry::TelemetryTable& table) const;
+  // Lists every field with its name in the log file. See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) {
+    run("enabled", report.enabled);
+    run("autonomous", report.autonomous);
+    run("test", report.test);
+    run("eStop", report.eStop);
+    run("fmsAttached", report.fmsAttached);
+    run("dsAttached", report.dsAttached);
+    run("allianceStation", report.allianceStation);
+  }
 };
-
-// Every field the Driver Station logs, with its name in the log file. Log and Replay both go
-// through this list, so each name is written only here.
-// runPerField is a function, called once per field with the field's name and the field.
-void ForEachLogField(auto& report, auto runPerField) {
-  runPerField("enabled", report.enabled);
-  runPerField("autonomous", report.autonomous);
-  runPerField("test", report.test);
-  runPerField("eStop", report.eStop);
-  runPerField("fmsAttached", report.fmsAttached);
-  runPerField("dsAttached", report.dsAttached);
-  runPerField("allianceStation", report.allianceStation);
-}
-
-void Report::LogTo(wpi::telemetry::TelemetryTable& table) const {
-  ForEachLogField(*this, [&](std::string_view name, const auto& value) {
-    // Telemetry can't log an enum, so it goes in as its number.
-    if constexpr (std::is_enum_v<std::decay_t<decltype(value)>>) {
-      table.Log(name, static_cast<int32_t>(value));
-    } else {
-      table.Log(name, value);
-    }
-  });
-}
 
 // The HAL's button masks are uint64_t, one bit per button.
 constexpr int MAX_JOYSTICK_BUTTONS = 64;
@@ -82,23 +65,19 @@ struct JoystickReport {
   std::array<bool, MAX_JOYSTICK_BUTTONS> buttonsAvailable{};
   std::array<bool, HAL_MAX_JOYSTICK_POVS> povsAvailable{};
 
-  void LogTo(wpi::telemetry::TelemetryTable& table) const;
+  // Lists every field with its name in the log file. See logging/ReportFields.h.
+  static void ForEachField(auto& joystick, auto run) {
+    run("axes", joystick.axes);
+    run("buttons", joystick.buttons);
+    run("povs", joystick.povs);
+    run("axesAvailable", joystick.axesAvailable);
+    run("buttonsAvailable", joystick.buttonsAvailable);
+    run("povsAvailable", joystick.povsAvailable);
+  }
 };
 
-// Lists every field a joystick logs, like ForEachLogField does for the report.
-void ForEachJoystickLogField(auto& joystick, auto runPerField) {
-  runPerField("axes", joystick.axes);
-  runPerField("buttons", joystick.buttons);
-  runPerField("povs", joystick.povs);
-  runPerField("axesAvailable", joystick.axesAvailable);
-  runPerField("buttonsAvailable", joystick.buttonsAvailable);
-  runPerField("povsAvailable", joystick.povsAvailable);
-}
-
-void JoystickReport::LogTo(wpi::telemetry::TelemetryTable& table) const {
-  ForEachJoystickLogField(
-    *this, [&](std::string_view name, const auto& values) { table.Log(name, values); });
-}
+// Lets Telemetry find the shared LogTo when it logs a report from this namespace.
+using logging::LogTo;
 
 bool IsBitSet(uint64_t mask, int bit) {
   return (mask >> bit) & 1U;
@@ -148,9 +127,7 @@ JoystickReport ReadJoystick(int port) {
 
 void ReplayJoystick(int port) {
   const std::string logPath = std::string(JOYSTICKS_LOG_PATH) + "/" + std::to_string(port);
-  JoystickReport joystick;
-  ForEachJoystickLogField(joystick,
-    [&](std::string_view name, auto& values) { replay::ReadField(logPath, name, values); });
+  const JoystickReport joystick = logging::ReplayFrom<JoystickReport>(logPath);
 
   using Sim = wpi::sim::DriverStationSim;
   for (int axis = 0; axis < HAL_MAX_JOYSTICK_AXES; axis++) {
@@ -191,10 +168,7 @@ void Log() {
 }
 
 void Replay() {
-  const std::string reportPath = std::string(LOG_PATH) + "/report";
-  Report report;
-  ForEachLogField(report,
-    [&](std::string_view name, auto& value) { replay::ReadField(reportPath, name, value); });
+  const Report report = logging::ReplayFrom<Report>(std::string(LOG_PATH) + "/report");
 
   wpi::sim::DriverStationSim::SetEnabled(report.enabled);
   wpi::sim::DriverStationSim::SetRobotMode(report.autonomous ? wpi::hal::RobotMode::AUTONOMOUS
