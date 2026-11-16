@@ -14,10 +14,6 @@
 #include <string_view>
 #include <vector>
 
-namespace wpi::telemetry {
-class TelemetryTable;
-}
-
 namespace ctre::phoenix6 {
 class BaseStatusSignal;
 }
