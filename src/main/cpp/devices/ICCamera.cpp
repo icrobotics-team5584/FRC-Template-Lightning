@@ -78,7 +78,7 @@ ICCamera::ICCamera(std::string_view cameraName, wpi::math::Transform3d botToCam)
   _telemetryTable.Log("cameraName", _camName);
   _telemetryTable.Log("botToCam", _botToCam);
   PublishResultSchemas(_logPath);
-  FillFirstReport();
+  UpdateFirstReport();
 }
 
 bool ICCamera::IsConnected() const {

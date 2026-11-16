@@ -45,19 +45,12 @@ std::vector<ctre::phoenix6::BaseStatusSignal*> MakePhoenixSignalList() {
 }
 
 void UpdateAllReports() {
-  if (replay::IsActive()) {
-    // Nothing to refresh. There is no CAN traffic under replay.
-    if (!replay::IsFinished()) {
-      for (Device* device : Devices()) {
-        device->ReplayReport();
-      }
-    }
-    return;
+  // There is no CAN traffic under replay, so there are no signals to refresh.
+  if (!replay::IsActive()) {
+    ctre::phoenix6::BaseStatusSignal::RefreshAll(MakePhoenixSignalList());
   }
-
-  ctre::phoenix6::BaseStatusSignal::RefreshAll(MakePhoenixSignalList());
   for (Device* device : Devices()) {
-    device->UpdateReport();
+    device->UpdateOrReplayReport();
   }
 }
 

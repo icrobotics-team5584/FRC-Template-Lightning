@@ -26,7 +26,7 @@ ICPigeon2::ICPigeon2(std::string_view logPath, wpi::CANPort canPort, int canId,
     _configWriter.WaitUntilLanded(STARTUP_WAIT);
     ctre::phoenix6::BaseStatusSignal::WaitForAll(STARTUP_WAIT, _signals);
   }
-  FillFirstReport();
+  UpdateFirstReport();
 }
 
 ICPigeon2::~ICPigeon2() {

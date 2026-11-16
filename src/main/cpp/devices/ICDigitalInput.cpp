@@ -10,7 +10,7 @@ namespace devices {
 ICDigitalInput::ICDigitalInput(std::string_view logPath, int channel)
   : Device(logPath, "DigitalInput"), _input(channel) {
   _telemetryTable.Log("channel", channel);
-  FillFirstReport();
+  UpdateFirstReport();
 }
 
 bool ICDigitalInput::Get() const {

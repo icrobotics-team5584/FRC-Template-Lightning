@@ -53,16 +53,18 @@ class Device {
   std::string_view GetLogPath() const { return _logPath; }
 
  protected:
-  // Fills the report for the first time and logs it, so getters work as soon as the constructor
+  // Updates the report for the first time and logs it, so getters work as soon as the constructor
   // returns. Call last in the device's constructor, once its config has landed and its readings
   // are fresh. Under replay, the report comes from loop 0 of the input log file.
-  void FillFirstReport();
+  void UpdateFirstReport();
 
   std::string _logPath;
   std::string _deviceType;
   wpi::telemetry::TelemetryTable& _telemetryTable;
 
  private:
+  // Updates the report from hardware, or replays it from the input log file under replay.
+  void UpdateOrReplayReport();
   virtual void UpdateReport() = 0;
   virtual void ReplayReport() = 0;
   virtual void ApplyTunes() {}
