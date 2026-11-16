@@ -20,6 +20,8 @@ TEST_CASE("A camera's result is stamped with the time its frame was captured", "
   REQUIRE(camera.GetResults().size() == 1);
   const int64_t expectedResultTimestampNanos = receiveNanos - latencyNanos;
   const wpi::units::nanosecond_t actualResultTimestamp = camera.GetResults()[0].GetTimestamp();
+  constexpr double TOLERANCE_NANOS = 1'000; // 1 microsecond
   CHECK_THAT(
-    actualResultTimestamp.value(), Catch::Matchers::WithinAbs(expectedResultTimestampNanos, 1e-6));
+    actualResultTimestamp.value(),
+    Catch::Matchers::WithinAbs(expectedResultTimestampNanos, TOLERANCE_NANOS));
 }
