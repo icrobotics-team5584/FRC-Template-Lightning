@@ -21,10 +21,16 @@ struct TalonFXReport {
   // Every active fault, packed into one number. Phoenix's GetFault_* signals decode the bits.
   int faultField{0};
 
-  // Logs every field into the table
-  void LogTo(wpi::telemetry::TelemetryTable& table) const;
-  // Builds a report from what the device at logPath recorded on the current replayed loop.
-  static TalonFXReport ReplayFrom(std::string_view logPath);
+  // Lists every field with its name in the log file, starting with the common motor fields.
+  // See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) {
+    MotorReport::ForEachField(report.common, run);
+    run("supplyCurrent", report.supplyCurrent);
+    run("phoenixControlMode", report.phoenixControlMode);
+    run("closedLoopReference", report.closedLoopReference);
+    run("closedLoopError", report.closedLoopError);
+    run("faultField", report.faultField);
+  }
 };
 
 }  // namespace devices

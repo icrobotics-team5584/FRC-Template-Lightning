@@ -14,12 +14,6 @@
 #include <wpi/units/temperature.hpp>
 #include <wpi/units/voltage.hpp>
 
-#include <string_view>
-
-namespace wpi::telemetry {
-class TelemetryTable;
-}
-
 namespace devices {
 
 struct MotorReport {
@@ -33,10 +27,17 @@ struct MotorReport {
   wpi::units::turn_t profilePositionTarget{0};
   wpi::units::turns_per_second_t profileVelocityTarget{0};
 
-  // Logs every field into the table
-  void LogTo(wpi::telemetry::TelemetryTable& table) const;
-  // Builds a report from what the device at logPath recorded on the current replayed loop.
-  static MotorReport ReplayFrom(std::string_view logPath);
+  // Lists every field with its name in the log file. See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) {
+    run("isResponding", report.isResponding);
+    run("position", report.position);
+    run("velocity", report.velocity);
+    run("appliedVolts", report.appliedVolts);
+    run("torqueCurrent", report.torqueCurrent);
+    run("temperature", report.temperature);
+    run("profilePositionTarget", report.profilePositionTarget);
+    run("profileVelocityTarget", report.profileVelocityTarget);
+  }
 };
 
 }  // namespace devices

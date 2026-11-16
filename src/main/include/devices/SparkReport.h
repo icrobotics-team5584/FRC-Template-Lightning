@@ -12,10 +12,13 @@ struct SparkReport {
   int faults{0};
   int warnings{0};
 
-  // Logs every field into the table
-  void LogTo(wpi::telemetry::TelemetryTable& table) const;
-  // Builds a report from what the device at logPath recorded on the current replayed loop.
-  static SparkReport ReplayFrom(std::string_view logPath);
+  // Lists every field with its name in the log file, starting with the common motor fields.
+  // See logging/ReportFields.h.
+  static void ForEachField(auto& report, auto run) {
+    MotorReport::ForEachField(report.common, run);
+    run("faults", report.faults);
+    run("warnings", report.warnings);
+  }
 };
 
 }  // namespace devices

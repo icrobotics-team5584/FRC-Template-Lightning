@@ -172,7 +172,7 @@ void ICSpark::UpdateReport() {
 }
 
 void ICSpark::ReplayReport() {
-  _report = SparkReport::ReplayFrom(_logPath);
+  _report = logging::ReplayFrom<SparkReport>(_logPath + "/report");
 }
 
 void ICSpark::UpdateLogs() {

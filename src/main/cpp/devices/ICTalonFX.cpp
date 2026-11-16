@@ -141,7 +141,7 @@ void ICTalonFX::UpdateReport() {
 }
 
 void ICTalonFX::ReplayReport() {
-  _report = TalonFXReport::ReplayFrom(_logPath);
+  _report = logging::ReplayFrom<TalonFXReport>(_logPath + "/report");
 }
 
 void ICTalonFX::UpdateLogs() {
