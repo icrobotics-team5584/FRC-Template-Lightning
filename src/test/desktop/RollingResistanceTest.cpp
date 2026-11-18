@@ -163,8 +163,8 @@ TEST_F(RollingResistanceTest, RestingAndSlowPiecesNeverGainSpeedOrReverse) {
 }
 
 TEST_F(RollingResistanceTest, InvalidResistanceLeavesNoBodiesAndLimitsRemainUsable) {
-  for (double bad : {-1.0, 101.0, std::numeric_limits<double>::quiet_NaN(),
-         std::numeric_limits<double>::infinity()}) {
+  for (double bad : {-1.0, std::numeric_limits<double>::max(),
+         std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
     SCOPED_TRACE(bad);
     PlanarBodyType type;
     type.rollingResistance = bad;
@@ -172,7 +172,7 @@ TEST_F(RollingResistanceTest, InvalidResistanceLeavesNoBodiesAndLimitsRemainUsab
   }
   EXPECT_EQ(b2World_GetCounters(detail::ArenaAccess::GetWorld(_arena)).bodyCount, 0);
   PlanarBodyType type;
-  for (double valid : {0.0, 100.0}) {
+  for (double valid : {0.0, 101.0}) {
     type.rollingResistance = valid;
     const auto piece = _arena.CreateBody(type, {});
     _arena.SetBodyVelocity(piece, {4_mps, 0_mps, 0_rad_per_s});

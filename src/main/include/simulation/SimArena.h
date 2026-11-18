@@ -59,8 +59,8 @@ class SimArena final {
   void Shutdown();
 
   // Adds four enclosing walls. Call once before creating bodies, or after Reset().
-  // Without bounds the world is open. Each span must be 0.001 to 1,000 m,
-  // with coordinates within +/-10,000 m.
+  // Without bounds the world is open. Bounds must enclose a positive area
+  // and fit Box2D's coordinate range, including the enclosing walls.
   // Throws invalid_argument for invalid bounds/material, logic_error if already configured.
   void ConfigureBounds(const FieldBounds& bounds);
   // Copies the type and creates a body at pose. Throws invalid_argument for invalid
@@ -75,8 +75,8 @@ class SimArena final {
   PlanarBodyType GetBodyType(BodyHandle handle) const;
   // Sets field-relative velocity. Grounded pieces continue rolling at the new velocity.
   // Throws for non-finite values or static elements.
-  // Limits: +/-400 m/s per linear axis, +/-1,000 rad/s yaw. The engine may
-  // further limit speed and rotation per step for collision stability.
+  // Travel speed must not exceed the world's Box2D speed limit, including diagonals.
+  // Spin must be usable by Box2D; the engine may further limit rotation per step.
   void SetBodyVelocity(BodyHandle handle, const frc::ChassisSpeeds& velocity);
 
   // Counts completed physics steps; this is not a separate simulation clock.

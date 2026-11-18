@@ -192,7 +192,7 @@ TEST_F(ArenaTest, BoundsCheckWholeRotatedFootprintAndPermitTouchingEdge) {
 TEST_F(ArenaTest, InvalidConfigurationFailsBeforeChangingWorld) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double inf = std::numeric_limits<double>::infinity();
-  for (double bad : {0.0, -1.0, nan, inf, 1e30}) {
+  for (double bad : {0.0, -1.0, nan, inf, std::numeric_limits<double>::max()}) {
     PlanarBodyType type;
     type.mass = units::kilogram_t{bad};
     EXPECT_THROW(_arena.CreateBody(type, MakePose(0)), std::invalid_argument);
@@ -204,7 +204,7 @@ TEST_F(ArenaTest, InvalidConfigurationFailsBeforeChangingWorld) {
       EXPECT_THROW(_arena.CreateBody(type, MakePose(0)), std::invalid_argument);
     }
   }
-  for (double bad : {-1.0, nan, inf, 101.0}) {
+  for (double bad : {-1.0, nan, inf, std::numeric_limits<double>::max()}) {
     PlanarBodyType type;
     type.material.friction = bad;
     EXPECT_THROW(_arena.CreateBody(type, MakePose(0)), std::invalid_argument);
@@ -215,6 +215,9 @@ TEST_F(ArenaTest, InvalidConfigurationFailsBeforeChangingWorld) {
     EXPECT_THROW(_arena.ConfigureBounds(bounds), std::invalid_argument);
   }
   PlanarBodyType type;
+  type.material.restitution = 1.01;
+  EXPECT_THROW(_arena.CreateBody(type, {}), std::invalid_argument);
+  type = {};
   type.layer = static_cast<CollisionLayer>(99);
   EXPECT_THROW(_arena.CreateBody(type, MakePose(0)), std::invalid_argument);
   EXPECT_THROW(_arena.CreateBody({}, MakePose(nan)), std::invalid_argument);
@@ -230,6 +233,66 @@ TEST_F(ArenaTest, InvalidConfigurationFailsBeforeChangingWorld) {
     EXPECT_THROW(_arena.SetBodyVelocity(handle, velocity), std::invalid_argument);
   }
   EXPECT_EQ(_arena.GetBodyState(handle).velocity.vx, 0_mps);
+}
+
+TEST_F(ArenaTest, MassAndMaterialsAreNotLimitedByGuessedFrcMaximums) {
+  PlanarBodyType type;
+  type.mass = units::kilogram_t{200000.0};
+  type.material.friction = 101.0;
+  type.rollingResistance = 101.0;
+  const auto piece = _arena.CreateBody(type, {});
+  _arena.SetBodyVelocity(piece, MakeVelocity(4));
+  Step();
+  EXPECT_EQ(_arena.GetBodyState(piece).velocity.vx, 0_mps);
+  _arena.RemoveBody(piece);
+  type.mass = units::kilogram_t{0.0001};
+  EXPECT_NO_THROW(_arena.CreateBody(type, {}));
+}
+
+TEST_F(ArenaTest, StaticElementsIgnoreMassAndAnglesWrapBeforeEnteringBox2d) {
+  PlanarBodyType type;
+  type.layer = CollisionLayer::STATIC_ELEMENT;
+  type.mass = units::kilogram_t{std::numeric_limits<double>::quiet_NaN()};
+  const auto wall = _arena.CreateBody(type, MakePose(0, 0, 36000045));
+  const auto ordinaryAngle = _arena.CreateBody(type, MakePose(1, 0, 45));
+  EXPECT_NEAR(_arena.GetBodyState(wall).pose.Rotation().Degrees().value(),
+    _arena.GetBodyState(ordinaryAngle).pose.Rotation().Degrees().value(), 0.00001);
+  EXPECT_EQ(_arena.GetBodyState(wall).velocity.vx, 0_mps);
+}
+
+TEST_F(ArenaTest, UnsupportedNumbersFailBeforeCreatingAnyBodies) {
+  for (double mass :
+    {std::numeric_limits<double>::denorm_min(), std::numeric_limits<double>::max()}) {
+    PlanarBodyType type;
+    type.mass = units::kilogram_t{mass};
+    EXPECT_THROW(_arena.CreateBody(type, {}), std::invalid_argument);
+  }
+  PlanarBodyType smallBox{BoxFootprint{units::meter_t{1e-8}, units::meter_t{1e-8}}};
+  EXPECT_THROW(_arena.CreateBody(smallBox, {}), std::invalid_argument);
+  PlanarBodyType oversizedBox{
+    BoxFootprint{units::meter_t{1.5 * std::numeric_limits<float>::max()}, 1_m}};
+  EXPECT_THROW(_arena.CreateBody(oversizedBox, {}), std::invalid_argument);
+  EXPECT_THROW(_arena.CreateBody({}, MakePose(100000)), std::invalid_argument);
+  EXPECT_THROW(_arena.ConfigureBounds({{10_m, 0_m}, {units::meter_t{10.0 + 1e-10}, 1_m}, {}}),
+    std::invalid_argument);
+  EXPECT_THROW(
+    _arena.ConfigureBounds({{-50000_m, -1_m}, {50000_m, 1_m}, {}}), std::invalid_argument);
+  EXPECT_EQ(b2World_GetCounters(detail::ArenaAccess::GetWorld(_arena)).bodyCount, 0);
+}
+
+TEST_F(ArenaTest, VelocityChecksCombinedEngineSpeedAndLeaveFailedChangesUnapplied) {
+  PlanarBodyType type;
+  type.rollingResistance = 0.0;
+  const auto body = _arena.CreateBody(type, {});
+  const double limit = b2World_GetMaximumLinearSpeed(detail::ArenaAccess::GetWorld(_arena));
+  EXPECT_NO_THROW(_arena.SetBodyVelocity(body, MakeVelocity(limit, 0, 1500)));
+  EXPECT_THROW(_arena.SetBodyVelocity(body, MakeVelocity(limit, limit)), std::invalid_argument);
+  EXPECT_THROW(_arena.SetBodyVelocity(body, MakeVelocity(1, 2, std::numeric_limits<double>::max())),
+    std::invalid_argument);
+  const auto state = _arena.GetBodyState(body);
+  EXPECT_NEAR(state.velocity.vx.value(), limit, 0.001);
+  EXPECT_EQ(state.velocity.vy, 0_mps);
+  EXPECT_NEAR(state.velocity.omega.value(), 1500.0, 0.001);
 }
 
 TEST_F(ArenaTest, HandlesNeverAliasAfterRemovalResetShutdownOrNewArena) {

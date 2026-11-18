@@ -24,7 +24,7 @@ struct BoxFootprint {
 
 using PlanarFootprint = std::variant<CircleFootprint, BoxFootprint>;
 
-// Contact friction is non-negative (up to 100); restitution is in [0, 1].
+// Contact friction is non-negative; restitution is in [0, 1].
 // Box2D mixes contact friction geometrically and uses the greater restitution;
 // bounce only applies above the engine's restitution speed threshold.
 struct ContactMaterial {
@@ -36,9 +36,9 @@ struct ContactMaterial {
 enum class CollisionLayer { STATIC_ELEMENT, ROBOT, GROUNDED_PIECE };
 
 // Reuse a type for any number of bodies.
-// Dimensions must be 0.001 to 1,000 m; mass must be 0.001 to 100,000 kg.
-// All values must be finite. Mass sets footprint density and rotational inertia;
-// static elements still require valid mass metadata but cannot move.
+// Dimensions and moving-body mass must be positive and usable by Box2D.
+// Mass sets density and resistance to spinning. Static elements ignore mass.
+// Season-specific sizes, masses, and expected speeds belong in the caller.
 struct PlanarBodyType {
   PlanarFootprint footprint = CircleFootprint{};
   units::kilogram_t mass{1.0};
@@ -46,7 +46,7 @@ struct PlanarBodyType {
   CollisionLayer layer = CollisionLayer::GROUNDED_PIECE;
   // Grounded pieces always roll, including after pushes and collisions.
   // Deceleration is rollingResistance * g; lower values roll farther.
-  // Finite in [0, 100]; zero disables floor travel and yaw resistance.
+  // Non-negative and usable by Box2D; zero disables floor travel and yaw resistance.
   // The default is unmeasured. Robots and static elements ignore this setting.
   double rollingResistance = 0.05;
 };

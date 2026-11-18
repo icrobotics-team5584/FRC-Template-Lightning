@@ -10,7 +10,7 @@ Add automated tests for every feature or behavioural change, covering intended b
 ## Keep lasting regression coverage
 
 - `src/test/desktop/`: maintained desktop tests and shared fixtures. Include fixtures by name; this directory is exported as a test header root. `src/test/cpp/` remains the cross-platform test source root.
-- Protect public contracts, physical outcomes, safety, invalid inputs, and resource/handle lifetime. Do not add an `important/` wrapper.
+- Keep tests for features and behaviour we plan to keep. Remove temporary experiments, demos, and tests once the thing they check is removed or their job is done. Put the tests we keep directly in `src/test/desktop/`, without an extra `important/` folder.
 - Keep local exploratory diagnostics in the ignored `src/test/desktop/incidental/` folder, outside normal build sources.
 
 Combine duplicate scenarios when it preserves meaningful failures and boundaries. Use the configured framework's case labels or context messages to identify related cases. Keep the smallest necessary internal observation when it establishes a lasting contract. Ray casts can protect physical dimensions that a type getter would miss; engine body counts can establish that failed creation leaves no bodies behind. Exact engine shape kinds and stored coefficients alone do not establish physical behaviour.

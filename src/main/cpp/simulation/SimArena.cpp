@@ -9,6 +9,7 @@
 #include <cmath>
 #include <limits>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <stdexcept>
 #include <type_traits>
@@ -19,9 +20,8 @@ namespace simulation {
 namespace {
 
 using Geometry = std::variant<b2Circle, b2Polygon>;
-constexpr double MIN_DIMENSION = 0.001;
-constexpr double MAX_DIMENSION = 1000.0;
-constexpr double MAX_COORDINATE = 10000.0;
+// Box2D 3.1.1 rejects collision bounds at 100 km (src/constants.h).
+constexpr float ENGINE_COORDINATE_LIMIT = 100000.0f;
 constexpr float WALL_THICKNESS = 1.0f;
 constexpr double GRAVITY_METRES_PER_SECOND_SQUARED = 9.80665;
 constexpr std::uint64_t STATIC_CATEGORY = 1;
@@ -36,8 +36,54 @@ void RequireRange(double value, double minimum, double maximum, const char* name
   }
 }
 
+// Box2D stores floats; check that values fit before converting them.
+void RequireEngineNumber(double value, const char* name) {
+  const double maximum = std::numeric_limits<float>::max();
+  RequireRange(value, -maximum, maximum, name);
+}
+
+void RequirePositiveNumber(double value, const char* name) {
+  RequireEngineNumber(value, name);
+  const float converted = static_cast<float>(value);
+  // Tiny values can round to zero or overflow when Box2D takes their reciprocal.
+  if (converted <= 0.0f || !std::isfinite(1.0f / converted)) {
+    throw std::invalid_argument(std::string{"SimArena: "} + name + " must stay positive in Box2D");
+  }
+}
+
+// An AABB is the smallest rectangle aligned with X and Y that encloses the placed shape.
+// std::visit picks the matching Box2D routine for the circle or polygon.
+b2AABB CalculateBounds(const Geometry& geometry, b2Transform transform) {
+  return std::visit(
+    [&](const auto& shape) {
+      using Shape = std::decay_t<decltype(shape)>;
+      if constexpr (std::is_same_v<Shape, b2Circle>) {
+        return b2ComputeCircleAABB(&shape, transform);
+      } else {
+        return b2ComputePolygonAABB(&shape, transform);
+      }
+    },
+    geometry);
+}
+
+void ValidateEngineBounds(const b2AABB& bounds) {
+  // Leave room for Box2D's 5 cm collision margin (src/constants.h).
+  const float limit = ENGINE_COORDINATE_LIMIT - 0.05f;
+  for (float coordinate :
+    {bounds.lowerBound.x, bounds.lowerBound.y, bounds.upperBound.x, bounds.upperBound.y}) {
+    RequireRange(coordinate, -limit, limit, "collision coordinate (m)");
+  }
+  if (bounds.upperBound.x <= bounds.lowerBound.x || bounds.upperBound.y <= bounds.lowerBound.y ||
+      bounds.upperBound.x - bounds.lowerBound.x >= ENGINE_COORDINATE_LIMIT ||
+      bounds.upperBound.y - bounds.lowerBound.y >= ENGINE_COORDINATE_LIMIT) {
+    throw std::invalid_argument("SimArena: collision bounds cannot be represented by Box2D");
+  }
+}
+
 void ValidateMaterial(const ContactMaterial& material) {
-  RequireRange(material.friction, 0.0, 100.0, "friction");
+  // Box2D multiplies contact coefficients before taking their square root.
+  RequireRange(material.friction, 0.0,
+    std::nextafter(std::sqrt(std::numeric_limits<float>::max()), 0.0f), "friction");
   RequireRange(material.restitution, 0.0, 1.0, "restitution");
 }
 
@@ -45,13 +91,20 @@ Geometry MakeGeometry(const PlanarFootprint& footprint) {
   return std::visit(
     [](const auto& shape) -> Geometry {
       using Shape = std::decay_t<decltype(shape)>;
+      // Box2D takes distances from the centre to each edge, so halve the dimensions.
       if constexpr (std::is_same_v<Shape, BoxFootprint>) {
-        RequireRange(shape.length.value(), MIN_DIMENSION, MAX_DIMENSION, "box length (m)");
-        RequireRange(shape.width.value(), MIN_DIMENSION, MAX_DIMENSION, "box width (m)");
+        RequirePositiveNumber(shape.length.value() / 2, "box half-length (m)");
+        RequirePositiveNumber(shape.width.value() / 2, "box half-width (m)");
+        // Box2D's polygon mass calculation requires area above float epsilon.
+        const double area = shape.length.value() * shape.width.value();
+        RequirePositiveNumber(area, "box area (m^2)");
+        if (static_cast<float>(area) <= std::numeric_limits<float>::epsilon()) {
+          throw std::invalid_argument("SimArena: box area is too small for Box2D");
+        }
         return b2MakeBox(static_cast<float>(shape.length.value() / 2),
           static_cast<float>(shape.width.value() / 2));
       } else {
-        RequireRange(shape.radius.value(), MIN_DIMENSION, MAX_DIMENSION, "radius (m)");
+        RequirePositiveNumber(shape.radius.value(), "radius (m)");
         const auto radius = static_cast<float>(shape.radius.value());
         return b2Circle{{0.0f, 0.0f}, radius};
       }
@@ -87,6 +140,8 @@ b2ShapeId CreateShape(b2BodyId body, const b2ShapeDef& definition, const Geometr
 
 b2Filter MakeFilter(CollisionLayer layer) {
   auto filter = b2DefaultFilter();
+  // The category identifies the shape and the mask selects what it can hit.
+  // Fixed shapes only hit moving bodies. Moving bodies can hit every layer.
   switch (layer) {
     case CollisionLayer::STATIC_ELEMENT:
       filter.categoryBits = STATIC_CATEGORY;
@@ -110,6 +165,7 @@ b2Filter MakeFilter(CollisionLayer layer) {
 
 SimArena* SimArena::_active = nullptr;
 
+// Keep Box2D state inside the implementation so callers work with arena handles.
 struct SimArena::World {
   struct Body {
     b2BodyId id;
@@ -133,7 +189,10 @@ struct SimArena::World {
     }
     const double mass = b2Body_GetMass(body.id);
     const double inertia = b2Body_GetRotationalInertia(body.id);
+    // Use mass and inertia to estimate how far from the centre the mass acts.
     const double effectiveRadius = std::sqrt(inertia / mass);
+    // Floor resistance times gravity gives the linear deceleration used by this model.
+    // Divide by the effective radius and multiply by the interval to get the drop in spin.
     const double reduction = body.type.rollingResistance * GRAVITY_METRES_PER_SECOND_SQUARED *
                              duration.value() / effectiveRadius;
     const double remainingSpeed = std::max(0.0, std::abs(omega) - reduction);
@@ -146,6 +205,7 @@ struct SimArena::World {
       if (body.type.layer != CollisionLayer::GROUNDED_PIECE) {
         continue;
       }
+      // A piece can spin in place, so handle spin before checking travel speed.
       ApplyYawResistance(body, duration);
       if (body.type.rollingResistance == 0.0) {
         continue;
@@ -155,6 +215,7 @@ struct SimArena::World {
       if (speed == 0.0) {
         continue;
       }
+      // Multiply deceleration by the interval. Scale both axes to keep the travel direction.
       const double reduction =
         body.type.rollingResistance * GRAVITY_METRES_PER_SECOND_SQUARED * duration.value();
       const auto scale = static_cast<float>(std::max(0.0, speed - reduction) / speed);
@@ -230,21 +291,32 @@ void SimArena::ConfigureBounds(const FieldBounds& bounds) {
   if (_world->bounds || !_world->bodies.empty()) {
     throw std::logic_error("SimArena: configure bounds once, before creating bodies");
   }
+  // Validate the material, the four edge coordinates, and the distance between edges.
   ValidateMaterial(bounds.material);
   const double xMin = bounds.minimum.X().value();
   const double yMin = bounds.minimum.Y().value();
   const double xMax = bounds.maximum.X().value();
   const double yMax = bounds.maximum.Y().value();
   for (double coordinate : {xMin, yMin, xMax, yMax}) {
-    RequireRange(coordinate, -MAX_COORDINATE, MAX_COORDINATE, "boundary coordinate (m)");
+    RequireEngineNumber(coordinate, "boundary coordinate (m)");
   }
-  RequireRange(xMax - xMin, MIN_DIMENSION, MAX_DIMENSION, "boundary length (m)");
-  RequireRange(yMax - yMin, MIN_DIMENSION, MAX_DIMENSION, "boundary width (m)");
+  RequirePositiveNumber(xMax - xMin, "boundary length (m)");
+  RequirePositiveNumber(yMax - yMin, "boundary width (m)");
+  // Two distinct edges can round to the same value when converted to float.
+  if (static_cast<float>(xMax) <= static_cast<float>(xMin) ||
+      static_cast<float>(yMax) <= static_cast<float>(yMin)) {
+    throw std::invalid_argument("SimArena: field edges become equal in Box2D");
+  }
+  // Include the full wall thickness when checking Box2D's coordinate limits.
+  ValidateEngineBounds(
+    {{static_cast<float>(xMin) - WALL_THICKNESS, static_cast<float>(yMin) - WALL_THICKNESS},
+      {static_cast<float>(xMax) + WALL_THICKNESS, static_cast<float>(yMax) + WALL_THICKNESS}});
   const float width = static_cast<float>(xMax - xMin);
   const float height = static_cast<float>(yMax - yMin);
   const float x = static_cast<float>((xMin + xMax) / 2);
   const float y = static_cast<float>((yMin + yMax) / 2);
   const float halfWall = WALL_THICKNESS / 2;
+  // All four walls share the same collision filter and contact material.
   auto definition = b2DefaultBodyDef();
   auto shapeDefinition = b2DefaultShapeDef();
   shapeDefinition.filter = MakeFilter(CollisionLayer::STATIC_ELEMENT);
@@ -256,6 +328,7 @@ void SimArena::ConfigureBounds(const FieldBounds& bounds) {
     const auto box = b2MakeBox(halfX, halfY);
     b2CreatePolygonShape(body, &shapeDefinition, &box);
   };
+  // Place the walls outside the playable area and extend the side walls to close the corners.
   addWall(static_cast<float>(xMin) - halfWall, y, halfWall, height / 2 + WALL_THICKNESS);
   addWall(static_cast<float>(xMax) + halfWall, y, halfWall, height / 2 + WALL_THICKNESS);
   addWall(x, static_cast<float>(yMin) - halfWall, width / 2, halfWall);
@@ -265,36 +338,35 @@ void SimArena::ConfigureBounds(const FieldBounds& bounds) {
 
 BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const frc::Pose2d& pose) {
   RequireRunning();
+  // Check the footprint at the origin first, then check the material and rolling resistance.
   const auto geometry = MakeGeometry(type.footprint);
-  RequireRange(type.mass.value(), 0.001, 100000.0, "mass (kg)");
+  ValidateEngineBounds(CalculateBounds(geometry, {{0.0f, 0.0f}, b2MakeRot(0.0f)}));
   ValidateMaterial(type.material);
-  RequireRange(type.rollingResistance, 0.0, 100.0, "rolling resistance");
-  const auto filter = MakeFilter(type.layer);
-  RequireRange(pose.X().value(), -MAX_COORDINATE, MAX_COORDINATE, "spawn X (m)");
-  RequireRange(pose.Y().value(), -MAX_COORDINATE, MAX_COORDINATE, "spawn Y (m)");
   RequireRange(
-    pose.Rotation().Radians().value(), -MAX_COORDINATE, MAX_COORDINATE, "spawn angle (rad)");
+    type.rollingResistance, 0.0, std::numeric_limits<float>::max(), "rolling resistance");
+  const auto filter = MakeFilter(type.layer);
+  RequireEngineNumber(pose.X().value(), "spawn X (m)");
+  RequireEngineNumber(pose.Y().value(), "spawn Y (m)");
+  const double angle = pose.Rotation().Radians().value();
+  if (!std::isfinite(angle)) {
+    throw std::invalid_argument("SimArena: spawn angle must be finite");
+  }
+  // Fixed field elements use static bodies. Robots and pieces need dynamic bodies.
   auto definition = b2DefaultBodyDef();
   definition.type = type.layer == CollisionLayer::STATIC_ELEMENT ? b2_staticBody : b2_dynamicBody;
   definition.position = {
     static_cast<float>(pose.X().value()), static_cast<float>(pose.Y().value())};
-  definition.rotation = b2MakeRot(static_cast<float>(pose.Rotation().Radians().value()));
+  // Wrap the angle before converting to float to preserve precision for large angles.
+  definition.rotation =
+    b2MakeRot(static_cast<float>(std::remainder(angle, 2.0 * std::numbers::pi)));
   // Swept checks help fast-moving bodies hit static walls between steps.
   definition.isBullet = definition.type == b2_dynamicBody;
   // A circle has the same collision outline at every angle.
   definition.allowFastRotation = std::holds_alternative<CircleFootprint>(type.footprint);
+  const auto aabb = CalculateBounds(geometry, {definition.position, definition.rotation});
+  ValidateEngineBounds(aabb);
+  // Check that the entire rotated footprint fits inside the field.
   if (_world->bounds) {
-    const b2Transform transform{definition.position, definition.rotation};
-    const auto aabb = std::visit(
-      [&](const auto& shape) {
-        using Shape = std::decay_t<decltype(shape)>;
-        if constexpr (std::is_same_v<Shape, b2Circle>) {
-          return b2ComputeCircleAABB(&shape, transform);
-        } else {
-          return b2ComputePolygonAABB(&shape, transform);
-        }
-      },
-      geometry);
     const auto& bounds = *_world->bounds;
     if (aabb.lowerBound.x < static_cast<float>(bounds.minimum.X().value()) ||
         aabb.lowerBound.y < static_cast<float>(bounds.minimum.Y().value()) ||
@@ -314,14 +386,28 @@ BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const frc::Pose2d& p
   shapeDefinition.filter = filter;
   shapeDefinition.material.friction = static_cast<float>(type.material.friction);
   shapeDefinition.material.restitution = static_cast<float>(type.material.restitution);
-  // Area at unit density lets all footprints use the requested total mass.
-  shapeDefinition.density =
-    static_cast<float>(type.mass.value()) / CalculateMass(geometry, 1.0f).mass;
+  // Keep density at zero for fixed elements. Moving bodies need usable mass and inertia.
+  shapeDefinition.density = 0.0f;
+  if (type.layer != CollisionLayer::STATIC_ELEMENT) {
+    RequirePositiveNumber(type.mass.value(), "mass (kg)");
+    // At unit density, mass equals area. Use it to convert the requested mass to density.
+    const auto unitMass = CalculateMass(geometry, 1.0f);
+    RequirePositiveNumber(unitMass.mass, "footprint area");
+    const double density = type.mass.value() / unitMass.mass;
+    RequirePositiveNumber(density, "density");
+    // Check the mass and inertia that follow from the rounded density Box2D will receive.
+    const auto mass = CalculateMass(geometry, static_cast<float>(density));
+    RequirePositiveNumber(mass.mass, "calculated mass");
+    RequirePositiveNumber(mass.rotationalInertia, "calculated rotational inertia");
+    shapeDefinition.density = static_cast<float>(density);
+  }
+  // Create the engine body, attach its shape, then register the public handle.
   const auto body = b2CreateBody(_world->id, &definition);
   try {
     CreateShape(body, shapeDefinition, geometry);
     _world->bodies.emplace(handle._value, World::Body{body, type});
   } catch (...) {
+    // Remove the Box2D body if setup fails, since there is no handle to remove it later.
     b2DestroyBody(body);
     throw;
   }
@@ -360,9 +446,14 @@ void SimArena::SetBodyVelocity(BodyHandle handle, const frc::ChassisSpeeds& velo
   if (body.type.layer == CollisionLayer::STATIC_ELEMENT) {
     throw std::invalid_argument("SimArena: cannot set velocity on a static element");
   }
-  RequireRange(velocity.vx.value(), -400.0, 400.0, "X velocity (m/s)");
-  RequireRange(velocity.vy.value(), -400.0, 400.0, "Y velocity (m/s)");
-  RequireRange(velocity.omega.value(), -1000.0, 1000.0, "angular velocity (rad/s)");
+  RequireEngineNumber(velocity.vx.value(), "X velocity (m/s)");
+  RequireEngineNumber(velocity.vy.value(), "Y velocity (m/s)");
+  // Box2D squares spin speed; reject values that would overflow that calculation.
+  const float maximumSpin = std::nextafter(std::sqrt(std::numeric_limits<float>::max()), 0.0f);
+  RequireRange(velocity.omega.value(), -maximumSpin, maximumSpin, "angular velocity (rad/s)");
+  // Check the combined travel speed so diagonal movement obeys the same limit.
+  RequireRange(std::hypot(velocity.vx.value(), velocity.vy.value()), 0.0,
+    b2World_GetMaximumLinearSpeed(_world->id), "travel speed (m/s)");
   b2Body_SetLinearVelocity(
     body.id, {static_cast<float>(velocity.vx.value()), static_cast<float>(velocity.vy.value())});
   b2Body_SetAngularVelocity(body.id, static_cast<float>(velocity.omega.value()));
@@ -376,6 +467,7 @@ void SimArena::Step() {
   const auto started = std::chrono::steady_clock::now();
   // Split resistance around collisions for more accurate coast-down distances.
   _world->ApplyFloorResistance(ROBOT_PERIOD / 2);
+  // Box2D divides one robot period into smaller steps to solve motion and contacts.
   b2World_Step(_world->id, static_cast<float>(ROBOT_PERIOD.value()), PHYSICS_SUBSTEPS);
   _world->ApplyFloorResistance(ROBOT_PERIOD / 2);
   ++_tick;
