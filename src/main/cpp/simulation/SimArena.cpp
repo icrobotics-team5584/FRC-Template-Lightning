@@ -1,7 +1,7 @@
 #include "simulation/SimArena.h"
 
-#include <frc/RobotBase.h>
-#include <frc/Timer.h>
+#include <wpi/framework/RobotBase.hpp>
+#include <wpi/system/Timer.hpp>
 
 #include <algorithm>
 #include <box2d/box2d.h>
@@ -182,7 +182,7 @@ struct SimArena::World {
   }
 
   // Approximate spin-down using the body's size and the same floor resistance.
-  void ApplyYawResistance(const Body& body, units::second_t duration) {
+  void ApplyYawResistance(const Body& body, wpi::units::second_t duration) {
     const double omega = b2Body_GetAngularVelocity(body.id);
     if (omega == 0.0 || body.type.rollingResistance == 0.0) {
       return;
@@ -200,7 +200,7 @@ struct SimArena::World {
   }
 
   // Robot traction remains the drivebase model's job.
-  void ApplyFloorResistance(units::second_t duration) {
+  void ApplyFloorResistance(wpi::units::second_t duration) {
     for (auto& [handle, body] : bodies) {
       if (body.type.layer != CollisionLayer::GROUNDED_PIECE) {
         continue;
@@ -272,7 +272,7 @@ void SimArena::Reset() {
   _world = std::make_unique<World>();
   _events.clear();
   _tick = 0;
-  _lastTickWallTime = units::second_t{0};
+  _lastTickWallTime = wpi::units::second_t{0};
 }
 
 void SimArena::Shutdown() {
@@ -282,7 +282,7 @@ void SimArena::Shutdown() {
   _world.reset();
   _events.clear();
   _tick = 0;
-  _lastTickWallTime = units::second_t{0};
+  _lastTickWallTime = wpi::units::second_t{0};
   _active = nullptr;
 }
 
@@ -336,7 +336,7 @@ void SimArena::ConfigureBounds(const FieldBounds& bounds) {
   _world->bounds = bounds;
 }
 
-BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const frc::Pose2d& pose) {
+BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const wpi::math::Pose2d& pose) {
   RequireRunning();
   // Check the footprint at the origin first, then check the material and rolling resistance.
   const auto geometry = MakeGeometry(type.footprint);
@@ -429,10 +429,11 @@ PlanarBodyState SimArena::GetBodyState(BodyHandle handle) const {
   const auto& body = _world->GetBody(handle._value);
   const auto position = b2Body_GetPosition(body.id);
   const auto velocity = b2Body_GetLinearVelocity(body.id);
-  return {{units::meter_t{position.x}, units::meter_t{position.y},
-            frc::Rotation2d{units::radian_t{b2Rot_GetAngle(b2Body_GetRotation(body.id))}}},
-    {units::meters_per_second_t{velocity.x}, units::meters_per_second_t{velocity.y},
-      units::radians_per_second_t{b2Body_GetAngularVelocity(body.id)}}};
+  return {
+    {wpi::units::meter_t{position.x}, wpi::units::meter_t{position.y},
+      wpi::math::Rotation2d{wpi::units::radian_t{b2Rot_GetAngle(b2Body_GetRotation(body.id))}}},
+    {wpi::units::meters_per_second_t{velocity.x}, wpi::units::meters_per_second_t{velocity.y},
+      wpi::units::radians_per_second_t{b2Body_GetAngularVelocity(body.id)}}};
 }
 
 PlanarBodyType SimArena::GetBodyType(BodyHandle handle) const {
@@ -440,7 +441,7 @@ PlanarBodyType SimArena::GetBodyType(BodyHandle handle) const {
   return _world->GetBody(handle._value).type;
 }
 
-void SimArena::SetBodyVelocity(BodyHandle handle, const frc::ChassisSpeeds& velocity) {
+void SimArena::SetBodyVelocity(BodyHandle handle, const wpi::math::ChassisVelocities& velocity) {
   RequireRunning();
   const auto& body = _world->GetBody(handle._value);
   if (body.type.layer == CollisionLayer::STATIC_ELEMENT) {
@@ -460,7 +461,7 @@ void SimArena::SetBodyVelocity(BodyHandle handle, const frc::ChassisSpeeds& velo
 }
 
 void SimArena::Step() {
-  if (frc::RobotBase::IsReal()) {
+  if (wpi::RobotBase::IsReal()) {
     return;
   }
   RequireRunning();
@@ -471,7 +472,7 @@ void SimArena::Step() {
   b2World_Step(_world->id, static_cast<float>(ROBOT_PERIOD.value()), PHYSICS_SUBSTEPS);
   _world->ApplyFloorResistance(ROBOT_PERIOD / 2);
   ++_tick;
-  _lastTickWallTime = units::second_t{
+  _lastTickWallTime = wpi::units::second_t{
     std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()};
 }
 
@@ -480,8 +481,8 @@ void SimArena::RecordEvent(std::string_view name) {
   if (name.empty()) {
     throw std::invalid_argument("SimArena: event name must not be empty");
   }
-  _events.push_back({static_cast<std::uint64_t>(_events.size()), _tick,
-    frc::Timer::GetFPGATimestamp(), std::string{name}});
+  _events.push_back({static_cast<std::uint64_t>(_events.size()), _tick, wpi::Timer::GetTimestamp(),
+    std::string{name}});
 }
 
 b2WorldId detail::ArenaAccess::GetWorld(SimArena& arena) {

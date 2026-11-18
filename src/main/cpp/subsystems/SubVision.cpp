@@ -1,20 +1,23 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #include "subsystems/SubVision.h"
 
 #include "subsystems/SubDrivebase.h"
 
 #include "utilities/ICGeometry.h"
-#include "utilities/Logger.h"
 #include "utilities/PoseHandler.h"
 
-#include <frc/DriverStation.h>
-#include <frc/MathUtil.h>
-#include <frc/RobotBase.h>
+#include <wpi/driverstation/Alliance.hpp>
+#include <wpi/driverstation/MatchState.hpp>
+#include <wpi/driverstation/MatchType.hpp>
+#include <wpi/driverstation/RobotState.hpp>
+#include <wpi/framework/RobotBase.hpp>
+#include <wpi/math/util/MathUtil.hpp>
+#include <wpi/telemetry/Telemetry.hpp>
 
+#include <optional>
 #include <photon/estimation/CameraTargetRelation.h>
+#include <span>
+#include <utility>
+#include <vector>
 
 #include "DrivebaseConfig.h"
 
@@ -32,27 +35,29 @@ SubVision::SubVision() {
   // Sim set up
   _visionSim.AddAprilTags(_tagMap);
 
-  for (ICCamera* cam : _camList) {
+  for (devices::ICCamera* cam : _camList) {
     _visionSim.AddCamera(cam->GetCamSim(), cam->GetBotToCam());
   }
 
-  // Display tags on field
+  std::vector<wpi::math::Pose3d> tagPoses;
   for (const photon::VisionTargetSim& target : _visionSim.GetVisionTargets()) {
-    logger::FieldDisplay::GetInstance().DisplayPose(
-      fmt::format("tag{}", target.GetFiducialId()), target.GetPose().ToPose2d());
+    tagPoses.push_back(target.GetPose());
   }
+  wpi::telemetry::Log("Vision/tagPoses", std::span<const wpi::math::Pose3d>{tagPoses});
+  wpi::telemetry::Log("Vision/tagMapFile", _tagMapFilePath);
 }
 
 void SubVision::Periodic() {
-  units::second_t loopStart = frc::GetTime();
-  UpdateVision();
-
-  logger::Log("Vision/Loop Time", (frc::GetTime() - loopStart));
-}
-
-void SubVision::UpdateVision() {
-  for (ICCamera* cam : _camList) {
-    cam->Update();
+  for (const auto& [camName, estimates] : CalculatePoseEstimates()) {
+    std::vector<wpi::math::Pose3d> poses;
+    std::vector<double> timestamps;
+    for (const photon::EstimatedRobotPose& estimate : estimates) {
+      poses.push_back(estimate.estimatedPose);
+      timestamps.push_back(estimate.timestamp.value());
+    }
+    wpi::telemetry::Log(
+      "Vision/" + camName + "/poseEstimates", std::span<const wpi::math::Pose3d>{poses});
+    wpi::telemetry::Log("Vision/" + camName + "/poseEstimateTimestamps", timestamps);
   }
 }
 
@@ -60,21 +65,38 @@ void SubVision::SimulationPeriodic() {
   _visionSim.Update(PoseHandler::GetInstance().GetSimPose());
 }
 
-std::map<std::string, std::optional<photon::EstimatedRobotPose>> SubVision::GetPose() {
-  std::map<std::string, std::optional<photon::EstimatedRobotPose>> poses = {};
-  for (ICCamera* cam : _camList) {
-    poses.insert({cam->GetCamName(), cam->GetLatestEstPose()});
+std::map<std::string, std::vector<photon::EstimatedRobotPose>> SubVision::CalculatePoseEstimates() {
+  std::map<std::string, std::vector<photon::EstimatedRobotPose>> estimates;
+  for (const devices::ICCamera* cam : _camList) {
+    estimates.insert({cam->GetCamName(), CalculatePoseEstimates(*cam)});
   }
-  return poses;
+  return estimates;
 }
 
-double SubVision::GetDev(units::meter_t distance) {
+std::vector<photon::EstimatedRobotPose> SubVision::CalculatePoseEstimates(
+  const devices::ICCamera& cam) {
+  _poseEstimator.SetRobotToCameraTransform(cam.GetBotToCam());
+
+  std::vector<photon::EstimatedRobotPose> estimates;
+  for (const photon::PhotonPipelineResult& result : cam.GetResults()) {
+    // The coprocessor only solves a multi-tag pose when it sees at least two tags.
+    std::optional<photon::EstimatedRobotPose> estimate =
+      result.targets.size() == 1 ? _poseEstimator.EstimateLowestAmbiguityPose(result)
+                                 : _poseEstimator.EstimateCoprocMultiTagPose(result);
+    if (estimate) {
+      estimates.push_back(std::move(*estimate));
+    }
+  }
+  return estimates;
+}
+
+double SubVision::GetDev(wpi::units::meter_t distance) {
   return _devTable[distance];
 }
 
-std::optional<units::meter_t> SubVision::GetAvgDistanceFromCamera(
+std::optional<wpi::units::meter_t> SubVision::GetAvgDistanceFromCamera(
   const photon::EstimatedRobotPose& est) {
-  units::meter_t distance = 0_m;
+  wpi::units::meter_t distance = 0_m;
   if (est.targetsUsed.empty()) {
     return std::nullopt;
   }
@@ -87,16 +109,16 @@ std::optional<units::meter_t> SubVision::GetAvgDistanceFromCamera(
 }
 
 bool SubVision::IsEstimateUsable(
-  const photon::EstimatedRobotPose& est, std::optional<units::meter_t> precomputedDistance) {
+  const photon::EstimatedRobotPose& est, std::optional<wpi::units::meter_t> precomputedDistance) {
   /* If precomputed distance exists, set avg dist as precomputed distance, else call a function */
-  std::optional<units::meter_t> avgDist =
+  std::optional<wpi::units::meter_t> avgDist =
     precomputedDistance ? precomputedDistance : GetAvgDistanceFromCamera(est);
   if (!avgDist) {
     return false;
   }
 
   bool targetsUsable = (avgDist.value() < 5_m) || (est.targetsUsed.size() > 1);
-  frc::Pose3d pose = est.estimatedPose;
+  wpi::math::Pose3d pose = est.estimatedPose;
   bool estimateOnField =
     (pose.X() > drivebaseConfig::CENTRE_TO_BUMPER_EDGE &&
       pose.X() < icGeometry::FIELD_LENGTH - drivebaseConfig::CENTRE_TO_BUMPER_EDGE &&
@@ -105,24 +127,24 @@ bool SubVision::IsEstimateUsable(
   return (targetsUsable && estimateOnField);
 }
 
-std::optional<frc::Pose2d> SubVision::GetAprilTagPose(int id) {
-  std::optional<frc::Pose3d> pose = _tagMap.GetTagPose(id);
+std::optional<wpi::math::Pose2d> SubVision::GetAprilTagPose(int id) {
+  std::optional<wpi::math::Pose3d> pose = _tagMap.GetTagPose(id);
   if (pose.has_value()) {
     return pose.value().ToPose2d();
   }
   return std::nullopt;
 }
 
-std::optional<int> SubVision::GetClosestTag(frc::Pose2d currentPose) {
+std::optional<int> SubVision::GetClosestTag(wpi::math::Pose2d currentPose) {
   std::optional<int> closestTagID = std::nullopt;
-  units::meter_t closestDistance = 999_m;
-  const std::vector<frc::AprilTag>& tagList = _tagMap.GetTags();
+  wpi::units::meter_t closestDistance = 999_m;
+  const std::vector<wpi::fields::FieldTag>& tagList = _tagMap.GetTags();
 
-  for (const frc::AprilTag& tag : tagList) {
+  for (const wpi::fields::FieldTag& tag : tagList) {
     int id = tag.ID;
-    frc::Pose2d aprilTagPose = tag.pose.ToPose2d();
+    wpi::math::Pose2d aprilTagPose = tag.pose.ToPose2d();
 
-    units::meter_t distance = currentPose.Translation().Distance(aprilTagPose.Translation());
+    wpi::units::meter_t distance = currentPose.Translation().Distance(aprilTagPose.Translation());
     if (distance < closestDistance) {
       closestDistance = distance;
       closestTagID = id;

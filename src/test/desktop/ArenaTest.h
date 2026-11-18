@@ -1,27 +1,24 @@
 #pragma once
 
-#include <frc/simulation/DriverStationSim.h>
-
-#include <gtest/gtest.h>
+#include <wpi/simulation/DriverStationSim.hpp>
 
 #include "SimulationTestSession.h"
 #include "simulation/SimArena.h"
 
 namespace simulation {
 
-// An arena test fixture. Commands are cancelled before test members are destroyed;
-// the world stays alive until those members have finished cleaning up.
-// The simulated Driver Station starts enabled. Keep command captures alive
-// until TearDown() cancels commands; derived fixtures must not bypass it.
-class ArenaTest : public testing::Test {
+// Starts with the simulated Driver Station enabled. If commands use derived members,
+// call _session.Shutdown() first in the derived destructor to cancel them while those
+// members are alive. The arena stays alive while derived members are destroyed.
+class ArenaTest {
  protected:
   ArenaTest() {
-    frc::sim::DriverStationSim::SetDsAttached(true);
-    frc::sim::DriverStationSim::SetEnabled(true);
-    frc::sim::DriverStationSim::NotifyNewData();
+    wpi::sim::DriverStationSim::SetDsAttached(true);
+    wpi::sim::DriverStationSim::SetEnabled(true);
+    wpi::sim::DriverStationSim::NotifyNewData();
   }
 
-  void TearDown() final { _session.Shutdown(); }
+  ~ArenaTest() { _session.Shutdown(); }
 
   // Advances HAL time by 20 ms, delivers DS data, runs the scheduler, then physics.
   // StepTicks(50) gives one simulated second without waiting for wall-clock time.

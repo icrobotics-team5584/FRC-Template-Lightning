@@ -1,13 +1,16 @@
 #pragma once
 
-#include <frc/simulation/DriverStationSim.h>
-#include <frc/simulation/SimHooks.h>
-#include <frc2/command/CommandScheduler.h>
+#include <wpi/commands2/CommandScheduler.hpp>
+#include <wpi/hal/HAL.h>
+#include <wpi/simulation/DriverStationSim.hpp>
+#include <wpi/simulation/SimHooks.hpp>
+#include <wpi/system/RobotController.hpp>
 
+#include <cstdint>
 #include <functional>
-#include <hal/HAL.h>
 #include <stdexcept>
 
+#include "LoggedRobot.h"
 #include "simulation/SimArena.h"
 
 namespace simulation {
@@ -25,10 +28,11 @@ class SimulationTestSession final {
     if (_active) {
       throw std::logic_error("SimulationTestSession: another test session is active");
     }
-    if (!HAL_Initialize(500, 0)) {
+    if (!HAL_Initialize()) {
       throw std::runtime_error("SimulationTestSession: HAL initialisation failed");
     }
-    _wasTimingPaused = frc::sim::IsTimingPaused();
+    _wasTimingPaused = wpi::sim::IsTimingPaused();
+    LoggedRobot::SyncTimer();
     Reset();
     _active = this;
   }
@@ -40,23 +44,23 @@ class SimulationTestSession final {
   SimulationTestSession& operator=(SimulationTestSession&&) = delete;
 
   // Advances test time by 20 ms and runs the callback. Keep its work synchronous.
-  // For a Robot, call RobotPeriodic() then SimulationPeriodic() in the callback.
-  // A standalone session starts disabled; enable the Driver Station explicitly
-  // for enabled commands. Calling arena.Step() alone only advances physics.
+  // Use Robot::RunLoop() for a full robot tick. Enable the simulated Driver Station
+  // before testing commands that require it.
   // Reset before retrying a failed tick; nested ticks and a running clock are rejected.
-  void Step(const std::function<void()>& robotPeriodic) {
+  void Step(const std::function<void()>& loop) {
     RequireIdle();
-    if (_faulted || !frc::sim::IsTimingPaused()) {
+    if (_faulted || !wpi::sim::IsTimingPaused()) {
       throw std::logic_error(
         "SimulationTestSession: reset after a failed tick or resumed HAL timing");
     }
     _stepping = true;
     try {
-      // Don't wait for background timers: a TimedRobot without a running robot
-      // loop would never finish that wait. The callback does the periodic work.
-      frc::sim::StepTimingAsync(SimArena::ROBOT_PERIOD);
-      frc::sim::DriverStationSim::NotifyNewData();
-      robotPeriodic();
+      // Don't wait for background timers: the robot's own loop isn't running to wake them.
+      // The loop callback does the periodic work instead.
+      wpi::sim::StepTimingAsync(SimArena::ROBOT_PERIOD);
+      LoggedRobot::MarkLoopStart();
+      wpi::sim::DriverStationSim::NotifyNewData();
+      loop();
       _stepping = false;
     } catch (...) {
       _stepping = false;
@@ -65,21 +69,27 @@ class SimulationTestSession final {
     }
   }
 
-  // Advances test time, runs the scheduler, then steps the arena.
+  // Advances test time, runs the scheduler, then steps the arena, like a Robot loop does.
   void Step(SimArena& arena) {
     Step([&] {
-      frc2::CommandScheduler::GetInstance().Run();
+      wpi::cmd::CommandScheduler::GetInstance().Run();
       arena.Step();
     });
   }
 
   // Clears commands, subsystem registrations, button bindings, and Driver Station data.
-  // Resets test time to zero. Cannot run inside a tick or after Shutdown().
+  // Restarts GetElapsedNanoseconds() from zero. Cannot run inside a tick or after Shutdown().
   void Reset() {
     RequireIdle();
     ResetScheduler();
     ResetClockAndDriverStation();
     _faulted = false;
+  }
+
+  // Simulated time since the session was created or last reset.
+  // WPILib's simulated clock keeps counting through resets, so tests check time with this.
+  std::int64_t GetElapsedNanoseconds() const {
+    return wpi::RobotController::GetTime() - _startTime;
   }
 
   // Clears test state and restores the previous clock pause mode, not its timestamp.
@@ -94,7 +104,7 @@ class SimulationTestSession final {
     _closed = true;
     _active = nullptr;
     if (!_wasTimingPaused) {
-      frc::sim::ResumeTiming();
+      wpi::sim::ResumeTiming();
     }
   }
 
@@ -106,7 +116,7 @@ class SimulationTestSession final {
   }
 
   static void ResetScheduler() {
-    auto& scheduler = frc2::CommandScheduler::GetInstance();
+    auto& scheduler = wpi::cmd::CommandScheduler::GetInstance();
     // Command cleanup must not schedule replacement commands.
     scheduler.Disable();
     scheduler.CancelAll();
@@ -116,14 +126,17 @@ class SimulationTestSession final {
     scheduler.Enable();
   }
 
-  static void ResetClockAndDriverStation() {
-    frc::sim::PauseTiming();
-    frc::sim::RestartTiming();
-    frc::sim::DriverStationSim::ResetData();
-    frc::sim::DriverStationSim::NotifyNewData();
+  void ResetClockAndDriverStation() {
+    wpi::sim::PauseTiming();
+    wpi::sim::RestartTiming();
+    LoggedRobot::MarkLoopStart();
+    _startTime = wpi::RobotController::GetTime();
+    wpi::sim::DriverStationSim::ResetData();
+    wpi::sim::DriverStationSim::NotifyNewData();
   }
 
   inline static SimulationTestSession* _active = nullptr;
+  std::int64_t _startTime = 0;
   bool _wasTimingPaused = false;
   bool _closed = false;
   bool _stepping = false;

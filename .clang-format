@@ -75,9 +75,7 @@ IncludeCategories:
     Priority:        2
   - Regex:           '^"utilities/.*\.h"'
     Priority:        3
-  - Regex:           '^<frc/.*\.h>'
-    Priority:        4
-  - Regex:           '^<frc2/.*\.h>'
+  - Regex:           '^<wpi/.*'
     Priority:        4
   - Regex:           '^<.*'
     Priority:        5

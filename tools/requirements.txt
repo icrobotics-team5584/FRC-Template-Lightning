@@ -1,0 +1,4 @@
+# Tools used by the scripts in this folder. Install with:
+#   pip install -r tools/requirements.txt
+clang-tidy==22.1.8
+clang-format==20.1.8

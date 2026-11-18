@@ -26,3 +26,13 @@ only when needed. Skill paths below are relative to this repository.
 For example, a code edit that introduces names and comments needs standards,
 naming, and comments. Running existing tests needs build and tests; it does not
 automatically need naming or comments.
+
+## Devices and replay
+
+Device wrappers such as `ICTalonFX` and `ICSpark` log their reports, intents, and
+configurations. Run `./gradlew replay -Plog=<path>` to replay a recorded log.
+
+## Formatting
+
+Run `python tools/format.py --fix` after installing `tools/requirements.txt` to
+use the same clang-format version as CI. On a PR, use `/format`.

@@ -1,17 +1,21 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #pragma once
 
-#include <frc2/command/CommandPtr.h>
+#include <wpi/commands2/CommandPtr.hpp>
+#include <wpi/commands2/button/CommandXboxController.hpp>
+
+#include "Constants.h"
+#include "devices/ICDigitalInput.h"
 
 class RobotContainer {
  public:
   RobotContainer();
 
-  frc2::CommandPtr GetAutonomousCommand();
+  wpi::cmd::CommandPtr GetAutonomousCommand();
 
  private:
   void ConfigureBindings();
+  wpi::cmd::CommandXboxController _driverController{0};
+  wpi::cmd::CommandXboxController _operatorController{1};
+
+  devices::ICDigitalInput _brakeCoastButton{"BrakeCoastButton", dio::BRAKE_COAST_BUTTON};
 };

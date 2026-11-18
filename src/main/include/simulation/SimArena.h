@@ -1,11 +1,12 @@
 #pragma once
 
+#include <wpi/units/time.hpp>
+
 #include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
 #include <string_view>
-#include <units/time.h>
 #include <vector>
 
 #include "simulation/PlanarBody.h"
@@ -19,7 +20,7 @@ class ArenaAccess;
 struct SimEvent {
   std::uint64_t sequence;
   std::uint64_t tick;
-  units::second_t time;
+  wpi::units::second_t time;
   std::string name;
 
   bool operator==(const SimEvent&) const = default;
@@ -31,7 +32,7 @@ struct SimEvent {
 // This is top-down physics: no airborne motion, ramps, or height clearance.
 class SimArena final {
  public:
-  static constexpr units::second_t ROBOT_PERIOD{0.020};
+  static constexpr wpi::units::second_t ROBOT_PERIOD{0.020};
   static constexpr int PHYSICS_SUBSTEPS = 5;
 
   // Creates an empty world. Throws if another arena is active.
@@ -48,7 +49,7 @@ class SimArena final {
 
   // Advances the world by 20 ms; call once from Robot::SimulationPeriodic().
   // The five solver substeps do not rerun subsystems or commands. HAL time is
-  // unchanged; read simulated time with frc::Timer::GetFPGATimestamp().
+  // unchanged; read simulated time with wpi::Timer::GetTimestamp().
   // Does nothing on a real robot. Throws after Shutdown() in simulation.
   void Step();
 
@@ -65,7 +66,7 @@ class SimArena final {
   void ConfigureBounds(const FieldBounds& bounds);
   // Copies the type and creates a body at pose. Throws invalid_argument for invalid
   // values or a footprint extending outside configured bounds. Overlaps are allowed.
-  BodyHandle CreateBody(const PlanarBodyType& type, const frc::Pose2d& pose);
+  BodyHandle CreateBody(const PlanarBodyType& type, const wpi::math::Pose2d& pose);
   // Returns false for removed, foreign, default, or reset handles, including after shutdown.
   bool IsBodyValid(BodyHandle handle) const;
   // Removes a body. Throws invalid_argument for an invalid handle.
@@ -77,12 +78,12 @@ class SimArena final {
   // Throws for non-finite values or static elements.
   // Travel speed must not exceed the world's Box2D speed limit, including diagonals.
   // Spin must be usable by Box2D; the engine may further limit rotation per step.
-  void SetBodyVelocity(BodyHandle handle, const frc::ChassisSpeeds& velocity);
+  void SetBodyVelocity(BodyHandle handle, const wpi::math::ChassisVelocities& velocity);
 
   // Counts completed physics steps; this is not a separate simulation clock.
   std::uint64_t GetCurrentTick() const { return _tick; }
   // Wall-clock duration of the last physics step, not simulated time.
-  units::second_t GetLastTickWallTime() const { return _lastTickWallTime; }
+  wpi::units::second_t GetLastTickWallTime() const { return _lastTickWallTime; }
   // Records the name with WPILib time and the completed step count.
   // Events are explicit annotations, not automatic collision notifications.
   // Copies the name. Throws if it is empty or the arena has been shut down.
@@ -98,7 +99,7 @@ class SimArena final {
   std::unique_ptr<World> _world;
   std::vector<SimEvent> _events;
   std::uint64_t _tick = 0;
-  units::second_t _lastTickWallTime{0};
+  wpi::units::second_t _lastTickWallTime{0};
   static SimArena* _active;
 };
 

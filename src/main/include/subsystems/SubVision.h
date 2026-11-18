@@ -1,24 +1,20 @@
-// Copyright (c) FIRST and other WPILib contributors.
-// Open Source Software; you can modify and/or share it under the terms of
-// the WPILib BSD license file in the root directory of this project.
-
 #pragma once
 
-#include "utilities/ICCamera.h"
-
-#include <frc/Filesystem.h>
-#include <frc/apriltag/AprilTagFieldLayout.h>
-#include <frc/apriltag/AprilTagFields.h>
-#include <frc/geometry/Pose3d.h>
-#include <frc/geometry/Transform3d.h>
-#include <frc2/command/SubsystemBase.h>
+#include <wpi/commands2/SubsystemBase.hpp>
+#include <wpi/fields/Field.hpp>
+#include <wpi/fields/fields.hpp>
+#include <wpi/math/geometry/Pose3d.hpp>
+#include <wpi/math/geometry/Transform3d.hpp>
+#include <wpi/system/Filesystem.hpp>
+#include <wpi/util/interpolating_map.hpp>
 
 #include <photon/PhotonCamera.h>
 #include <photon/PhotonPoseEstimator.h>
 #include <photon/simulation/VisionSystemSim.h>
-#include <wpi/interpolating_map.h>
 
-class SubVision : public frc2::SubsystemBase {
+#include "devices/ICCamera.h"
+
+class SubVision : public wpi::cmd::SubsystemBase {
  public:
   SubVision();
   static SubVision& GetInstance() {
@@ -28,28 +24,38 @@ class SubVision : public frc2::SubsystemBase {
 
   void Periodic() override;
   void SimulationPeriodic() override;
-  void UpdateVision();
 
-  std::map<std::string, std::optional<photon::EstimatedRobotPose>> GetPose();
-  std::optional<units::meter_t> GetAvgDistanceFromCamera(const photon::EstimatedRobotPose& est);
-  std::optional<int> GetClosestTag(frc::Pose2d currentPose);
-  std::optional<frc::Pose2d> GetAprilTagPose(int id);
+  // Works out a robot pose from each of this loop's camera results that can see tags, keyed by
+  // camera name. Results with no tags gives no pose.
+  std::map<std::string, std::vector<photon::EstimatedRobotPose>> CalculatePoseEstimates();
 
-  double GetDev(units::meter_t distance);
+  // Works out a robot pose from each of this loop's results for one camera.
+  std::vector<photon::EstimatedRobotPose> CalculatePoseEstimates(const devices::ICCamera& cam);
+
+  std::optional<wpi::units::meter_t> GetAvgDistanceFromCamera(
+    const photon::EstimatedRobotPose& est);
+  std::optional<int> GetClosestTag(wpi::math::Pose2d currentPose);
+  std::optional<wpi::math::Pose2d> GetAprilTagPose(int id);
+
+  double GetDev(wpi::units::meter_t distance);
   bool IsEstimateUsable(const photon::EstimatedRobotPose& est,
-    std::optional<units::meter_t> precomputedDistance = std::nullopt);
+    std::optional<wpi::units::meter_t> precomputedDistance = std::nullopt);
 
  private:
   // Create field layout
-  std::string _tagMapFilePath = frc::filesystem::GetDeployDirectory() + "/2026-rebuilt.json";
-  frc::AprilTagFieldLayout _tagMap{_tagMapFilePath};
+  std::string _tagMapFilePath = wpi::filesystem::GetDeployDirectory() + "/2026-rebuilt.json";
+  wpi::fields::Field _tagMap{_tagMapFilePath};
 
-  std::vector<ICCamera*> _camList{
-    // Add ICCamera objects here
-  };
+  // Create cameras
+  devices::ICCamera _cam{"cameraName", wpi::math::Transform3d{}};
+  std::vector<devices::ICCamera*> _camList{&_cam};
+
+  // One estimator is shared by every camera. It is pointed at each camera's mount position just
+  // before use.
+  photon::PhotonPoseEstimator _poseEstimator{_tagMap, wpi::math::Transform3d{}};
 
   photon::VisionSystemSim _visionSim{"VisionSim"};
 
   // Deviation table for further distances from tag
-  wpi::interpolating_map<units::meter_t, double> _devTable;
+  wpi::util::interpolating_map<wpi::units::meter_t, double> _devTable;
 };

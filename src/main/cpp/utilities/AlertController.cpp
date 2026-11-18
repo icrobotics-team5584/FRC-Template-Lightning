@@ -3,7 +3,7 @@
 namespace alertController {
 
 // updates the alert for the temperature. automatically updates to true or false
-void UpdateTemperatureAlert(MotorAlertConfig& config, units::celsius_t motorTemperature) {
+void UpdateTemperatureAlert(MotorAlertConfig& config, wpi::units::celsius_t motorTemperature) {
   if (motorTemperature > config.maxDegrees) {
     config.temperatureAlert.Set(true);
     config.recordedTemperatureAlert.Set(true);
@@ -12,7 +12,7 @@ void UpdateTemperatureAlert(MotorAlertConfig& config, units::celsius_t motorTemp
   }
 }
 // updates the alert for the current. automatically updates to true if has been over 3s or false.
-void UpdateCurrentAlert(MotorAlertConfig& config, units::ampere_t motorCurrent) {
+void UpdateCurrentAlert(MotorAlertConfig& config, wpi::units::ampere_t motorCurrent) {
   if (motorCurrent > config.maxCurrent) {
     config.highCurrentTimer.Start();
     if (config.highCurrentTimer.Get() > 3_s) {

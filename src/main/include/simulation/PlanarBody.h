@@ -1,25 +1,25 @@
 #pragma once
 
-#include <frc/geometry/Pose2d.h>
-#include <frc/geometry/Translation2d.h>
-#include <frc/kinematics/ChassisSpeeds.h>
+#include <wpi/math/geometry/Pose2d.hpp>
+#include <wpi/math/geometry/Translation2d.hpp>
+#include <wpi/math/kinematics/ChassisVelocities.hpp>
+#include <wpi/units/length.hpp>
+#include <wpi/units/mass.hpp>
 
 #include <cstdint>
-#include <units/length.h>
-#include <units/mass.h>
 #include <variant>
 
 namespace simulation {
 
 // The top-down outline of an upright cylinder.
 struct CircleFootprint {
-  units::meter_t radius{0.1};
+  wpi::units::meter_t radius{0.1};
 };
 
 // Full dimensions along local X and Y, centred on the body's pose.
 struct BoxFootprint {
-  units::meter_t length{0.5};
-  units::meter_t width{0.5};
+  wpi::units::meter_t length{0.5};
+  wpi::units::meter_t width{0.5};
 };
 
 using PlanarFootprint = std::variant<CircleFootprint, BoxFootprint>;
@@ -41,7 +41,7 @@ enum class CollisionLayer { STATIC_ELEMENT, ROBOT, GROUNDED_PIECE };
 // Season-specific sizes, masses, and expected speeds belong in the caller.
 struct PlanarBodyType {
   PlanarFootprint footprint = CircleFootprint{};
-  units::kilogram_t mass{1.0};
+  wpi::units::kilogram_t mass{1.0};
   ContactMaterial material;
   CollisionLayer layer = CollisionLayer::GROUNDED_PIECE;
   // Grounded pieces always roll, including after pushes and collisions.
@@ -65,15 +65,15 @@ class BodyHandle {
 };
 
 struct PlanarBodyState {
-  frc::Pose2d pose;
+  wpi::math::Pose2d pose;
   // Field-relative X/Y velocities, with counterclockwise angular velocity.
-  frc::ChassisSpeeds velocity;
+  wpi::math::ChassisVelocities velocity;
 };
 
 // Interior rectangle in field coordinates, before adding the enclosing walls.
 struct FieldBounds {
-  frc::Translation2d minimum;
-  frc::Translation2d maximum;
+  wpi::math::Translation2d minimum;
+  wpi::math::Translation2d maximum;
   ContactMaterial material;
 };
 

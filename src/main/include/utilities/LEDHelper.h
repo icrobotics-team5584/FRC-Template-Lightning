@@ -1,16 +1,16 @@
 #pragma once
 
-#include <frc/AddressableLED.h>
-#include <frc/LEDPattern.h>
-#include <frc2/command/Commands.h>
-#include <frc2/command/SubsystemBase.h>
+#include <wpi/commands2/Commands.hpp>
+#include <wpi/commands2/SubsystemBase.hpp>
+#include <wpi/hardware/led/AddressableLED.hpp>
+#include <wpi/hardware/led/LEDPattern.hpp>
+#include <wpi/units/length.hpp>
 
 #include <functional>
-#include <units/length.h>
 
 #include "Constants.h"
 
-class LEDHelper : public frc2::SubsystemBase {
+class LEDHelper : public wpi::cmd::SubsystemBase {
  public:
   static LEDHelper& GetInstance() {
     static LEDHelper inst;
@@ -18,19 +18,20 @@ class LEDHelper : public frc2::SubsystemBase {
   }
   void Start(int length);
 
-  frc2::CommandPtr SetSolidColour(frc::Color colour);
-  frc2::CommandPtr SetScrollingRainbow();
-  frc2::CommandPtr SetContinuousGradient(frc::Color colour1, frc::Color colour2);
-  frc2::CommandPtr SetBreatheColour(frc::Color colour);
-  frc2::CommandPtr SetFollowProgress(const std::function<double()>& progress, frc::Color colour);
-  frc2::CommandPtr SetFire(int cooldownIntensity = 25, int lastCellMinimumHeat = 60,
-    int chanceOfSpark = 8, units::hertz_t animationFrequency = 30_Hz);
-  frc::Color HeatColour(uint8_t temperature);
-  frc2::CommandPtr FlashColour(frc::Color colour);
+  wpi::cmd::CommandPtr SetSolidColour(wpi::util::Color colour);
+  wpi::cmd::CommandPtr SetScrollingRainbow();
+  wpi::cmd::CommandPtr SetContinuousGradient(wpi::util::Color colour1, wpi::util::Color colour2);
+  wpi::cmd::CommandPtr SetBreatheColour(wpi::util::Color colour);
+  wpi::cmd::CommandPtr SetFollowProgress(
+    const std::function<double()>& progress, wpi::util::Color colour);
+  wpi::cmd::CommandPtr SetFire(int cooldownIntensity = 25, int lastCellMinimumHeat = 60,
+    int chanceOfSpark = 8, wpi::units::hertz_t animationFrequency = 30_Hz);
+  wpi::util::Color HeatColour(uint8_t temperature);
+  wpi::cmd::CommandPtr FlashColour(wpi::util::Color colour);
 
  private:
-  frc::AddressableLED _led{pwm::LED};
-  std::vector<frc::AddressableLED::LEDData> _ledBuffer;
+  wpi::AddressableLED _led{pwm::LED};
+  std::vector<wpi::AddressableLED::LEDData> _ledBuffer;
   int _length = 0;  // gets changed in Start()
   std::vector<uint8_t> _heat;
 };

@@ -16,7 +16,7 @@ jobs:
     # The type of runner that the job will run on
     runs-on: self-hosted
     # This grabs the WPILib docker container
-    container: wpilib/roborio-cross-ubuntu:2025-24.04
+    container: wpilib/systemcore-cross-debian:trixie
     # Steps represent a sequence of tasks that will be executed as part of the job
     steps:
     # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
@@ -27,6 +27,22 @@ jobs:
     # Grant execute permission for gradlew
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
-    # Runs a single command using the runners shell
+    # Builds only the variants CI uses, not everything `./gradlew build` does. See ciBuild in build.gradle.
     - name: Compile and run tests on robot code
-      run: ./gradlew build
+      run: ./gradlew ciBuild
+    # Records a few seconds with the simulated robot, then replays the log with `./gradlew replay`.
+    - name: Record and replay a log
+      # ciBuild already installed the desktop robot program.
+      run: |
+        mkdir -p build/replay-check/src/main
+        # The robot reads files such as the tag map from the deploy folder, under the folder it runs in.
+        cp -r src/main/deploy build/replay-check/src/main/
+        cd build/replay-check
+        # timeout exits 124 when it stops the robot. Anything else means the robot crashed.
+        status=0
+        timeout 10 ../install/wpilibUserProgram/linuxx86-64/release/wpilibUserProgram || status=$?
+        test "$status" -eq 124
+        cd ../..
+        log="$(ls build/replay-check/logs/*.wpilog | head -n 1)"
+        test -n "$log" || { echo "The robot wrote no log file to replay"; exit 1; }
+        ./gradlew replay -Plog="$log"

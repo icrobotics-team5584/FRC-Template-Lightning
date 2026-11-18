@@ -1,3 +1,5 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
 
 #include "ArenaTest.h"
@@ -5,55 +7,54 @@
 namespace simulation {
 namespace {
 
-using namespace units::literals;
+using Catch::Matchers::WithinAbs;
 
-class YawResistanceTest : public ArenaTest {};
-
-TEST_F(YawResistanceTest, EveryGroundedShapeSlowsBothSpinDirectionsAndStaysStopped) {
+TEST_CASE_METHOD(ArenaTest, "Every grounded shape slows both spin directions and stays stopped",
+  "[YawResistance]") {
   const PlanarFootprint footprints[] = {CircleFootprint{0.2_m}, BoxFootprint{0.4_m, 0.4_m}};
   for (int i = 0; i < 2; ++i) {
     for (double sign : {-1.0, 1.0}) {
-      SCOPED_TRACE(i);
-      SCOPED_TRACE(sign);
+      CAPTURE(i, sign);
       ResetSimulation();
       PlanarBodyType type;
       type.footprint = footprints[i];
       type.rollingResistance = 0.1;
       const auto piece = _arena.CreateBody(type, {});
-      _arena.SetBodyVelocity(piece, {0_mps, 0_mps, units::radians_per_second_t{4.0 * sign}});
+      _arena.SetBodyVelocity(piece, {0_mps, 0_mps, wpi::units::radians_per_second_t{4.0 * sign}});
       double previousSpeed = 4.0;
       for (int tick = 0; tick < 400; ++tick) {
         Step();
         const auto state = _arena.GetBodyState(piece);
         const double speed = std::abs(state.velocity.omega.value());
-        EXPECT_LE(speed, previousSpeed);
-        EXPECT_GE(state.velocity.omega.value() * sign, 0.0);
-        EXPECT_EQ(state.velocity.vx, 0_mps);
-        EXPECT_EQ(state.velocity.vy, 0_mps);
+        CHECK(speed <= previousSpeed);
+        CHECK(state.velocity.omega.value() * sign >= 0.0);
+        CHECK(state.velocity.vx == 0_mps);
+        CHECK(state.velocity.vy == 0_mps);
         previousSpeed = speed;
       }
       const auto stopped = _arena.GetBodyState(piece);
-      EXPECT_EQ(stopped.velocity.omega, 0_rad_per_s);
+      CHECK(stopped.velocity.omega == 0_rad_per_s);
       StepTicks(20);
-      EXPECT_EQ(_arena.GetBodyState(piece).pose.Rotation(), stopped.pose.Rotation());
+      CHECK(_arena.GetBodyState(piece).pose.Rotation() == stopped.pose.Rotation());
     }
   }
 }
 
-TEST_F(YawResistanceTest, CylinderRetainsRequestedFastYawWithoutEngineClamping) {
+TEST_CASE_METHOD(
+  ArenaTest, "Cylinder retains requested fast yaw without engine clamping", "[YawResistance]") {
   for (double yaw : {-200.0, 200.0}) {
     ResetSimulation();
     PlanarBodyType type;
     type.footprint = CircleFootprint{0.2_m};
     type.rollingResistance = 0.0;
     const auto cylinder = _arena.CreateBody(type, {});
-    _arena.SetBodyVelocity(cylinder, {4_mps, 0_mps, units::radians_per_second_t{yaw}});
+    _arena.SetBodyVelocity(cylinder, {4_mps, 0_mps, wpi::units::radians_per_second_t{yaw}});
     StepTicks(50);
-    EXPECT_NEAR(_arena.GetBodyState(cylinder).velocity.omega.value(), yaw, 0.001);
+    CHECK_THAT(_arena.GetBodyState(cylinder).velocity.omega.value(), WithinAbs(yaw, 0.001));
   }
 }
 
-TEST_F(YawResistanceTest, ZeroResistanceAndRobotBodiesKeepTheirSpin) {
+TEST_CASE_METHOD(ArenaTest, "Zero resistance and robot bodies keep their spin", "[YawResistance]") {
   for (auto layer : {CollisionLayer::GROUNDED_PIECE, CollisionLayer::ROBOT}) {
     ResetSimulation();
     PlanarBodyType type;
@@ -62,16 +63,17 @@ TEST_F(YawResistanceTest, ZeroResistanceAndRobotBodiesKeepTheirSpin) {
     const auto body = _arena.CreateBody(type, {});
     _arena.SetBodyVelocity(body, {0_mps, 0_mps, 2_rad_per_s});
     StepTicks(50);
-    EXPECT_NEAR(_arena.GetBodyState(body).velocity.omega.value(), 2.0, 0.001);
+    CHECK_THAT(_arena.GetBodyState(body).velocity.omega.value(), WithinAbs(2.0, 0.001));
   }
 }
 
-TEST_F(YawResistanceTest, MoreResistanceSlowsSpinFasterAndLargerBodiesSlowMoreGradually) {
+TEST_CASE_METHOD(ArenaTest,
+  "More resistance slows spin faster and larger bodies slow more gradually", "[YawResistance]") {
   const auto run = [&](double resistance, double mass, double radius) {
     ResetSimulation();
     PlanarBodyType type;
-    type.footprint = CircleFootprint{units::meter_t{radius}};
-    type.mass = units::kilogram_t{mass};
+    type.footprint = CircleFootprint{wpi::units::meter_t{radius}};
+    type.mass = wpi::units::kilogram_t{mass};
     type.rollingResistance = resistance;
     const auto body = _arena.CreateBody(type, {});
     _arena.SetBodyVelocity(body, {0_mps, 0_mps, 4_rad_per_s});
@@ -80,25 +82,27 @@ TEST_F(YawResistanceTest, MoreResistanceSlowsSpinFasterAndLargerBodiesSlowMoreGr
   };
   const double lowResistance = run(0.1, 1.0, 0.2);
   const double highResistance = run(0.2, 1.0, 0.2);
-  EXPECT_GT(lowResistance, highResistance);
-  EXPECT_GT(highResistance, 0.0);
-  EXPECT_LT(lowResistance, 4.0);
-  EXPECT_NEAR(run(0.1, 3.0, 0.2), lowResistance, 0.001);
-  EXPECT_GT(run(0.1, 1.0, 0.4), lowResistance);
+  CHECK(lowResistance > highResistance);
+  CHECK(highResistance > 0.0);
+  CHECK(lowResistance < 4.0);
+  CHECK_THAT(run(0.1, 3.0, 0.2), WithinAbs(lowResistance, 0.001));
+  CHECK(run(0.1, 1.0, 0.4) > lowResistance);
 }
 
-TEST_F(YawResistanceTest, StrongResistanceClampsSlowSpinToZeroWithoutStartingOrReversingIt) {
+TEST_CASE_METHOD(ArenaTest,
+  "Strong resistance clamps slow spin to zero without starting or reversing it",
+  "[YawResistance]") {
   for (double omega : {0.0, -0.0001, 0.0001, -4.0, 4.0}) {
-    SCOPED_TRACE(omega);
+    CAPTURE(omega);
     ResetSimulation();
     PlanarBodyType type;
     type.rollingResistance = 100.0;
     const auto piece = _arena.CreateBody(type, {});
-    _arena.SetBodyVelocity(piece, {0_mps, 0_mps, units::radians_per_second_t{omega}});
+    _arena.SetBodyVelocity(piece, {0_mps, 0_mps, wpi::units::radians_per_second_t{omega}});
     Step();
     const auto state = _arena.GetBodyState(piece);
-    EXPECT_EQ(state.velocity.omega, 0_rad_per_s);
-    EXPECT_GE(state.pose.Rotation().Radians().value() * omega, 0.0);
+    CHECK(state.velocity.omega == 0_rad_per_s);
+    CHECK(state.pose.Rotation().Radians().value() * omega >= 0.0);
   }
 }
 
