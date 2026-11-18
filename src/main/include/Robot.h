@@ -16,7 +16,6 @@
 class Robot : public LoggedRobot {
  public:
   Robot();
-  ~Robot() override;
   void RobotPeriodic() override;
   void SimulationPeriodic() override;
 

@@ -7,7 +7,7 @@
 - Add settings and metadata only when a concrete feature uses them. Remove unused options that callers would otherwise need to understand.
 - Keep documentation useful to its readers and likely to stay accurate. Avoid duplicating code details or keeping temporary investigation notes as permanent docs.
 - When applying review feedback, add guidance here only when it improves work beyond that specific scenario. Keep one-off details in the relevant code or tests.
-- Keep PRs manageable for reviewers: aim for under 400 changed lines of code; 450-500 is acceptable. Above that, assess whether the PR implements multiple features. If it does, prefer separate PRs on stacked branches: the first branches from `main`, the next from that feature branch, and so on. Each PR targets its immediate parent branch so reviewers see only that feature's changes. Keep a larger PR intact when one cohesive feature genuinely needs that many lines.
+- Keep PRs manageable for reviewers. Exclude test changes from the line count. Aim for under 400 changed lines of non-test code. Up to 500 is acceptable, so a 1,000-line PR with 500 lines of test changes is within the guideline. Above 500 changed lines of non-test code, assess whether the PR implements multiple features. If it does, prefer separate PRs on stacked branches. The first branches from `main`, the next from that feature branch, and so on. Each PR targets its immediate parent branch so reviewers see only that feature's changes. Keep a larger PR intact when one cohesive feature genuinely needs that many lines.
 
 ## Load the relevant skills
 

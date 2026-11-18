@@ -14,7 +14,6 @@
 #include "simulation/SimArena.h"
 
 Robot::Robot() = default;
-Robot::~Robot() = default;
 
 void Robot::RobotPeriodic() {
   devices::registry::UpdateAllReports();

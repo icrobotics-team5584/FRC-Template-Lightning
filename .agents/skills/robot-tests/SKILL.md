@@ -44,14 +44,3 @@ Source selection lives in the desktop source set in `build.gradle`. Maintained d
 When changing source selection, run the focused desktop task and a normal build. Inspect the test runner's output for expected names/counts and Gradle task results for compile/link/test success. Confirm removed tests are absent, including when previous builds compiled them; stale objects must not keep them linked. If up-to-date tasks hide evidence, use `--rerun-tasks` on the focused test task. Check the configured test working directory for reports; runtime data alone is not proof that tests passed.
 
 Report the behaviours protected, commands and results, and the precise evidence level achieved. Record build/toolchain failures as limitations rather than test passes. Do not weaken lasting tolerances just to make failures disappear.
-
-## Testing
-
-Invoke the repository-local [robot-tests skill](SKILL.md) whenever creating, changing, moving, reviewing, or running tests.
-
-Keep maintained desktop tests directly in `src/test/desktop/`; do not add an
-`important/` wrapper. Local exploratory tests may go in the ignored `incidental/`
-folder and must stay out of normal builds. Add folders only when they provide a
-useful distinction among files we actually maintain.
-
-Before running test commands or changing build configuration, also load [robot-build](../robot-build/SKILL.md).

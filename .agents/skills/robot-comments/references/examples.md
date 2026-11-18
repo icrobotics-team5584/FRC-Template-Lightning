@@ -13,9 +13,9 @@ ctre::phoenix::StatusCode SetPosition(units::angle::turn_t newValue, units::time
 ```
 Not everything needs this detail though. Also a good example (caveat is useful for a caller to know):
 ```
-// Writes the whole config. Can be called again later, eg, to retune.
-// Throws if the config names a different motor than this one was built with.
-void ApplyConfig(const spark::FlexConfig& config);
+// Resets safe parameters and writes the full config.
+// Any SPARK write made while the robot is disabled is also persisted to flash.
+void ApplyConfig(const ICSparkFlexConfig& config);
 ```
 
 Bad example (Doesn't explain the function, explains how the function works with info not relevant to the caller):
