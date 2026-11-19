@@ -17,6 +17,11 @@ namespace simulation {
 
 // Controls WPILib's clock, Driver Station, and scheduler for tests.
 // Only one session can be active. Shut down before objects used by commands are destroyed.
+// Run tests sharing HAL/scheduler state serially, with no competition loop or
+// background notifier-driven mechanism work. Permanent scheduler observers must
+// not capture test-local state: WPILib has no API to remove those callbacks.
+// Control starting state and event order; compare physics with numeric tolerances.
+// Repeatability in one binary does not establish hardware or cross-platform accuracy.
 class SimulationTestSession final {
  public:
   SimulationTestSession() {
@@ -39,6 +44,8 @@ class SimulationTestSession final {
   SimulationTestSession& operator=(SimulationTestSession&&) = delete;
 
   // Advances test time by 20 ms and runs the callback. Keep its work synchronous.
+  // Use Robot::RunLoop() for a full robot tick. Enable the simulated Driver Station
+  // before testing commands that require it.
   // Reset before retrying a failed tick; nested ticks and a running clock are rejected.
   void Step(const std::function<void()>& loop) {
     RequireIdle();

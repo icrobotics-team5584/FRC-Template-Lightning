@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+#include "simulation/PlanarBody.h"
+
 namespace simulation {
 namespace detail {
 class ArenaAccess;
@@ -25,6 +27,9 @@ struct SimEvent {
 };
 
 // The shared 2D simulation world. Use from one thread; only one arena can be active.
+// Owns field collisions and game-piece motion. Subsystem/IO models still own
+// mechanism motion and sensor publication; they do not each need a world body.
+// This is top-down physics: no airborne motion, ramps, or height clearance.
 class SimArena final {
  public:
   static constexpr wpi::units::second_t ROBOT_PERIOD{0.020};
@@ -43,6 +48,8 @@ class SimArena final {
   static bool HasActive();
 
   // Advances the world by 20 ms; call once from Robot::SimulationPeriodic().
+  // The five solver substeps do not rerun subsystems or commands. HAL time is
+  // unchanged; read simulated time with wpi::Timer::GetTimestamp().
   // Does nothing on a real robot. Throws after Shutdown() in simulation.
   void Step();
 
@@ -52,10 +59,33 @@ class SimArena final {
   // Releases the world. Safe to call again; this arena cannot be restarted.
   void Shutdown();
 
+  // Adds four enclosing walls. Call once before creating bodies, or after Reset().
+  // Without bounds the world is open. Bounds must enclose a positive area
+  // and fit Box2D's coordinate range, including the enclosing walls.
+  // Throws invalid_argument for invalid bounds/material, logic_error if already configured.
+  void ConfigureBounds(const FieldBounds& bounds);
+  // Copies the type and creates a body at pose. Throws invalid_argument for invalid
+  // values or a footprint extending outside configured bounds. Overlaps are allowed.
+  BodyHandle CreateBody(const PlanarBodyType& type, const wpi::math::Pose2d& pose);
+  // Returns false for removed, foreign, default, or reset handles, including after shutdown.
+  bool IsBodyValid(BodyHandle handle) const;
+  // Removes a body. Throws invalid_argument for an invalid handle.
+  void RemoveBody(BodyHandle handle);
+  // Returns completed physics state or the copied type. Invalid handles throw invalid_argument.
+  PlanarBodyState GetBodyState(BodyHandle handle) const;
+  PlanarBodyType GetBodyType(BodyHandle handle) const;
+  // Sets field-relative velocity. Grounded pieces continue rolling at the new velocity.
+  // Throws for non-finite values or static elements.
+  // Travel speed must not exceed the world's Box2D speed limit, including diagonals.
+  // Spin must be usable by Box2D; the engine may further limit rotation per step.
+  void SetBodyVelocity(BodyHandle handle, const wpi::math::ChassisVelocities& velocity);
+
+  // Counts completed physics steps; this is not a separate simulation clock.
   std::uint64_t GetCurrentTick() const { return _tick; }
   // Wall-clock duration of the last physics step, not simulated time.
   wpi::units::second_t GetLastTickWallTime() const { return _lastTickWallTime; }
   // Records the name with WPILib time and the completed step count.
+  // Events are explicit annotations, not automatic collision notifications.
   // Copies the name. Throws if it is empty or the arena has been shut down.
   void RecordEvent(std::string_view name);
   // Copy entries you need to keep after recording more events, Reset(), or Shutdown().

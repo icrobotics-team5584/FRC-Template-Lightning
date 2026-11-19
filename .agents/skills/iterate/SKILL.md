@@ -14,7 +14,7 @@ If you are the subagent, you are to review the code and design of the recent cha
 You are iterating the code, not the goal.
 
 Look for ways to simplify the design and improve maintainability. Some code smells to consider:
-- Mysterious Name: a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design is murky. See Naming in AGENTS.md.
+- Mysterious Name: a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design is murky. See [robot-naming](../robot-naming/SKILL.md).
 - Duplicated Code: the same logic shape appears in more than one hunk or file in the change. → extract the shared shape, call it from both.
 - Feature Envy: a method that reaches into another object's data more than its own. → move the method onto the data it envies.
 - Data Clumps: the same few fields or params keep travelling together (a type wanting to be born). → bundle them into one type, pass that.
@@ -30,4 +30,4 @@ Look for ways to simplify the design and improve maintainability. Some code smel
 - Stupidly long lines: lines that are so long they are hard to read. → break them up into multiple lines, or extract subexpressions into variables with clear names.
 - God Files: files that are so large they are hard to read and understand. Anything over 200 lines is worth thinking about. 1000 lines is almost certainly too large. → split them into smaller files with clear responsibilities.
 
-Your goal is to end with code that you are proud of, that is simple, maintainable, and has a clear design. 
+Your goal is to end with code that you are proud of, that is simple, maintainable, and has a clear design.

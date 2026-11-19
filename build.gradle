@@ -149,13 +149,16 @@ model {
             wpi.cpp.deps.wpilib(it)
             wpi.cpp.deps.catch2(it)
             binaries.all {
+                lib library: 'box2d', linkage: 'static'
                 if (targetPlatform.name == wpi.platforms.desktop) {
-                    lib library: 'box2d', linkage: 'static'
                     sources {
                         desktop(CppSourceSet) {
                             source {
                                 srcDir 'src/test/desktop'
-                                include '**/*.cpp'
+                                include '*.cpp'
+                            }
+                            exportedHeaders {
+                                srcDir 'src/test/desktop'
                             }
                         }
                     }

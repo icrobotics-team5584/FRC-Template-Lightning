@@ -18,12 +18,15 @@ Robot::Robot() = default;
 void Robot::RobotPeriodic() {
   devices::registry::UpdateAllReports();
   devices::registry::ApplyAllTunes();
+  // Subsystems simulate before commands, so new outputs take effect on the next tick.
   wpi::cmd::CommandScheduler::GetInstance().Run();
   RobotVisualisation::GetInstance().Log();
   devices::registry::UpdateAllLogs();
 }
 
 void Robot::SimulationPeriodic() {
+  // Step the shared world after subsystem simulation, including while disabled,
+  // so collisions use that tick's outputs. Subsystem ordering is not guaranteed.
   simulation::SimArena::GetInstance().Step();
   // The sim has no battery model, so the board always reads a healthy battery.
   _powerDistribution.IterateSim(12_V);

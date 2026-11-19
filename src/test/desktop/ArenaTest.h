@@ -7,10 +7,9 @@
 
 namespace simulation {
 
-// An arena test fixture for TEST_CASE_METHOD. Commands are cancelled after the test
-// body ends. A derived fixture whose members are used by commands must call
-// _session.Shutdown() first in its own destructor, as its members are destroyed
-// before this one. The world stays alive until those members have finished cleaning up.
+// Starts with the simulated Driver Station enabled. If commands use derived members,
+// call _session.Shutdown() first in the derived destructor to cancel them while those
+// members are alive. The arena stays alive while derived members are destroyed.
 class ArenaTest {
  protected:
   ArenaTest() {
@@ -21,6 +20,8 @@ class ArenaTest {
 
   ~ArenaTest() { _session.Shutdown(); }
 
+  // Advances HAL time by 20 ms, delivers DS data, runs the scheduler, then physics.
+  // StepTicks(50) gives one simulated second without waiting for wall-clock time.
   void Step() { _session.Step(_arena); }
 
   void StepTicks(std::uint64_t ticks) {
@@ -29,6 +30,8 @@ class ArenaTest {
     }
   }
 
+  // Recreate objects with old body handles, register subsystems again, and enable
+  // the Driver Station as needed. Mechanism state and application globals remain.
   void ResetSimulation() {
     _session.Reset();
     _arena.Reset();
