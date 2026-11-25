@@ -1,5 +1,8 @@
 #pragma once
 
+#include "subsystems/SubDrivebase.h"
+#include "subsystems/SubVision.h"
+
 #include <wpi/commands2/CommandPtr.hpp>
 #include <wpi/commands2/button/CommandXboxController.hpp>
 
@@ -18,4 +21,7 @@ class RobotContainer {
   wpi::cmd::CommandXboxController _operatorController{1};
 
   devices::ICDigitalInput _brakeCoastButton{"BrakeCoastButton", dio::BRAKE_COAST_BUTTON};
+  // Construct the drivebase first so its simulated body is ready for vision.
+  SubDrivebase _drivebase;
+  SubVision _vision;
 };

@@ -4,6 +4,7 @@
 
 #include "utilities/ICGeometry.h"
 #include "utilities/PoseHandler.h"
+#include "utilities/replay/Replay.h"
 
 #include <wpi/driverstation/Alliance.hpp>
 #include <wpi/driverstation/MatchState.hpp>
@@ -62,7 +63,14 @@ void SubVision::Periodic() {
 }
 
 void SubVision::SimulationPeriodic() {
-  _visionSim.Update(PoseHandler::GetInstance().GetSimPose());
+  if (!replay::IsActive()) {
+    // Use the physics pose so odometry drift doesn't shift the simulated camera view.
+    _visionSim.Update(PoseHandler::GetInstance().GetSimPose());
+  }
+}
+
+wpi::math::Pose2d SubVision::GetSimRobotPose() {
+  return _visionSim.GetDebugField().GetRobotPose();
 }
 
 std::map<std::string, std::vector<photon::EstimatedRobotPose>> SubVision::CalculatePoseEstimates() {

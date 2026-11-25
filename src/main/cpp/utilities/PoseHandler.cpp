@@ -2,6 +2,10 @@
 
 #include "utilities/ICGeometry.h"
 
+#include <stdexcept>
+
+#include "simulation/SimArena.h"
+
 PoseHandler::PoseHandler() = default;
 
 wpi::math::Pose2d PoseHandler::GetPose() {
@@ -14,13 +18,15 @@ wpi::math::Pose2d PoseHandler::GetPose() {
 }
 
 wpi::math::Pose2d PoseHandler::GetSimPose() {
-  return _simPoseEstimator.GetEstimatedPosition();
+  if (!simulation::SimArena::HasActive()) {
+    throw std::logic_error("PoseHandler: simulated pose needs an active arena and drivebase");
+  }
+  return simulation::SimArena::GetInstance().GetBodyState(_simBody).pose;
 }
 
 void PoseHandler::SetPose(
   wpi::math::Pose2d pose, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions) {
   _poseEstimator.ResetPosition(pose.Rotation().Degrees(), positions, pose);
-  _simPoseEstimator.ResetPosition(pose.Rotation().Degrees(), positions, pose);
 }
 
 void PoseHandler::AddOdometryMeasurement(
@@ -28,16 +34,6 @@ void PoseHandler::AddOdometryMeasurement(
   _poseEstimator.Update(angle, positions);
   _telemetry.Log("robotPose", GetPose());
   _telemetry.Log("unclampedRobotPose", _poseEstimator.GetEstimatedPosition());
-}
-
-void PoseHandler::AddSimOdometryMeasurement(wpi::math::Rotation2d angle,
-  wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions, bool resetHeading,
-  wpi::math::Rotation2d heading) {
-  _simPoseEstimator.Update(angle, positions);
-  if (resetHeading) {
-    _simPoseEstimator.ResetRotation(heading);
-  }
-  _telemetry.Log("simPose", _simPoseEstimator.GetEstimatedPosition());
 }
 
 void PoseHandler::AddVisionMeasurement(

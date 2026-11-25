@@ -55,13 +55,20 @@ int ICPigeon2::GetFaultField() const {
 void ICPigeon2::SetYaw(wpi::units::degree_t newYaw) {
   // _pendingYawOffset will be applied at the start of the next loop, so the yaw stays the same
   // within this loop.
-  _pendingYawOffset = newYaw - _report.rawYaw;
+  // A simulated pose reset can publish a new yaw before the Phoenix report catches up.
+  _pendingYawOffset = newYaw - _simYaw.value_or(_report.rawYaw);
 }
 
-void ICPigeon2::IterateSim(wpi::units::degree_t yawChange) {
+void ICPigeon2::SetSimOrientation(
+  wpi::math::Rotation2d yaw, wpi::units::degree_t pitch, wpi::units::degree_t roll) {
+  // Add the shortest change in heading so raw yaw stays continuous across ±180 degrees.
+  const auto previousYaw = _simYaw.value_or(0_deg);
+  _simYaw = previousYaw + (yaw - wpi::math::Rotation2d{previousYaw}).Degrees();
   ctre::phoenix6::sim::Pigeon2SimState& sim = _pigeon.GetSimState();
   sim.SetSupplyVoltage(12_V);
-  sim.AddYaw(yawChange);
+  sim.SetRawYaw(*_simYaw);
+  sim.SetPitch(pitch);
+  sim.SetRoll(roll);
 }
 
 void ICPigeon2::UpdateReport() {

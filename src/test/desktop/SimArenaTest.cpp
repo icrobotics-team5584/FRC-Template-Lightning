@@ -417,7 +417,7 @@ TEST_CASE("Robot loop steps arena after the scheduler", "[SimArena]") {
   {
     Robot robot;
     ProbeSubsystem subsystem;
-    const auto body = AddBox(ArenaAccess::GetWorld(arena), 0.0f);
+    const auto body = arena.CreateBody({.layer = CollisionLayer::ROBOT}, {2_m, 2_m, 0_deg});
     int executions = 0;
     auto command = wpi::cmd::Run(
       [&] {
@@ -425,7 +425,7 @@ TEST_CASE("Robot loop steps arena after the scheduler", "[SimArena]") {
         CHECK(arena.GetCurrentTick() == static_cast<std::uint64_t>(executions - 1));
         CHECK(subsystem.periodicCalls == executions);
         arena.RecordEvent("command");
-        b2Body_SetLinearVelocity(body, {1.0f, 0.0f});
+        arena.SetBodyVelocity(body, {1_mps, 0_mps, 0_deg_per_s});
       },
       {&subsystem});
     wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
@@ -435,7 +435,7 @@ TEST_CASE("Robot loop steps arena after the scheduler", "[SimArena]") {
       CHECK(executions == tick);
       CHECK(subsystem.periodicCalls == tick);
       CHECK(session.GetElapsedNanoseconds() == tick * 20'000'000LL);
-      CHECK_THAT(b2Body_GetPosition(body).x, WithinAbs(tick * 0.020f, 1e-6f));
+      CHECK_THAT(arena.GetBodyState(body).pose.X().value(), WithinAbs(2.0 + tick * 0.020, 1e-5));
     }
     const std::vector<std::string> expected{"periodic", "simulation", "command"};
     REQUIRE(arena.GetEvents().size() == 9u);

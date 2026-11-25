@@ -5,6 +5,9 @@
 #include <wpi/telemetry/Telemetry.hpp>
 
 #include "DrivebaseConfig.h"
+#include "simulation/PlanarBody.h"
+
+class SubDrivebase;
 
 class PoseHandler {
  public:
@@ -17,6 +20,7 @@ class PoseHandler {
 
   // Getters
   wpi::math::Pose2d GetPose();
+  // Returns the exact pose of the active simulated drivebase, and throws if it has no body.
   wpi::math::Pose2d GetSimPose();
 
   // Setters
@@ -24,13 +28,11 @@ class PoseHandler {
     wpi::math::Rotation2d angle, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions);
   void SetPose(
     wpi::math::Pose2d pose, wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions);
-  void AddSimOdometryMeasurement(wpi::math::Rotation2d angle,
-    wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions, bool resetHeading = false,
-    wpi::math::Rotation2d heading = 0_deg);
   void AddVisionMeasurement(
     wpi::math::Pose2d pose, wpi::units::second_t timeStamp, wpi::util::array<double, 3> dev);
 
  private:
+  friend class SubDrivebase;
   wpi::telemetry::TelemetryTable& _telemetry = wpi::telemetry::GetTable("PoseHandler");
 
   wpi::math::SwerveDriveKinematics<4> _kinematics{drivebaseConfig::FL_POSITION,
@@ -41,8 +43,5 @@ class PoseHandler {
       wpi::math::SwerveModulePosition{0_m, 0_deg}, wpi::math::SwerveModulePosition{0_m, 0_deg}},
     wpi::math::Pose2d()};
 
-  wpi::math::SwerveDrivePoseEstimator<4> _simPoseEstimator{_kinematics, 0_deg,
-    {wpi::math::SwerveModulePosition{0_m, 0_deg}, wpi::math::SwerveModulePosition{0_m, 0_deg},
-      wpi::math::SwerveModulePosition{0_m, 0_deg}, wpi::math::SwerveModulePosition{0_m, 0_deg}},
-    wpi::math::Pose2d()};
+  simulation::BodyHandle _simBody;
 };

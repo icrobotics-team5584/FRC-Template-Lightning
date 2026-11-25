@@ -7,6 +7,7 @@
 
 #include <array>
 #include <ctre/phoenix6/Pigeon2.hpp>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -58,8 +59,10 @@ class ICPigeon2 : public Device {
   // change, because it is kept in code rather than written to the gyro.
   void SetYaw(wpi::units::degree_t newYaw);
 
-  // Turns the simulated gyro by yawChange, counter-clockwise positive.
-  void IterateSim(wpi::units::degree_t yawChange);
+  // Publishes heading and tilt from the simulator. Heading samples must be less than
+  // half a turn apart to keep the raw yaw continuous.
+  void SetSimOrientation(
+    wpi::math::Rotation2d yaw, wpi::units::degree_t pitch, wpi::units::degree_t roll);
 
  private:
   void UpdateReport() override;
@@ -91,6 +94,7 @@ class ICPigeon2 : public Device {
 
   wpi::units::degree_t _yawOffset = 0_deg;
   wpi::units::degree_t _pendingYawOffset = 0_deg;
+  std::optional<wpi::units::degree_t> _simYaw;
 
   // Declared last, so it is destroyed first: its running write uses _pigeon.
   ConfigWriter _configWriter{_logPath};

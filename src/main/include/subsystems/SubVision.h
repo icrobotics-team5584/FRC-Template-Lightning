@@ -17,13 +17,11 @@
 class SubVision : public wpi::cmd::SubsystemBase {
  public:
   SubVision();
-  static SubVision& GetInstance() {
-    static SubVision inst;
-    return inst;
-  }
-
   void Periodic() override;
   void SimulationPeriodic() override;
+
+  // Returns the latest robot pose recorded by the camera simulator.
+  wpi::math::Pose2d GetSimRobotPose();
 
   // Works out a robot pose from each of this loop's camera results that can see tags, keyed by
   // camera name. Results with no tags gives no pose.

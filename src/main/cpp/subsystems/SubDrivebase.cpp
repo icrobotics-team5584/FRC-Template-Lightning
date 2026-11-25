@@ -2,15 +2,65 @@
 
 #include "utilities/ICGeometry.h"
 #include "utilities/PoseHandler.h"
+#include "utilities/replay/Replay.h"
 
 #include <wpi/driverstation/MatchState.hpp>
+#include <wpi/driverstation/RobotState.hpp>
 #include <wpi/framework/RobotBase.hpp>
 #include <wpi/system/Timer.hpp>
 
+#include <array>
 #include <span>
+#include <stdexcept>
 
-SubDrivebase::SubDrivebase() {
+#include "simulation/SimArena.h"
+
+SubDrivebase::SubDrivebase(PoseSource poseSource) : _poseSource{poseSource} {
   _rotationP2pController.EnableContinuousInput(-0.5, 0.5);
+  constexpr std::string_view INITIAL_POSE_FIELD = "initialEstimatedPose";
+  if (wpi::RobotBase::IsReal() || replay::IsActive()) {
+    if (poseSource == PoseSource::SIM_WORLD) {
+      throw std::logic_error("SubDrivebase: world pose requires live simulation");
+    }
+    if (replay::IsActive()) {
+      const auto initialPose = replay::ReadNumberArrayField("Drivebase", INITIAL_POSE_FIELD);
+      if (initialPose && initialPose->size() == 3) {
+        PoseHandler::GetInstance().SetPose(
+          {wpi::units::meter_t{(*initialPose)[0]}, wpi::units::meter_t{(*initialPose)[1]},
+            wpi::units::radian_t{(*initialPose)[2]}},
+          GetSwervePositions());
+      }
+    } else {
+      // Hardware starts with the estimator's defaults, so there is no pose reset to replay.
+      _telemetry.Log(INITIAL_POSE_FIELD, std::span<const double>{});
+    }
+    return;
+  }
+
+  constexpr auto BUMPER_WIDTH = 2 * drivebaseConfig::CENTRE_TO_BUMPER_EDGE;
+  constexpr wpi::units::kilogram_t SIM_ROBOT_MASS{55};
+  const wpi::math::Pose2d spawn{icGeometry::FIELD_LENGTH / 2, icGeometry::FIELD_WIDTH / 2, 0_deg};
+  auto& poseHandler = PoseHandler::GetInstance();
+  _simBody = simulation::SimArena::GetInstance().CreateBody(
+    {.footprint = simulation::BoxFootprint{BUMPER_WIDTH, BUMPER_WIDTH},
+      .mass = SIM_ROBOT_MASS,
+      .material = {},
+      .layer = simulation::CollisionLayer::ROBOT},
+    spawn);
+  poseHandler._simBody = _simBody;
+  poseHandler.SetPose(spawn, GetSwervePositions());
+  const std::array initialPose{
+    spawn.X().value(), spawn.Y().value(), spawn.Rotation().Radians().value()};
+  _telemetry.Log(INITIAL_POSE_FIELD, std::span<const double>{initialPose});
+}
+
+SubDrivebase::~SubDrivebase() {
+  if (simulation::SimArena::HasActive()) {
+    auto& arena = simulation::SimArena::GetInstance();
+    if (arena.IsBodyValid(_simBody)) {
+      arena.RemoveBody(_simBody);
+    }
+  }
 }
 
 ctre::phoenix6::configs::Pigeon2Configuration SubDrivebase::MakeGyroConfig() {
@@ -31,22 +81,25 @@ void SubDrivebase::Periodic() {
 }
 
 void SubDrivebase::SimulationPeriodic() {
-  _frontLeft.UpdateSim(20_ms);
-  _frontRight.UpdateSim(20_ms);
-  _backLeft.UpdateSim(20_ms);
-  _backRight.UpdateSim(20_ms);
+  if (replay::IsActive()) {
+    return;
+  }
+  using simulation::SimArena;
+  _frontLeft.UpdateSim(SimArena::ROBOT_PERIOD);
+  _frontRight.UpdateSim(SimArena::ROBOT_PERIOD);
+  _backLeft.UpdateSim(SimArena::ROBOT_PERIOD);
+  _backRight.UpdateSim(SimArena::ROBOT_PERIOD);
 
-  auto rotSpeed = _kinematics
-                    .ToChassisVelocities(_frontLeft.GetVelocity(), _frontRight.GetVelocity(),
-                      _backLeft.GetVelocity(), _backRight.GetVelocity())
-                    .omega;
-  _gyro.IterateSim(rotSpeed * 20_ms);
-
-  wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions = {_frontLeft.GetPosition(),
-    _frontRight.GetPosition(), _backLeft.GetPosition(), _backRight.GetPosition()};
-
-  PoseHandler::GetInstance().AddSimOdometryMeasurement(
-    GetGyroAngle(), positions, true, PoseHandler::GetInstance().GetPose().Rotation());
+  // Read the last completed physics step. The arena applies this loop's request later.
+  const auto state = GetSimState();
+  // The planar world projects onto a level field, so pitch and roll are zero.
+  _gyro.SetSimOrientation(state.pose.Rotation(), 0_deg, 0_deg);
+  _telemetry.Log("simPose", state.pose);
+  _telemetry.Log("simFieldRelativeVelocities", state.velocity);
+  // Ignore the stored drive request while the robot is disabled.
+  const auto driveVelocity =
+    wpi::RobotState::IsEnabled() ? _simDriveVelocity : wpi::math::ChassisVelocities{};
+  SimArena::GetInstance().SubmitRobotVelocity(_simBody, driveVelocity);
 }
 
 // Commands
@@ -159,6 +212,10 @@ void SubDrivebase::Drive(wpi::math::ChassisVelocities velocities, bool fieldRela
   // Sending targets to modules
   _telemetry.Log("desiredModuleVelocities", moduleVelocities);
   auto [fl, fr, bl, br] = moduleVelocities;
+  if (_simBody != simulation::BodyHandle{}) {
+    // Use the target after wheel speed limits and before the modules correct steering error.
+    _simDriveVelocity = _kinematics.ToChassisVelocities(fl, fr, bl, br);
+  }
   _frontLeft.SetDesiredVelocity(fl, flXForce, flYForce);
   _frontRight.SetDesiredVelocity(fr, frXForce, frYForce);
   _backLeft.SetDesiredVelocity(bl, blXForce, blYForce);
@@ -174,6 +231,7 @@ wpi::cmd::CommandPtr SubDrivebase::Drive(
 
 wpi::cmd::CommandPtr SubDrivebase::LockWheelsInXShape() {
   return Run([this] {
+    _simDriveVelocity = {};
     auto fl = wpi::math::SwerveModuleVelocity{0_mps, wpi::math::Rotation2d{45_deg}};
     auto fr = wpi::math::SwerveModuleVelocity{0_mps, wpi::math::Rotation2d{135_deg}};
     auto bl = wpi::math::SwerveModuleVelocity{0_mps, wpi::math::Rotation2d{135_deg}};
@@ -235,6 +293,20 @@ wpi::math::ChassisVelocities SubDrivebase::GetDesiredChassisVelocities(bool fiel
   return velocities;
 }
 
+simulation::PlanarBodyState SubDrivebase::GetSimState() const {
+  if (!simulation::SimArena::HasActive()) {
+    throw std::logic_error("SubDrivebase: simulation state needs an active arena");
+  }
+  return simulation::SimArena::GetInstance().GetBodyState(_simBody);
+}
+
+wpi::math::Pose2d SubDrivebase::GetCommandPose() {
+  if (_poseSource == PoseSource::SIM_WORLD) {
+    return GetSimState().pose;
+  }
+  return {PoseHandler::GetInstance().GetPose().Translation(), GetGyroAngle(true)};
+}
+
 wpi::units::degrees_per_second_t SubDrivebase::GetDesiredAngularVelocity() {
   auto velocities = _kinematics.ToChassisVelocities(_frontLeft.GetDesiredVelocity(),
     _frontRight.GetDesiredVelocity(), _backLeft.GetDesiredVelocity(),
@@ -273,11 +345,11 @@ wpi::math::ChassisVelocities SubDrivebase::CalcDriveToPoseVelocities(wpi::math::
   wpi::units::meter_t targetYMeters = targetPose.Y();
   wpi::units::turn_t targetRotation = targetPose.Rotation().Radians();
 
-  wpi::math::Pose2d currentPose = PoseHandler::GetInstance().GetPose();
+  wpi::math::Pose2d currentPose = GetCommandPose();
   wpi::units::meter_t currentXMeters = currentPose.X();
   wpi::units::meter_t currentYMeters = currentPose.Y();
   wpi::units::turn_t currentRotation =
-    wpi::math::InputModulus(GetGyroAngle(true).Degrees(), -180_deg, 180_deg);
+    wpi::math::InputModulus(currentPose.Rotation().Degrees(), -180_deg, 180_deg);
 
   // Create a vector between current position and target position
   wpi::math::Translation2d translationVector =
@@ -319,8 +391,8 @@ wpi::math::ChassisVelocities SubDrivebase::CalcDriveToPoseVelocities(wpi::math::
 
 bool SubDrivebase::IsAtPose(wpi::math::Pose2d pose, wpi::units::meter_t posErrorTolerance,
   wpi::units::degree_t rotErrorTolerance) {
-  auto currentPose = PoseHandler::GetInstance().GetPose();
-  auto rotError = GetGyroAngle(true) - pose.Rotation();
+  auto currentPose = GetCommandPose();
+  auto rotError = currentPose.Rotation() - pose.Rotation();
   auto posError = currentPose.Translation().Distance(pose.Translation());
 
   _telemetry.Log("IsAtPose/currentPose", currentPose);
@@ -340,13 +412,22 @@ wpi::cmd::CommandPtr SubDrivebase::DriveToPose(const std::function<wpi::math::Po
   auto fieldRelativePose = [pose, flipForRedAlliance] {
     return flipForRedAlliance ? icGeometry::GetFieldRelativePose(pose()) : pose();
   };
+  const bool useSensorHeading = _poseSource == PoseSource::SENSOR_ESTIMATE;
 
   return Drive(
-    [this, fieldRelativePose, speedScaling] {
-      auto pose = fieldRelativePose();
-      return CalcDriveToPoseVelocities(pose) * speedScaling;
+    [this, fieldRelativePose, speedScaling, useSensorHeading] {
+      auto velocity = CalcDriveToPoseVelocities(fieldRelativePose()) * speedScaling;
+      if (!useSensorHeading) {
+        auto heading = GetSimState().pose.Rotation();
+        if (wpi::MatchState::GetAlliance() == wpi::Alliance::RED) {
+          // The pose controller already expresses translation in the red driver's frame.
+          heading = heading - 180_deg;
+        }
+        velocity = velocity.ToRobotRelative(heading);
+      }
+      return velocity;
     },
-    true)
+    useSensorHeading)
     .Until([this, fieldRelativePose, posErrorTolerance, rotErrorTolerance] {
       return IsAtPose(fieldRelativePose(), posErrorTolerance, rotErrorTolerance);
     });
@@ -509,6 +590,11 @@ wpi::cmd::CommandPtr SubDrivebase::CharacteriseWheels() {
 }
 
 void SubDrivebase::SetPose(wpi::math::Pose2d pose) {
+  if (!wpi::RobotBase::IsReal() && !replay::IsActive()) {
+    // Move the physics body and publish its heading before resetting the gyro offset.
+    simulation::SimArena::GetInstance().ResetBodyPose(_simBody, pose);
+    _gyro.SetSimOrientation(GetSimState().pose.Rotation(), 0_deg, 0_deg);
+  }
   auto positions = GetSwervePositions();
 
   auto alliance = wpi::MatchState::GetAlliance();

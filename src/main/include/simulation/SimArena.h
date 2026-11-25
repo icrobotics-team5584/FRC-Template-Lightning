@@ -74,11 +74,15 @@ class SimArena final {
   // Returns completed physics state or the copied type. Invalid handles throw invalid_argument.
   PlanarBodyState GetBodyState(BodyHandle handle) const;
   PlanarBodyType GetBodyType(BodyHandle handle) const;
+  // Moves a body to a valid pose and clears its velocity and queued drive input.
+  void ResetBodyPose(BodyHandle handle, const wpi::math::Pose2d& pose);
   // Sets field-relative velocity. Grounded pieces continue rolling at the new velocity.
   // Throws for non-finite values or static elements.
   // Travel speed must not exceed the world's Box2D speed limit, including diagonals.
   // Spin must be usable by Box2D; the engine may further limit rotation per step.
   void SetBodyVelocity(BodyHandle handle, const wpi::math::ChassisVelocities& velocity);
+  // Queues robot-relative drive input for the next step, leaving completed state readable.
+  void SubmitRobotVelocity(BodyHandle handle, const wpi::math::ChassisVelocities& velocity);
 
   // Counts completed physics steps; this is not a separate simulation clock.
   std::uint64_t GetCurrentTick() const { return _tick; }
@@ -95,6 +99,7 @@ class SimArena final {
   friend class detail::ArenaAccess;
   struct World;
   void RequireRunning() const;
+  void ValidateVelocity(const wpi::math::ChassisVelocities& velocity) const;
 
   std::unique_ptr<World> _world;
   std::vector<SimEvent> _events;
