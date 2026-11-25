@@ -8,9 +8,7 @@
 #include <frc2/command/Commands.h>
 
 RobotContainer::RobotContainer() {
-  SubVision::GetInstance().SetDefaultCommand(
-    SubVision::GetInstance().TestingDefaultCommand()
-  );
+  SubVision::GetInstance().SetDefaultCommand(SubVision::GetInstance().TestingDefaultCommand());
 
   ConfigureBindings();
 }

@@ -92,10 +92,12 @@ void Manager::TriggerRule(std::string name, bool ignoreOthers) {
 
 void Manager::SignalStartRegistering(SUBID subid) {
 	submap[subid] = SUBINIT::OCCURING;
+	std::cout << "Starting: " << subid << std::endl;
 }
 
 void Manager::SignalEndRegistering(SUBID subid) {
 	submap[subid] = SUBINIT::FINISHED;
+	std::cout << "Finishing: " << subid << std::endl;
 
 	bool allSubsystemsInited = true;
 	for(SUBINIT sub : submap) {
@@ -109,19 +111,74 @@ void Manager::SignalEndRegistering(SUBID subid) {
 	}
 }
 
+std::function<bool()> Manager::_ResolveSingularRuleChain(std::string ruleName, int depth) {
+	// ctx varible : resolvedRules
+	for(int i = 0; i < depth; i++) { std::cout << "    "; }
+	std::cout << "Res'ing: " << ruleName << std::endl;
+
+	if(resolvedRules.contains(ruleName)) { // rule already resolved
+		for(int i = 0; i < depth; i++) { std::cout << "    "; }
+		std::cout << "Rule: '" << ruleName << "' Already Resolved" << std::endl;
+		return resolvedRules[ruleName];
+	}
+
+	// getting all the actual functions into a conchain
+	ConditionChain conchain;
+	auto ruleChainView = givenRuleChains[ruleName];
+	for(auto ruleChainLinkView : ruleChainView) {
+		auto contype = ruleChainLinkView.first;
+		auto rulename = ruleChainLinkView.second;
+		auto con = _ResolveSingularRuleChain(rulename, depth + 1);
+		conchain.emplace_back(contype, con);
+	}
+
+	if(conchain.size() == 1) {
+		return conchain[0].second;
+	}
+
+	std::function<bool()> evaledcon = [conchain]{
+		bool val = false;
+		for(int i = 0; i < conchain.size(); i++) {
+			switch(conchain[i].first) {
+			case CONTYPE::IS:
+				val = conchain[i].second();
+				break;
+			case CONTYPE::NOT:
+				val = !val;
+				break;
+			case CONTYPE::AND:
+				val = val && conchain[i].second();
+				break;
+			case CONTYPE::OR:
+				val = val || conchain[i].second();
+				break;
+			}
+		}
+
+		return val;
+	};
+	// converting the spec to a single condintion func
+
+	resolvedRules.emplace(ruleName, evaledcon);
+	return evaledcon;
+}
+
 void Manager::ResolveRules() {
 	/* Resolve tier-1 rules, i.e. direct associations from a rule,
 	 * (truth condition) to a consequence(s), (void function pointer(s)). */
 	for(std::pair<std::string, Condition> rule : givenRules) {
 		resolvedRCmap.emplace(rule.first, std::make_pair(rule.second, givenRCPairs[rule.first]));
 	}
+	resolvedRules = givenRules;
 
-	for(auto givenChain : givenRuleChains) {
-		std::cout << "Chain: " << givenChain.first << std::endl;
+	/* Resolve rules of tier > 1 via recursion */
+	for(auto givenChainData : givenRuleChains) {
+		//std::cout << "Chain: " << givenChain.first;
+		std::string givenChainName = givenChainData.first;
 
-		for(auto givenChainLink : givenChain.second) {
-			std::cout << "\\-> " << givenChainLink.second << std::endl;
-		}
+		_ResolveSingularRuleChain(givenChainName, 0);
+
+		//std::cout << "Finished Res'ing: " << givenChainName << std::endl;
 	}
 
 }

@@ -55,6 +55,7 @@ SubVision::SubVision() {
 	curmgr::Manager::GetInstance().RegisterRule(ruleB, []{ return static_cast<long>(std::time(nullptr)) % 2 == 0; });
 	curmgr::Manager::GetInstance().RegisterRule(ruleC, []{ return static_cast<long>(std::time(nullptr)) % 5 == 0; });
 	curmgr::Manager::GetInstance().RegisterRuleChain(ruleChainA);
+  curmgr::Manager::GetInstance().RegisterRuleChain(ruleA.And(ruleC).Or(ruleChainA).SetName("(A && C) || (A && !B)"));
 	curmgr::Manager::GetInstance().RegisterConsequence(ruleA, []{ std::printf("RuleA Triggered!\n"); });
 	curmgr::Manager::GetInstance().RegisterConsequence(ruleA, []{ std::printf("RuleA Triggered (Version 2.0, Electric Boogaloo!)!\n"); });
 	curmgr::Manager::GetInstance().RegisterConsequence(ruleB, []{ std::printf("RuleB Triggered!\n"); });
@@ -62,13 +63,14 @@ SubVision::SubVision() {
 	curmgr::Manager::GetInstance().RegisterConsequence(ruleChainA, []{ std::printf("RuleChainA Triggered!\n"); });
 	curmgr::Manager::GetInstance().RegisterConsequence(ruleChainB, []{ std::printf("RuleChainB Triggered!\n"); });
   curmgr::Manager::GetInstance().RegisterConsequence(curmgr::Rule("Intaking"), []{ std::printf("Lowering Power!!\n");  });
+  curmgr::Manager::GetInstance().SignalEndRegistering(curmgr::SUBID::VISION);
 
   curmgr::Manager::GetInstance().SignalStartRegistering(curmgr::SUBID::DRIVEBASE);
   curmgr::Manager::GetInstance().SignalEndRegistering(curmgr::SUBID::DRIVEBASE);
 }
 
 frc2::CommandPtr SubVision::TestingDefaultCommand() {
-  return frc2::cmd::Run([]{ ; });
+  return Run([]{ ; });
 }
 
 void SubVision::Periodic() {

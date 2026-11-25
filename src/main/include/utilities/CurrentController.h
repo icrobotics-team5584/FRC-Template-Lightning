@@ -11,10 +11,6 @@ enum SUBID {
 	VISION = 1,
 };
 
-using Consequence = std::function<void()>;
-using Condition = std::function<bool()>;
-using ConditionChain = std::vector<std::pair<CONTYPE, std::function<bool()>>>;
-
 class Rule {
 	public:
 		Rule(std::string ruleName);
@@ -46,10 +42,14 @@ class Manager {
 		void TriggerRule(std::string name, bool ignoreOthers = true);
 		void SignalStartRegistering(SUBID subid);
 		void SignalEndRegistering(SUBID subid);
-		
-	private:
-		enum class SUBINIT { NOT_STARTED, OCCURING, FINISHED };
 
+		private:
+		using Consequence = std::function<void()>;
+		using Condition = std::function<bool()>;
+		using ConditionChain = std::vector<std::pair<CONTYPE, std::function<bool()>>>;
+		enum class SUBINIT { NOT_STARTED, OCCURING, FINISHED };
+		
+		std::function<bool()> _ResolveSingularRuleChain(std::string ruleName, int depth);
 		void ResolveRules();
 		bool EvalCondintionChain(ConditionChain chain);
 
@@ -60,11 +60,12 @@ class Manager {
 		};
 
 		/* given things */
-		std::unordered_map<std::string, Condition> givenRules;
+		std::unordered_map<std::string, Condition> givenRules; // tier 1 rules
 		std::unordered_map<std::string, std::vector<std::pair<CONTYPE, std::string>>> givenRuleChains;
 		std::unordered_map<std::string, std::vector<Consequence>> givenRCPairs;
 
 		/* resolved things */
+		std::unordered_map<std::string, Condition> resolvedRules;
 		std::unordered_map<std::string, std::pair<Condition, std::vector<Consequence>>> resolvedRCmap;
 };
 
