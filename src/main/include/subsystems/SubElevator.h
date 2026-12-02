@@ -66,7 +66,6 @@ class SubElevator : public wpi::cmd::SubsystemBase {
 
   // Mechanism constants
   static constexpr double GEAR_RATIO = 5.0;
-  static constexpr wpi::math::DCMotor MOTOR_MODEL = wpi::math::DCMotor::NeoVortex();
   static constexpr wpi::units::meter_t DRUM_RADIUS = 1.84_cm;
   static constexpr wpi::units::meter_t DRUM_CIRCUMFERENCE = DRUM_RADIUS * 2 * std::numbers::pi;
 
@@ -85,6 +84,7 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   bool _hasLocalised = false;
 
   // Motor
+  wpi::math::DCMotor _motorModel = wpi::math::DCMotor::NeoVortex();
   devices::ICSparkFlex _elevatorMotor;
 
   // Simulation

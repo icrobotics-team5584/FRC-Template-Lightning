@@ -51,10 +51,10 @@ devices::ICSparkFlexConfig MakeMotorConfig() {
 
 SubElevator::SubElevator()
   : _elevatorMotor(
-      "Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeMotorConfig(), MOTOR_MODEL),
+      "Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeMotorConfig(), _motorModel),
     _elevatorSim(wpi::math::Models::ElevatorFromPhysicalConstants(
-                   MOTOR_MODEL, CARRIAGE_MASS, DRUM_RADIUS, GEAR_RATIO),
-      MOTOR_MODEL.WithReduction(GEAR_RATIO), MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT) {
+                   _motorModel, CARRIAGE_MASS, DRUM_RADIUS, GEAR_RATIO),
+      _motorModel.WithReduction(GEAR_RATIO), MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT) {
   // The elevator can't move until it has localised.
   _elevatorMotor.Lock();
 }
