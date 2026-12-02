@@ -1,6 +1,5 @@
 #pragma once
 
-#include "utilities/BotVars.h"
 #include "utilities/ICTunableTable.h"
 
 #include <wpi/commands2/CommandPtr.hpp>
@@ -20,11 +19,10 @@
 #include <wpi/units/velocity.hpp>
 
 #include <functional>
-#include <memory>
 #include <numbers>
 
 #include "Constants.h"
-#include "devices/ICMotor.h"
+#include "devices/ICSpark.h"
 
 class SubElevator : public wpi::cmd::SubsystemBase {
  public:
@@ -33,7 +31,7 @@ class SubElevator : public wpi::cmd::SubsystemBase {
     return inst;
   }
 
-  explicit SubElevator(botVars::Robot robot = botVars::GetRobot());
+  SubElevator();
 
   // Commands
   wpi::cmd::CommandPtr SetTarget(wpi::units::meter_t height);
@@ -68,8 +66,7 @@ class SubElevator : public wpi::cmd::SubsystemBase {
 
   // Mechanism constants
   static constexpr double GEAR_RATIO = 5.0;
-  static constexpr wpi::math::DCMotor COMP_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
-  static constexpr wpi::math::DCMotor PRACTICE_MOTOR = wpi::math::DCMotor::NeoVortex();
+  static constexpr wpi::math::DCMotor MOTOR_MODEL = wpi::math::DCMotor::NeoVortex();
   static constexpr wpi::units::meter_t DRUM_RADIUS = 1.84_cm;
   static constexpr wpi::units::meter_t DRUM_CIRCUMFERENCE = DRUM_RADIUS * 2 * std::numbers::pi;
 
@@ -88,8 +85,7 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   bool _hasLocalised = false;
 
   // Motor
-  wpi::math::DCMotor _motorModel;
-  std::unique_ptr<devices::ICMotor> _elevatorMotor;
+  devices::ICSparkFlex _elevatorMotor;
 
   // Simulation
   static constexpr wpi::units::kilogram_t CARRIAGE_MASS = 6_kg;
