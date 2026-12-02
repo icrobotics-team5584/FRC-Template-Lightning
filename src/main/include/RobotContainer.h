@@ -12,6 +12,8 @@
 class RobotContainer {
  public:
   RobotContainer();
+  // Uses a test-owned drivebase so each simulation test can clean up its devices and body.
+  explicit RobotContainer(SubDrivebase& drivebase);
 
   wpi::cmd::CommandPtr GetAutonomousCommand();
 
@@ -21,7 +23,5 @@ class RobotContainer {
   wpi::cmd::CommandXboxController _operatorController{1};
 
   devices::ICDigitalInput _brakeCoastButton{"BrakeCoastButton", dio::BRAKE_COAST_BUTTON};
-  // Construct the drivebase first so its simulated body is ready for vision.
-  SubDrivebase _drivebase;
-  SubVision _vision;
+  SubDrivebase& _drivebase;
 };

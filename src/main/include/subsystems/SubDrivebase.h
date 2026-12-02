@@ -31,6 +31,11 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   explicit SubDrivebase(PoseSource poseSource = PoseSource::SENSOR_ESTIMATE);
   ~SubDrivebase() override;
 
+  static SubDrivebase& GetInstance() {
+    static SubDrivebase instance;
+    return instance;
+  }
+
   // Periodics
   void Periodic() override;
   void SimulationPeriodic() override;

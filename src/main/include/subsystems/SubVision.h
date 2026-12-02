@@ -17,6 +17,11 @@
 class SubVision : public wpi::cmd::SubsystemBase {
  public:
   SubVision();
+  static SubVision& GetInstance() {
+    static SubVision instance;
+    return instance;
+  }
+
   void Periodic() override;
   void SimulationPeriodic() override;
 

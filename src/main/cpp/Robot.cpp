@@ -16,6 +16,8 @@
 
 Robot::Robot() = default;
 
+Robot::Robot(SubDrivebase& drivebase) : m_container{drivebase} {}
+
 void Robot::RobotPeriodic() {
   devices::registry::UpdateAllReports();
   devices::registry::ApplyAllTunes();

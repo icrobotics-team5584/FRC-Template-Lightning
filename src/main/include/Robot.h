@@ -16,6 +16,8 @@
 class Robot : public LoggedRobot {
  public:
   Robot();
+  // Uses a test-owned drivebase for full robot-loop tests.
+  explicit Robot(SubDrivebase& drivebase);
   void RobotPeriodic() override;
   void SimulationPeriodic() override;
 

@@ -15,17 +15,21 @@
 #include "simulation/SimArena.h"
 
 namespace {
-SubDrivebase MakeDrivebase() {
+SubDrivebase& GetDrivebase() {
   if (!wpi::RobotBase::IsReal() && !replay::IsActive()) {
     // Set the field limits before the drivebase creates its collision body.
     simulation::SimArena::GetInstance().ConfigureBounds(
       {{0_m, 0_m}, {icGeometry::FIELD_LENGTH, icGeometry::FIELD_WIDTH}, {}});
   }
-  return SubDrivebase{};
+  return SubDrivebase::GetInstance();
 }
 }  // namespace
 
-RobotContainer::RobotContainer() : _drivebase{MakeDrivebase()} {
+RobotContainer::RobotContainer() : RobotContainer{GetDrivebase()} {
+  SubVision::GetInstance();
+}
+
+RobotContainer::RobotContainer(SubDrivebase& drivebase) : _drivebase{drivebase} {
   _drivebase.SetDefaultCommand(_drivebase.JoystickDrive(_driverController, true));
   ConfigureBindings();
 }
