@@ -99,6 +99,7 @@ model {
                 }
             }
         }
+
         wpilibUserProgram(NativeExecutableSpec) {
             targetPlatform wpi.platforms.systemcore
             if (includeDesktopSupport) {
@@ -112,6 +113,16 @@ model {
                 }
                 exportedHeaders {
                     srcDir 'src/main/include'
+                }
+                // Compile Northstar with the robot program.
+                source {
+                    srcDir 'third_party/northstar/src'
+                    include '**/*.cpp'
+                }
+                exportedHeaders {
+                    // Supports: #include "northstar/include/..."
+                    srcDir 'third_party'
+                    include 'northstar/**/*.hpp', 'northstar/**/*.inl'
                 }
             }
 
