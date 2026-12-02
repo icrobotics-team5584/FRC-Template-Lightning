@@ -16,7 +16,7 @@
 
 #include <photon/PhotonCamera.h>
 #include <photon/PhotonPoseEstimator.h>
-#include <photon/simulation/VisionSystemSim.h>
+#include <photon/simulation/VisionSyst/xemSim.h>
 
 class SubVision : public wpi::cmd::SubsystemBase {
  public:
