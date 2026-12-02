@@ -161,6 +161,22 @@ TEST_CASE_METHOD(
   CHECK(vision.GetSimRobotPose() != PoseHandler::GetInstance().GetPose());
 }
 
+TEST_CASE_METHOD(SimDrivebaseTest, "Relative gyro simulation preserves continuous yaw and tilt",
+  "[SimDrivebase]") {
+  devices::ICPigeon2 gyro{"RelativeGyroTest", can0::PORT, 47, {}};
+  gyro.SetSimOrientation(170_deg, 3_deg, 4_deg);
+  ctre::phoenix6::BaseStatusSignal::WaitForAll(100_ms, devices::registry::MakePhoenixSignalList());
+  devices::registry::UpdateAllReports();
+  const auto pitch = gyro.GetPitch();
+  const auto roll = gyro.GetRoll();
+  gyro.IterateSim(30_deg);
+  ctre::phoenix6::BaseStatusSignal::WaitForAll(100_ms, devices::registry::MakePhoenixSignalList());
+  devices::registry::UpdateAllReports();
+  CHECK_THAT(gyro.GetYaw().value(), WithinAbs(200.0, 0.01));
+  CHECK(gyro.GetPitch() == pitch);
+  CHECK(gyro.GetRoll() == roll);
+}
+
 TEST_CASE_METHOD(
   SimDrivebaseTest, "Replay restores the live simulation startup estimate", "[SimDrivebase]") {
   const auto filePath =

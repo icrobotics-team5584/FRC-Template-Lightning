@@ -15,6 +15,8 @@
 
 #include "simulation/SimArena.h"
 
+SubDrivebase::SubDrivebase() : SubDrivebase{PoseSource::SENSOR_ESTIMATE} {}
+
 SubDrivebase::SubDrivebase(PoseSource poseSource) : _poseSource{poseSource} {
   _rotationP2pController.EnableContinuousInput(-0.5, 0.5);
   constexpr std::string_view INITIAL_POSE_FIELD = "initialEstimatedPose";

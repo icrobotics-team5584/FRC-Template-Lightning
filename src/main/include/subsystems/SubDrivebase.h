@@ -27,8 +27,10 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
  public:
   enum class PoseSource { SENSOR_ESTIMATE, SIM_WORLD };
 
+  SubDrivebase();
+
   // Selects the pose used by drive-to-pose commands. SIM_WORLD requires live simulation.
-  explicit SubDrivebase(PoseSource poseSource = PoseSource::SENSOR_ESTIMATE);
+  explicit SubDrivebase(PoseSource poseSource);
   ~SubDrivebase() override;
 
   static SubDrivebase& GetInstance() {
