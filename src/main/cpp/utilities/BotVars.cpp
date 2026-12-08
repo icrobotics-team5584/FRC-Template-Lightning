@@ -1,34 +1,29 @@
 #include "utilities/BotVars.h"
 
 #include <wpi/telemetry/Telemetry.hpp>
-
-#include <iostream>
+#include <wpi/system/RobotController.hpp>
 
 botVars::Robot botVars::DetermineRobot() {
-  std::string filePath = "/sys/class/net/eth0/address";
-  std::cout << "Running DetermineRobot()\n";
-  wpi::telemetry::Log("BotVars/compBotMacAddress", COMP_BOT_MAC_ADDRESS);
-  wpi::telemetry::Log("BotVars/practiceBotMacAddress", PRACTICE_BOT_MAC_ADDRESS);
-  if (std::filesystem::exists(filePath)) {
-    std::ifstream file(filePath);
-    std::string macAddress;
-    file >> macAddress;
-    wpi::telemetry::Log("BotVars/macAddress", macAddress);
-
-    Robot robotType = Robot::COMP;
-    wpi::telemetry::Log("BotVars/activeRobot",
-      "ERROR! MAC address is not equal to COMP or PRACTICE. Defaulting to COMP Bot.");
-    if (macAddress == COMP_BOT_MAC_ADDRESS) {
-      wpi::telemetry::Log("BotVars/activeRobot", "COMP");
-    } else if (macAddress == PRACTICE_BOT_MAC_ADDRESS) {
-      wpi::telemetry::Log("BotVars/activeRobot", "PRACTICE");
-      robotType = Robot::PRACTICE;
-    }
-    return robotType;
+  wpi::telemetry::TelemetryTable& telemetry = wpi::telemetry::GetTable("BotVars");
+  
+  std::string serial = wpi::RobotController::GetSerialNumber();
+  telemetry::Log("compBotSerial", COMP_BOT_SERIAL);
+  telemetry::Log("practiceBotSerial", PRACTICE_BOT_SERIAL);
+  telemetry::Log("activeSerial", serial);
+  
+  Robot robotType = Robot::COMP;
+  if (serial == COMP_BOT_SERIAL) {
+    telemetry::Log("activeRobot", "COMP");
+    robotType = Robot::COMP;
+  } else if (serial == PRACTICE_BOT_SERIAL) {
+    telemetry::Log("activeRobot", "PRACTICE");
+    robotType = Robot::PRACTICE;
+  } else {
+    telemetry::Log("activeRobot", "ERROR! Could not match serial number. Defaulting to COMP Bot.");
+    robotType = Robot::COMP;
   }
-  wpi::telemetry::Log(
-    "BotVars/activeRobot", "ERROR! Could not match MAC address. Defaulting to COMP Bot.");
-  return Robot::COMP;
+  
+  return robotType;
 }
 
 botVars::Robot botVars::GetRobot() {

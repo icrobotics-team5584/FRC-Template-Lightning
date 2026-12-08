@@ -6,6 +6,7 @@
 #include "devices/ICSpark.h"
 #include "devices/ICTalonFX.h"
 #include "devices/MotorIntent.h"
+#include "utilities/BotVars.h"
 
 namespace devices {
 
@@ -66,6 +67,15 @@ std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPor
 std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
   const ICSparkFlexConfig& config, const wpi::math::DCMotor& motorModel) {
   return std::make_unique<ICSparkFlex>(logPath, canPort, canId, config, motorModel);
+}
+
+template <typename CompConfig, typename PracticeConfig>
+std::unique_ptr<ICMotor> ChooseMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+  const CompConfig& compConfig, const PractieConfig& practiceConfig) {
+    if (botVars::GetRobot() == botVars::COMP) {
+      return MakeMotor(logPath, canPort, canId, compConfig);
+    }
+    return MakeMotor(logPath, canPort, canID, practiceConfig);
 }
 
 }  // namespace devices

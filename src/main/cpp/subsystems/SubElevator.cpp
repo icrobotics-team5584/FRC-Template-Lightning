@@ -11,9 +11,12 @@
 
 #include "devices/ICSparkConfig.h"
 
-namespace {
+SubElevator::SubElevator() {
+  // The elevator can't move until it has localised.
+  _elevatorMotor->Lock();
+}
 
-ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
+ctre::phoenix6::configs::TalonFXConfiguration SubElevator::MakeKrakenConfig() {
   ctre::phoenix6::configs::TalonFXConfiguration config;
 
   // Position control
@@ -52,7 +55,7 @@ ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig() {
   return config;
 }
 
-devices::ICSparkFlexConfig MakeVortexConfig() {
+devices::ICSparkFlexConfig SubElevator::MakeVortexConfig() {
   devices::ICSparkFlexConfig config;
   devices::ICSparkConfig& base = config.base;
 
@@ -85,22 +88,6 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
   base.closedLoop.slot0.maxMotion.maxAcceleration =
     SubElevator::RotationsFromMetersPerSecondSquared(SubElevator::MAX_ACCELERATION);
   return config;
-}
-
-}  // namespace
-
-SubElevator::SubElevator(botVars::Robot robot)
-  : _motorModel(robot == botVars::COMP ? COMP_MOTOR : PRACTICE_MOTOR),
-    _elevatorMotor(
-      robot == botVars::COMP
-        ? devices::MakeMotor("Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeKrakenConfig())
-        : devices::MakeMotor("Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeVortexConfig(),
-            PRACTICE_MOTOR)),
-    _elevatorSim(wpi::math::Models::ElevatorFromPhysicalConstants(
-                   _motorModel, CARRIAGE_MASS, DRUM_RADIUS, GEAR_RATIO),
-      _motorModel.WithReduction(GEAR_RATIO), MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT) {
-  // The elevator can't move until it has localised.
-  _elevatorMotor->Lock();
 }
 
 void SubElevator::Periodic() {

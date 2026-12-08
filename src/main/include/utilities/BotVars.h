@@ -1,14 +1,17 @@
+/*
+ * Pick configuration values based on which robot is connected. 
+ * In sim/tests, use wpi::sim::RoboRioSim::SetSerialNumber(...); to set to COMP or PRACTICE.
+ */
+
 #pragma once
 
-#include <filesystem>
-#include <fstream>
 #include <string>
 
 namespace botVars {
 
 enum Robot { COMP, PRACTICE };
-const inline std::string COMP_BOT_MAC_ADDRESS = "00:80:2f:34:07:fe";
-const inline std::string PRACTICE_BOT_MAC_ADDRESS = "00:80:2f:33:d2:cb";
+const inline std::string COMP_BOT_SERIAL = "01234567";
+const inline std::string PRACTICE_BOT_SERIAL = "76543210";
 
 Robot DetermineRobot();
 Robot GetRobot();
