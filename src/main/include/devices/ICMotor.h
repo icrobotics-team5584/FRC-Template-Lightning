@@ -16,6 +16,7 @@
 #include <string_view>
 
 #include "devices/Device.h"
+#include "utilities/BotVars.h"
 
 namespace ctre::phoenix6::configs {
 class TalonFXConfiguration;
@@ -116,5 +117,15 @@ std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPor
 std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
   const ICSparkFlexConfig& config,
   const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NeoVortex());
+
+// Builds the comp bot's motor on the comp bot and the practice bot's motor on the practice bot.
+template <typename CompConfig, typename PracticeConfig>
+std::unique_ptr<ICMotor> ChooseMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+  const CompConfig& compConfig, const PracticeConfig& practiceConfig) {
+  if (botVars::GetRobot() == botVars::COMP) {
+    return MakeMotor(logPath, canPort, canId, compConfig);
+  }
+  return MakeMotor(logPath, canPort, canId, practiceConfig);
+}
 
 }  // namespace devices
