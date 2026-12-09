@@ -1,10 +1,10 @@
 #include "utilities/BotVars.h"
 
+#include <wpi/system/RobotController.hpp>
 #include <wpi/telemetry/Telemetry.hpp>
 #include <wpi/telemetry/TelemetryTable.hpp>
-#include <wpi/system/RobotController.hpp>
 
-botVars::Robot botVars::DetermineRobot() {
+botVars::Robot botVars::GetRobot() {
   wpi::telemetry::TelemetryTable& telemetry = wpi::telemetry::GetTable("BotVars");
 
   std::string serial = wpi::RobotController::GetSerialNumber();
@@ -25,9 +25,4 @@ botVars::Robot botVars::DetermineRobot() {
   }
 
   return robotType;
-}
-
-botVars::Robot botVars::GetRobot() {
-  static Robot activeRobot = DetermineRobot();
-  return activeRobot;
 }

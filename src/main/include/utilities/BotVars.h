@@ -1,7 +1,6 @@
-/*
- * Pick configuration values based on which robot is connected. 
- * In sim/tests, use wpi::sim::RoboRioSim::SetSerialNumber(...); to set to COMP or PRACTICE.
- */
+// Pick configuration values based on which robot is connected.
+// Sim and tests run as the comp bot. To sim the practice bot, call
+// wpi::sim::RoboRioSim::SetSerialNumber(PRACTICE_BOT_SERIAL) before any call to GetRobot().
 
 #pragma once
 
@@ -13,7 +12,6 @@ enum Robot { COMP, PRACTICE };
 const inline std::string COMP_BOT_SERIAL = "01234567";
 const inline std::string PRACTICE_BOT_SERIAL = "76543210";
 
-Robot DetermineRobot();
 Robot GetRobot();
 
 template <typename T>

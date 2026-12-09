@@ -3,6 +3,8 @@
 // A subsystem can hold a std::unique_ptr<ICMotor> to choose between vendors.
 #pragma once
 
+#include "utilities/BotVars.h"
+
 #include <wpi/hardware/bus/CANPort.hpp>
 #include <wpi/math/system/DCMotor.hpp>
 #include <wpi/units/angle.hpp>
@@ -16,7 +18,6 @@
 #include <string_view>
 
 #include "devices/Device.h"
-#include "utilities/BotVars.h"
 
 namespace ctre::phoenix6::configs {
 class TalonFXConfiguration;

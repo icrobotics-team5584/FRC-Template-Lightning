@@ -1,12 +1,10 @@
 #pragma once
 
-#include "utilities/BotVars.h"
 #include "utilities/ICTunableTable.h"
 
 #include <wpi/commands2/CommandPtr.hpp>
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/math/system/DCMotor.hpp>
-#include <wpi/math/system/Models.hpp>
 #include <wpi/simulation/ElevatorSim.hpp>
 #include <wpi/telemetry/Telemetry.hpp>
 #include <wpi/telemetry/TelemetryTable.hpp>
@@ -22,12 +20,10 @@
 
 #include <functional>
 #include <memory>
-#include <ctre/phoenix6/TalonFX.hpp>
 #include <numbers>
 
 #include "Constants.h"
 #include "devices/ICMotor.h"
-#include "devices/ICSparkConfig.h"
 
 class SubElevator : public wpi::cmd::SubsystemBase {
  public:
@@ -36,7 +32,7 @@ class SubElevator : public wpi::cmd::SubsystemBase {
     return inst;
   }
 
-  explicit SubElevator();
+  SubElevator();
 
   // Commands
   wpi::cmd::CommandPtr SetTarget(wpi::units::meter_t height);
@@ -89,32 +85,10 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   bool _hasLocalised = false;
 
   // Motor
-  static devices::ICSparkFlexConfig MakeVortexConfig();
-  static ctre::phoenix6::configs::TalonFXConfiguration MakeKrakenConfig();
-  std::unique_ptr<devices::ICMotor> _elevatorMotor = devices::ChooseMotor(
-    "Elevator/Motor",
-    can0::PORT,
-    can0::ELEVATOR_MOTOR,
-    MakeKrakenConfig(),
-    MakeVortexConfig()
-  );
+  std::unique_ptr<devices::ICMotor> _elevatorMotor;
 
   // Simulation
   static constexpr wpi::units::kilogram_t CARRIAGE_MASS = 6_kg;
-  static constexpr bool SIM_GRAVITY = true;
-  wpi::math::DCMotor _motorModel =
-    botVars::Choose(wpi::math::DCMotor::KrakenX60FOC(), wpi::math::DCMotor::NeoVortex());
-  wpi::sim::ElevatorSim _elevatorSim{
-    wpi::math::Models::ElevatorFromPhysicalConstants(
-      _motorModel,
-      CARRIAGE_MASS,
-      DRUM_RADIUS,
-      GEAR_RATIO
-    ),
-    _motorModel.WithReduction(GEAR_RATIO),
-    MIN_HEIGHT,
-    MAX_HEIGHT,
-    SIM_GRAVITY,
-    START_HEIGHT
-  };
+  wpi::math::DCMotor _motorModel;
+  wpi::sim::ElevatorSim _elevatorSim;
 };
