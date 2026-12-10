@@ -7,24 +7,31 @@
 #include "utilities/RobotVisualisation.h"
 
 #include <wpi/commands2/CommandScheduler.hpp>
+#include <wpi/system/Timer.hpp>
+#include <tracy/Tracy.hpp>
 
 #include <string_view>
 
 #include "devices/DeviceRegistry.h"
 #include "simulation/SimArena.h"
 
-Robot::Robot() = default;
+Robot::Robot() {
+  TracySetProgramName("FRC-2026-Lightning");
+}
 
 void Robot::RobotPeriodic() {
+  ZoneScopedN("RobotPeriodic");
   devices::registry::UpdateAllReports();
   devices::registry::ApplyAllTunes();
   // Subsystems simulate before commands, so new outputs take effect on the next tick.
   wpi::cmd::CommandScheduler::GetInstance().Run();
   RobotVisualisation::GetInstance().Log();
   devices::registry::UpdateAllLogs();
+  TracyPlot("wpiTimestamp", wpi::Timer::GetTimestamp().value());
 }
 
 void Robot::SimulationPeriodic() {
+  ZoneScopedN("SimulationPeriodic");
   // Step the shared world after subsystem simulation, including while disabled,
   // so collisions use that tick's outputs. Subsystem ordering is not guaranteed.
   simulation::SimArena::GetInstance().Step();

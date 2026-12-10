@@ -6,6 +6,7 @@
 #include <wpi/driverstation/MatchState.hpp>
 #include <wpi/framework/RobotBase.hpp>
 #include <wpi/system/Timer.hpp>
+#include <tracy/Tracy.hpp>
 
 #include <span>
 
@@ -28,6 +29,8 @@ void SubDrivebase::Periodic() {
   UpdateOdometry();
 
   _telemetry.Log("loopTime", wpi::Timer::GetMonotonicTimestamp() - loopStart);
+  ZoneScopedN("Drivebase/Periodic")
+
 }
 
 void SubDrivebase::SimulationPeriodic() {

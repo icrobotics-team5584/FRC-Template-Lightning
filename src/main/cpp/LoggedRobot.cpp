@@ -15,6 +15,7 @@
 #include <wpi/system/RobotController.hpp>
 #include <wpi/telemetry/Telemetry.hpp>
 #include <wpi/util/Synchronization.h>
+#include <tracy/Tracy.hpp>
 
 #include <cstdio>
 #include <exception>
@@ -133,6 +134,8 @@ void LoggedRobot::StartCompetition() {
 }
 
 void LoggedRobot::RunLoop() {
+  ZoneScopedN("RobotLoop");
+  FrameMark;
   MarkLoopStart();
   LoopFunc();
   driverStation::Log();

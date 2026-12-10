@@ -128,6 +128,8 @@ model {
             wpi.cpp.deps.wpilib(it)
             binaries.all {
                 lib library: 'box2d', linkage: 'static'
+                cppCompiler.args '-DTRACY_ENABLE',
+                    "-I${project.file('third_party/tracy/public')}"
             }
         }
     }
@@ -150,6 +152,8 @@ model {
             wpi.cpp.deps.catch2(it)
             binaries.all {
                 lib library: 'box2d', linkage: 'static'
+                cppCompiler.args '-DTRACY_ENABLE',
+                    "-I${project.file('third_party/tracy/public')}"
                 if (targetPlatform.name == wpi.platforms.desktop) {
                     sources {
                         desktop(CppSourceSet) {
