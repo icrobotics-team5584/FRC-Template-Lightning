@@ -59,5 +59,6 @@ class SubShooter : public wpi::cmd::SubsystemBase {
   static constexpr wpi::units::kilogram_square_meter_t MOI = 0.004_kg_sq_m;
   wpi::sim::FlywheelSim _flywheelSim{
     wpi::math::Models::FlywheelFromPhysicalConstants(_motorModel, MOI, GEAR_RATIO),
-    _motorModel.WithReduction(GEAR_RATIO)};
+    _motorModel.WithReduction(GEAR_RATIO),
+  };
 };

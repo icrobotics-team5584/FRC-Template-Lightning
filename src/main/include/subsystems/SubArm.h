@@ -82,5 +82,13 @@ class SubArm : public wpi::cmd::SubsystemBase {
   static constexpr wpi::units::kilogram_square_meter_t MOI =
     wpi::sim::SingleJointedArmSim::EstimateMOI(ARM_LENGTH, ARM_MASS);
   wpi::sim::SingleJointedArmSim _armSim{
-    _motorModel, GEAR_RATIO, MOI, ARM_LENGTH, MIN_ANGLE, MAX_ANGLE, true, START_ANGLE};
+    _motorModel,
+    GEAR_RATIO,
+    MOI,
+    ARM_LENGTH,
+    MIN_ANGLE,
+    MAX_ANGLE,
+    true,
+    START_ANGLE,
+  };
 };

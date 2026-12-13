@@ -93,7 +93,13 @@ class SubElevator : public wpi::cmd::SubsystemBase {
   static constexpr wpi::units::kilogram_t CARRIAGE_MASS = 6_kg;
   wpi::math::DCMotor _motorModel =
     botVars::Choose(wpi::math::DCMotor::KrakenX60FOC(), wpi::math::DCMotor::NeoVortex());
-  wpi::sim::ElevatorSim _elevatorSim{wpi::math::Models::ElevatorFromPhysicalConstants(
-                                       _motorModel, CARRIAGE_MASS, DRUM_RADIUS, GEAR_RATIO),
-    _motorModel.WithReduction(GEAR_RATIO), MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT};
+  wpi::sim::ElevatorSim _elevatorSim{
+    wpi::math::Models::ElevatorFromPhysicalConstants(
+      _motorModel, CARRIAGE_MASS, DRUM_RADIUS, GEAR_RATIO),
+    _motorModel.WithReduction(GEAR_RATIO),
+    MIN_HEIGHT,
+    MAX_HEIGHT,
+    true,
+    START_HEIGHT,
+  };
 };
