@@ -7,6 +7,7 @@
 #include <wpi/math/kinematics/SwerveModulePosition.hpp>
 #include <wpi/math/kinematics/SwerveModuleVelocity.hpp>
 #include <wpi/math/system/DCMotor.hpp>
+#include <wpi/math/system/Models.hpp>
 #include <wpi/simulation/DCMotorSim.hpp>
 #include <wpi/units/angle.hpp>
 #include <wpi/units/force.hpp>
@@ -26,8 +27,7 @@
 class SwerveModule {
  public:
   SwerveModule(std::string_view name, wpi::CANPort canPort, int canDriveMotorID, int canTurnMotorID,
-    int canTurnEncoderID, wpi::units::turn_t cancoderMagOffset,
-    botVars::Robot robot = botVars::GetRobot());
+    int canTurnEncoderID, wpi::units::turn_t cancoderMagOffset);
   void SetDesiredVelocity(wpi::math::SwerveModuleVelocity& desiredVelocity,
     wpi::units::newton_t xForceFF = 0_N, wpi::units::newton_t yForceFF = 0_N);
   // Copies the CANcoder's absolute angle into the turn motor's encoder.
@@ -52,25 +52,17 @@ class SwerveModule {
   wpi::math::SwerveModuleVelocity GetDesiredVelocity();
   wpi::units::radian_t GetDrivenRotations();
 
-  // Both bots
   static constexpr double TURNING_GEAR_RATIO = 150.0 / 7.0;
   static constexpr double DRIVE_GEAR_RATIO = 6.75;  // L2 - Fast kit
 
-  // Comp bot (TalonFX)
-  static constexpr wpi::math::DCMotor COMP_DRIVE_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
-  static constexpr wpi::math::DCMotor COMP_TURN_MOTOR = wpi::math::DCMotor::Falcon500();
-  static constexpr wpi::units::meter_t COMP_WHEEL_RADIUS = 0.0502044712_m;
-
-  // Practice bot (SPARK MAX)
-  static constexpr wpi::math::DCMotor PRACTICE_DRIVE_MOTOR = wpi::math::DCMotor::NEO();
-  static constexpr wpi::math::DCMotor PRACTICE_TURN_MOTOR = wpi::math::DCMotor::NEO();
-  static constexpr wpi::units::meter_t PRACTICE_WHEEL_RADIUS = 49.5_mm;
-
  private:
-  wpi::math::DCMotor _driveMotorModel;
-  wpi::math::DCMotor _turnMotorModel;
-  wpi::units::meter_t _wheelRadius;
-  wpi::units::meter_t _wheelCircumference;
+  // The comp bot uses TalonFXs and the practice bot uses SPARK MAXs.
+  wpi::math::DCMotor _driveMotorModel =
+    botVars::Choose(wpi::math::DCMotor::KrakenX60FOC(), wpi::math::DCMotor::NEO());
+  wpi::math::DCMotor _turnMotorModel =
+    botVars::Choose(wpi::math::DCMotor::Falcon500(), wpi::math::DCMotor::NEO());
+  wpi::units::meter_t _wheelRadius = botVars::Choose(50.2044712_mm, 49.5_mm);
+  wpi::units::meter_t _wheelCircumference = 2 * std::numbers::pi * _wheelRadius;
 
   std::unique_ptr<devices::ICMotor> _turnMotor;
   std::unique_ptr<devices::ICMotor> _driveMotor;
@@ -80,6 +72,14 @@ class SwerveModule {
   wpi::units::degree_t _desiredAngle = 0_deg;
   wpi::units::meters_per_second_t _desiredSpeed = 0_mps;
 
-  wpi::sim::DCMotorSim _turnSim;
-  wpi::sim::DCMotorSim _driveSim;
+  wpi::sim::DCMotorSim _turnSim{
+    wpi::math::Models::SingleJointedArmFromPhysicalConstants(
+      _turnMotorModel, 0.004_kg_sq_m, TURNING_GEAR_RATIO),
+    _turnMotorModel.WithReduction(TURNING_GEAR_RATIO),
+  };
+  wpi::sim::DCMotorSim _driveSim{
+    wpi::math::Models::SingleJointedArmFromPhysicalConstants(
+      _driveMotorModel, 0.01_kg_sq_m, DRIVE_GEAR_RATIO),
+    _driveMotorModel.WithReduction(DRIVE_GEAR_RATIO),
+  };
 };

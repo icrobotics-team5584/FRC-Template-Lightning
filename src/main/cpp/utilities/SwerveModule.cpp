@@ -4,7 +4,6 @@
 
 #include "utilities/SwerveModule.h"
 
-#include <wpi/math/system/Models.hpp>
 #include <wpi/math/util/MathUtil.hpp>
 #include <wpi/units/math.hpp>
 
@@ -85,33 +84,13 @@ devices::ICSparkMaxConfig MakeNeoDriveConfig() {
 }  // namespace
 
 SwerveModule::SwerveModule(std::string_view name, wpi::CANPort canPort, int canDriveMotorID,
-  int canTurnMotorID, int canTurnEncoderID, wpi::units::turn_t cancoderMagOffset,
-  botVars::Robot robot)
-  : _driveMotorModel(robot == botVars::COMP ? COMP_DRIVE_MOTOR : PRACTICE_DRIVE_MOTOR),
-    _turnMotorModel(robot == botVars::COMP ? COMP_TURN_MOTOR : PRACTICE_TURN_MOTOR),
-    _wheelRadius(robot == botVars::COMP ? COMP_WHEEL_RADIUS : PRACTICE_WHEEL_RADIUS),
-    _wheelCircumference(2 * std::numbers::pi * _wheelRadius),
+  int canTurnMotorID, int canTurnEncoderID, wpi::units::turn_t cancoderMagOffset)
+  : _turnMotor(devices::ChooseMotor("Drivebase/" + std::string(name) + "/TurnMotor", canPort,
+      canTurnMotorID, MakeKrakenTurnConfig(), MakeNeoTurnConfig())),
+    _driveMotor(devices::ChooseMotor("Drivebase/" + std::string(name) + "/DriveMotor", canPort,
+      canDriveMotorID, MakeKrakenDriveConfig(), MakeNeoDriveConfig())),
     _turnEncoder("Drivebase/" + std::string(name) + "/TurnEncoder", canPort, canTurnEncoderID,
-      MakeTurnEncoderConfig(cancoderMagOffset)),
-    _turnSim(wpi::math::Models::SingleJointedArmFromPhysicalConstants(
-               _turnMotorModel, 0.004_kg_sq_m, TURNING_GEAR_RATIO),
-      _turnMotorModel.WithReduction(TURNING_GEAR_RATIO)),
-    _driveSim(wpi::math::Models::SingleJointedArmFromPhysicalConstants(
-                _driveMotorModel, 0.01_kg_sq_m, DRIVE_GEAR_RATIO),
-      _driveMotorModel.WithReduction(DRIVE_GEAR_RATIO)) {
-  const std::string turnLogPath = "Drivebase/" + std::string(name) + "/TurnMotor";
-  const std::string driveLogPath = "Drivebase/" + std::string(name) + "/DriveMotor";
-  if (robot == botVars::COMP) {
-    _turnMotor = devices::MakeMotor(turnLogPath, canPort, canTurnMotorID, MakeKrakenTurnConfig());
-    _driveMotor =
-      devices::MakeMotor(driveLogPath, canPort, canDriveMotorID, MakeKrakenDriveConfig());
-  } else {
-    _turnMotor = devices::MakeMotor(
-      turnLogPath, canPort, canTurnMotorID, MakeNeoTurnConfig(), PRACTICE_TURN_MOTOR);
-    _driveMotor = devices::MakeMotor(
-      driveLogPath, canPort, canDriveMotorID, MakeNeoDriveConfig(), PRACTICE_DRIVE_MOTOR);
-  }
-
+      MakeTurnEncoderConfig(cancoderMagOffset)) {
   SyncSensors();
 }
 
