@@ -25,9 +25,6 @@ class SubVision : public wpi::cmd::SubsystemBase {
   void Periodic() override;
   void SimulationPeriodic() override;
 
-  // Returns the latest robot pose recorded by the camera simulator.
-  wpi::math::Pose2d GetSimRobotPose();
-
   // Works out a robot pose from each of this loop's camera results that can see tags, keyed by
   // camera name. Results with no tags gives no pose.
   std::map<std::string, std::vector<photon::EstimatedRobotPose>> CalculatePoseEstimates();

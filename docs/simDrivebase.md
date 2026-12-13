@@ -1,34 +1,23 @@
 # Drivebase simulation
 
-Previously, the drivebase used simulated wheel sensors to update a second swerve
-pose estimator. Its heading came from the main pose estimate, and the camera
-simulator used the second estimator's output. Walls and obstacles had no effect
-on that pose.
+`PoseHandler` owns the simulated robot body and logs both the estimated pose
+and physics pose. The robot starts at midfield on hardware, in simulation,
+and during replay.
 
-The drivebase now sends its robot-relative chassis velocity target to the active
-arena. Wheel speed limits apply before the request is sent. Once per 20 ms
-robot tick, the arena converts that request using the body's actual heading and
-steps Box2D with five substeps. Box2D resolves contacts against the field bounds
-and other bodies. A body can briefly overlap a wall while Box2D detects and
-resolves contact. The resulting pose and field-relative velocity are available
-through `SubDrivebase::GetSimState()`.
-`PoseHandler::GetSimPose()` reads the same pose directly for PhotonVision.
+The drivebase computes robot-relative chassis velocity from measured swerve
+module velocities. Module simulation and tuning therefore affect motion.
+Once per 20 ms robot tick, `Robot::SimulationPeriodic()` steps the arena with
+five Box2D substeps. Contacts with walls and other bodies affect the resulting
+pose and velocity. Brief wall overlap can occur while contacts are resolved.
 
-Each tick begins with device reports and scheduler subsystem updates. During
-subsystem simulation, vision and the gyro use the most recently completed physics
-pose, and the drivebase submits the velocity requested on the previous command
-update. Commands then update their targets, and `Robot::SimulationPeriodic()`
-steps the arena. The gyro publishes world yaw with level-field pitch and roll
-of zero through the Pigeon simulation API.
+The gyro and PhotonVision use the last completed physics pose. The gyro
+publishes world yaw with level-field pitch and roll of zero. Odometry uses
+the same field coordinates on both alliances; alliance adjustments apply to
+driver controls and target selection. Drive-to-pose always uses the sensor
+estimate, as it does on hardware. `SubDrivebase::SetPose()` repositions the
+physics body and resets the gyro and odometry. Gyro zeroing changes only the
+sensor reference. Replay reads recorded device reports without a physics world.
 
-The normal pose estimate still uses wheel and gyro readings and can accept
-vision measurements. Drive-to-pose uses the normal sensor path by default. A
-desktop test can construct a drivebase with `SubDrivebase::PoseSource::SIM_WORLD`
-to use world pose for drive-to-pose. `SubDrivebase::SetPose()` repositions the
-simulated body and resets odometry. Gyro zeroing changes the sensor reference.
-Replay reads the recorded device reports.
-
-The simulated robot starts at midfield, uses the configured square bumper
-dimensions, and has an estimated mass of 55 kg. The velocity-driven model is for
-behavioural tests. Wheel slip, traction forces, ramps, and engineering-grade
-timing are outside its scope.
+The body uses the configured square bumper dimensions and an estimated mass
+of 55 kg. This velocity-driven model supports behavioural tests. It does not
+model wheel slip, traction forces, ramps, or engineering-grade timing.

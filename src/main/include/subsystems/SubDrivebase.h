@@ -21,17 +21,10 @@
 #include "Constants.h"
 #include "DrivebaseConfig.h"
 #include "devices/ICPigeon2.h"
-#include "simulation/PlanarBody.h"
 
 class SubDrivebase : public wpi::cmd::SubsystemBase {
  public:
-  enum class PoseSource { SENSOR_ESTIMATE, SIM_WORLD };
-
   SubDrivebase();
-
-  // Selects the pose used by drive-to-pose commands. SIM_WORLD requires live simulation.
-  explicit SubDrivebase(PoseSource poseSource);
-  ~SubDrivebase() override;
 
   static SubDrivebase& GetInstance() {
     static SubDrivebase instance;
@@ -61,10 +54,6 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::units::meters_per_second_t GetVelocity();
   wpi::math::ChassisVelocities GetChassisVelocities(bool fieldRelative = true);
   wpi::math::ChassisVelocities GetDesiredChassisVelocities(bool fieldRelative = true);
-  // Returns the arena pose and field-relative velocity after stepping or resetting the body.
-  // Requires an active simulated drivebase body.
-  simulation::PlanarBodyState GetSimState() const;
-
   wpi::units::turns_per_second_t CalcRotateSpeed(
     wpi::units::turn_t currentAngle, wpi::units::turn_t targetAngle);
   wpi::units::degree_t GetRotationError();
@@ -108,7 +97,6 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
 
  private:
   static ctre::phoenix6::configs::Pigeon2Configuration MakeGyroConfig();
-  wpi::math::Pose2d GetCommandPose();
 
   void Drive(wpi::math::ChassisVelocities velocities, bool fieldRelative,
     std::optional<std::array<wpi::units::newton_t, 4>> xForceFeedforwards = std::nullopt,
@@ -134,10 +122,6 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::tunables::TunableDouble _rotationExponent =
     _tunables.Add("rotationExponent", drivebaseConfig::ROTATION_EXPONENT);
   wpi::tunables::TunableBool _voltageFFEnabled = _tunables.Add("voltageFFEnabled", true);
-
-  const PoseSource _poseSource;
-  simulation::BodyHandle _simBody;
-  wpi::math::ChassisVelocities _simDriveVelocity;
 
   // Gyro
   devices::ICPigeon2 _gyro{"Drivebase/Gyro", can0::PORT, can0::GYRO, MakeGyroConfig()};
@@ -194,7 +178,6 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::cmd::sysid::SysIdRoutine _sysIdRoutine{
     wpi::cmd::sysid::Config{std::nullopt, std::nullopt, std::nullopt, nullptr},
     wpi::cmd::sysid::Mechanism{[this](wpi::units::volt_t driveVoltage) {
-                                 _simDriveVelocity = {};
                                  _frontLeft.DriveStraightVolts(driveVoltage);
                                  _backLeft.DriveStraightVolts(driveVoltage);
                                  _frontRight.DriveStraightVolts(driveVoltage);

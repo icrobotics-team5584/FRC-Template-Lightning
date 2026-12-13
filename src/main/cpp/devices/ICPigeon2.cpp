@@ -59,13 +59,6 @@ void ICPigeon2::SetYaw(wpi::units::degree_t newYaw) {
   _pendingYawOffset = newYaw - _simYaw.value_or(_report.rawYaw);
 }
 
-void ICPigeon2::IterateSim(wpi::units::degree_t yawChange) {
-  _simYaw = _simYaw.value_or(_report.rawYaw) + yawChange;
-  auto& sim = _pigeon.GetSimState();
-  sim.SetSupplyVoltage(12_V);
-  sim.AddYaw(yawChange);
-}
-
 void ICPigeon2::SetSimOrientation(
   wpi::math::Rotation2d yaw, wpi::units::degree_t pitch, wpi::units::degree_t roll) {
   // Add the shortest change in heading so raw yaw stays continuous across ±180 degrees.

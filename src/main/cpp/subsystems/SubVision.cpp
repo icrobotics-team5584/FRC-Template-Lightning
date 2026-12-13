@@ -69,10 +69,6 @@ void SubVision::SimulationPeriodic() {
   }
 }
 
-wpi::math::Pose2d SubVision::GetSimRobotPose() {
-  return _visionSim.GetDebugField().GetRobotPose();
-}
-
 std::map<std::string, std::vector<photon::EstimatedRobotPose>> SubVision::CalculatePoseEstimates() {
   std::map<std::string, std::vector<photon::EstimatedRobotPose>> estimates;
   for (const devices::ICCamera* cam : _camList) {

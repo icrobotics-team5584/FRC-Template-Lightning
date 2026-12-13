@@ -59,9 +59,6 @@ class ICPigeon2 : public Device {
   // change, because it is kept in code rather than written to the gyro.
   void SetYaw(wpi::units::degree_t newYaw);
 
-  // Turns the simulated gyro by yawChange, counter-clockwise positive.
-  void IterateSim(wpi::units::degree_t yawChange);
-
   // Publishes heading and tilt from the simulator. Heading samples must be less than
   // half a turn apart to keep the raw yaw continuous.
   void SetSimOrientation(

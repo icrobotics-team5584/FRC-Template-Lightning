@@ -4,33 +4,14 @@
 #include "subsystems/SubElevator.h"
 #include "subsystems/SubShooter.h"
 
-#include "utilities/ICGeometry.h"
-#include "utilities/replay/Replay.h"
-
 #include <wpi/commands2/Commands.hpp>
 #include <wpi/commands2/button/Trigger.hpp>
 #include <wpi/driverstation/RobotState.hpp>
-#include <wpi/framework/RobotBase.hpp>
 
-#include "simulation/SimArena.h"
-
-namespace {
-SubDrivebase& GetDrivebase() {
-  if (!wpi::RobotBase::IsReal() && !replay::IsActive()) {
-    // Set the field limits before the drivebase creates its collision body.
-    simulation::SimArena::GetInstance().ConfigureBounds(
-      {{0_m, 0_m}, {icGeometry::FIELD_LENGTH, icGeometry::FIELD_WIDTH}, {}});
-  }
-  return SubDrivebase::GetInstance();
-}
-}  // namespace
-
-RobotContainer::RobotContainer() : RobotContainer{GetDrivebase()} {
+RobotContainer::RobotContainer() {
+  SubDrivebase::GetInstance().SetDefaultCommand(
+    SubDrivebase::GetInstance().JoystickDrive(_driverController, true));
   SubVision::GetInstance();
-}
-
-RobotContainer::RobotContainer(SubDrivebase& drivebase) : _drivebase{drivebase} {
-  _drivebase.SetDefaultCommand(_drivebase.JoystickDrive(_driverController, true));
   ConfigureBindings();
 }
 
@@ -52,13 +33,13 @@ void RobotContainer::ConfigureBindings() {
 
   // Brake/Coast
   wpi::cmd::Trigger{[this] { return !_brakeCoastButton.Get(); }}.ToggleOnTrue(wpi::cmd::StartEnd(
-    [this] {
-      _drivebase.SetBrakeMode(false);
+    [] {
+      SubDrivebase::GetInstance().SetBrakeMode(false);
       SubArm::GetInstance().SetBrakeMode(false);
       SubElevator::GetInstance().SetBrakeMode(false);
     },
-    [this] {
-      _drivebase.SetBrakeMode(true);
+    [] {
+      SubDrivebase::GetInstance().SetBrakeMode(true);
       SubArm::GetInstance().SetBrakeMode(true);
       SubElevator::GetInstance().SetBrakeMode(true);
     })

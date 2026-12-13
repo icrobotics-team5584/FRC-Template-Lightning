@@ -7,11 +7,21 @@
 #include "DrivebaseConfig.h"
 #include "simulation/PlanarBody.h"
 
-class SubDrivebase;
-
 class PoseHandler {
  public:
   PoseHandler();
+  ~PoseHandler();
+  PoseHandler(const PoseHandler&) = delete;
+  PoseHandler& operator=(const PoseHandler&) = delete;
+
+  // Starts at midfield and recreates the simulation body when running live simulation.
+  void Initialize(wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions);
+  // Moves the physics body and clears its motion. Requires live simulation.
+  void ResetSimPose(wpi::math::Pose2d pose);
+  // Queues measured robot-relative motion and logs the last completed physics state.
+  void UpdateSim(wpi::math::ChassisVelocities velocity);
+  // Returns completed physics pose and field-relative velocity. Requires live simulation.
+  simulation::PlanarBodyState GetSimState();
 
   static PoseHandler& GetInstance() {
     static PoseHandler inst;
@@ -32,7 +42,6 @@ class PoseHandler {
     wpi::math::Pose2d pose, wpi::units::second_t timeStamp, wpi::util::array<double, 3> dev);
 
  private:
-  friend class SubDrivebase;
   wpi::telemetry::TelemetryTable& _telemetry = wpi::telemetry::GetTable("PoseHandler");
 
   wpi::math::SwerveDriveKinematics<4> _kinematics{drivebaseConfig::FL_POSITION,

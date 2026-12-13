@@ -1,4 +1,5 @@
 #include "utilities/ICGeometry.h"
+#include "utilities/PoseHandler.h"
 
 #include <wpi/commands2/CommandScheduler.hpp>
 #include <wpi/commands2/Commands.hpp>
@@ -418,9 +419,13 @@ TEST_CASE("Robot loop steps arena after the scheduler", "[SimArena]") {
   wpi::sim::DriverStationSim::NotifyNewData();
   {
     arena.ConfigureBounds({{0_m, 0_m}, {icGeometry::FIELD_LENGTH, icGeometry::FIELD_WIDTH}, {}});
-    SubDrivebase drivebase;
-    SubVision vision;
-    Robot robot{drivebase};
+    Robot robot;
+    auto& drivebase = SubDrivebase::GetInstance();
+    PoseHandler::GetInstance().Initialize(drivebase.GetSwervePositions());
+    wpi::cmd::CommandScheduler::GetInstance().UnregisterSubsystem(&drivebase);
+    wpi::cmd::CommandScheduler::GetInstance().UnregisterSubsystem(&SubVision::GetInstance());
+    wpi::cmd::CommandScheduler::GetInstance().RegisterSubsystem(&drivebase);
+    wpi::cmd::CommandScheduler::GetInstance().RegisterSubsystem(&SubVision::GetInstance());
     ProbeSubsystem subsystem;
     const auto body = arena.CreateBody({.layer = CollisionLayer::ROBOT}, {2_m, 2_m, 0_deg});
     int executions = 0;
