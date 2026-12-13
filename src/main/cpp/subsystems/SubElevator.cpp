@@ -1,9 +1,6 @@
 #include "subsystems/SubElevator.h"
 
-#include "utilities/BotVars.h"
-
 #include <wpi/commands2/Commands.hpp>
-#include <wpi/math/system/Models.hpp>
 #include <wpi/units/math.hpp>
 #include <wpi/units/time.hpp>
 #include <wpi/units/voltage.hpp>
@@ -93,12 +90,7 @@ devices::ICSparkFlexConfig MakeVortexConfig() {
 
 SubElevator::SubElevator()
   : _elevatorMotor(devices::ChooseMotor(
-      "Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeKrakenConfig(), MakeVortexConfig())),
-    _motorModel(
-      botVars::Choose(wpi::math::DCMotor::KrakenX60FOC(), wpi::math::DCMotor::NeoVortex())),
-    _elevatorSim(wpi::math::Models::ElevatorFromPhysicalConstants(
-                   _motorModel, CARRIAGE_MASS, DRUM_RADIUS, GEAR_RATIO),
-      _motorModel.WithReduction(GEAR_RATIO), MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT) {
+      "Elevator/Motor", can0::PORT, can0::ELEVATOR_MOTOR, MakeKrakenConfig(), MakeVortexConfig())) {
   // The elevator can't move until it has localised.
   _elevatorMotor->Lock();
 }

@@ -1,11 +1,11 @@
 #pragma once
 
-#include "utilities/BotVars.h"
 #include "utilities/ICTunableTable.h"
 
 #include <wpi/commands2/CommandPtr.hpp>
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/math/system/DCMotor.hpp>
+#include <wpi/math/system/Models.hpp>
 #include <wpi/simulation/FlywheelSim.hpp>
 #include <wpi/telemetry/Telemetry.hpp>
 #include <wpi/telemetry/TelemetryTable.hpp>
@@ -14,10 +14,9 @@
 #include <wpi/units/moment_of_inertia.hpp>
 
 #include <functional>
-#include <memory>
 
 #include "Constants.h"
-#include "devices/ICMotor.h"
+#include "devices/ICTalonFX.h"
 
 class SubShooter : public wpi::cmd::SubsystemBase {
  public:
@@ -26,7 +25,7 @@ class SubShooter : public wpi::cmd::SubsystemBase {
     return inst;
   }
 
-  explicit SubShooter(botVars::Robot robot = botVars::GetRobot());
+  SubShooter();
 
   // Commands
   wpi::cmd::CommandPtr SetTarget(wpi::units::turns_per_second_t speed);
@@ -42,8 +41,6 @@ class SubShooter : public wpi::cmd::SubsystemBase {
 
   // Mechanism constants
   static constexpr double GEAR_RATIO = 1.0;
-  static constexpr wpi::math::DCMotor COMP_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
-  static constexpr wpi::math::DCMotor PRACTICE_MOTOR = wpi::math::DCMotor::NeoVortex();
 
  private:
   // Telemetry
@@ -55,10 +52,12 @@ class SubShooter : public wpi::cmd::SubsystemBase {
     _tunables.Add("tolerance", 2_tps);
 
   // Motor
-  wpi::math::DCMotor _motorModel;
-  std::unique_ptr<devices::ICMotor> _shooterMotor;
+  devices::ICTalonFX _shooterMotor;
 
   // Simulation
+  wpi::math::DCMotor _motorModel = wpi::math::DCMotor::KrakenX60FOC();
   static constexpr wpi::units::kilogram_square_meter_t MOI = 0.004_kg_sq_m;
-  wpi::sim::FlywheelSim _flywheelSim;
+  wpi::sim::FlywheelSim _flywheelSim{
+    wpi::math::Models::FlywheelFromPhysicalConstants(_motorModel, MOI, GEAR_RATIO),
+    _motorModel.WithReduction(GEAR_RATIO)};
 };

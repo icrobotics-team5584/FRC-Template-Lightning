@@ -1,10 +1,12 @@
 #pragma once
 
+#include "utilities/BotVars.h"
 #include "utilities/ICTunableTable.h"
 
 #include <wpi/commands2/CommandPtr.hpp>
 #include <wpi/commands2/SubsystemBase.hpp>
 #include <wpi/math/system/DCMotor.hpp>
+#include <wpi/math/system/Models.hpp>
 #include <wpi/simulation/ElevatorSim.hpp>
 #include <wpi/telemetry/Telemetry.hpp>
 #include <wpi/telemetry/TelemetryTable.hpp>
@@ -89,6 +91,9 @@ class SubElevator : public wpi::cmd::SubsystemBase {
 
   // Simulation
   static constexpr wpi::units::kilogram_t CARRIAGE_MASS = 6_kg;
-  wpi::math::DCMotor _motorModel;
-  wpi::sim::ElevatorSim _elevatorSim;
+  wpi::math::DCMotor _motorModel =
+    botVars::Choose(wpi::math::DCMotor::KrakenX60FOC(), wpi::math::DCMotor::NeoVortex());
+  wpi::sim::ElevatorSim _elevatorSim{wpi::math::Models::ElevatorFromPhysicalConstants(
+                                       _motorModel, CARRIAGE_MASS, DRUM_RADIUS, GEAR_RATIO),
+    _motorModel.WithReduction(GEAR_RATIO), MIN_HEIGHT, MAX_HEIGHT, true, START_HEIGHT};
 };
