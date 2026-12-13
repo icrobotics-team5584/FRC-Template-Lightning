@@ -39,13 +39,14 @@ class ICSpark : public ICMotor {
   void SetVoltage(wpi::units::volt_t volts) override;
   void SetDutyCycle(double dutyCycle) override;
   void Stop() override;
-  void SetPositionTarget(wpi::units::turn_t target, wpi::units::volt_t arbFeedForward) override;
+  void SetPositionTarget(
+    wpi::units::turn_t target, wpi::units::volt_t arbFeedForward = 0_V) override;
   void SetVelocityTarget(
-    wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward) override;
+    wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward = 0_V) override;
   void SetProfiledPositionTarget(
-    wpi::units::turn_t target, wpi::units::volt_t arbFeedForward) override;
+    wpi::units::turn_t target, wpi::units::volt_t arbFeedForward = 0_V) override;
   void SetProfiledVelocityTarget(
-    wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward) override;
+    wpi::units::turns_per_second_t target, wpi::units::volt_t arbFeedForward = 0_V) override;
 
   bool OnPosTarget(wpi::units::turn_t tolerance) const override;
   bool OnVelTarget(wpi::units::turns_per_second_t tolerance) const override;

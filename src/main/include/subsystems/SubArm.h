@@ -1,6 +1,5 @@
 #pragma once
 
-#include "utilities/BotVars.h"
 #include "utilities/ICTunableTable.h"
 
 #include <wpi/commands2/CommandPtr.hpp>
@@ -19,10 +18,9 @@
 #include <wpi/units/voltage.hpp>
 
 #include <functional>
-#include <memory>
 
 #include "Constants.h"
-#include "devices/ICMotor.h"
+#include "devices/ICSpark.h"
 
 class SubArm : public wpi::cmd::SubsystemBase {
  public:
@@ -31,7 +29,7 @@ class SubArm : public wpi::cmd::SubsystemBase {
     return inst;
   }
 
-  explicit SubArm(botVars::Robot robot = botVars::GetRobot());
+  SubArm();
 
   // Commands
   wpi::cmd::CommandPtr SetTarget(wpi::units::degree_t angle);
@@ -59,8 +57,6 @@ class SubArm : public wpi::cmd::SubsystemBase {
 
   // Mechanism constants
   static constexpr double GEAR_RATIO = 100.0;
-  static constexpr wpi::math::DCMotor COMP_MOTOR = wpi::math::DCMotor::KrakenX60FOC();
-  static constexpr wpi::math::DCMotor PRACTICE_MOTOR = wpi::math::DCMotor::NeoVortex();
 
   // Motion profile constants
   static constexpr wpi::units::turns_per_second_t CRUISE_VELOCITY = 0.5_tps;
@@ -77,13 +73,22 @@ class SubArm : public wpi::cmd::SubsystemBase {
   bool _hasLocalised = false;
 
   // Motor
-  wpi::math::DCMotor _motorModel;
-  std::unique_ptr<devices::ICMotor> _armMotor;
+  devices::ICSparkFlex _armMotor;
 
   // Simulation
+  wpi::math::DCMotor _motorModel = wpi::math::DCMotor::NeoVortex();
   static constexpr wpi::units::meter_t ARM_LENGTH = 1_m;
   static constexpr wpi::units::kilogram_t ARM_MASS = 1.5_kg;
   static constexpr wpi::units::kilogram_square_meter_t MOI =
     wpi::sim::SingleJointedArmSim::EstimateMOI(ARM_LENGTH, ARM_MASS);
-  wpi::sim::SingleJointedArmSim _armSim;
+  wpi::sim::SingleJointedArmSim _armSim{
+    _motorModel,
+    GEAR_RATIO,
+    MOI,
+    ARM_LENGTH,
+    MIN_ANGLE,
+    MAX_ANGLE,
+    true,
+    START_ANGLE,
+  };
 };

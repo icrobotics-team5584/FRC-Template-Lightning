@@ -3,6 +3,8 @@
 // A subsystem can hold a std::unique_ptr<ICMotor> to choose between vendors.
 #pragma once
 
+#include "utilities/BotVars.h"
+
 #include <wpi/hardware/bus/CANPort.hpp>
 #include <wpi/math/system/DCMotor.hpp>
 #include <wpi/units/angle.hpp>
@@ -116,5 +118,15 @@ std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPor
 std::unique_ptr<ICMotor> MakeMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
   const ICSparkFlexConfig& config,
   const wpi::math::DCMotor& motorModel = wpi::math::DCMotor::NeoVortex());
+
+// Builds the comp bot's motor on the comp bot and the practice bot's motor on the practice bot.
+template <typename CompConfig, typename PracticeConfig>
+std::unique_ptr<ICMotor> ChooseMotor(std::string_view logPath, wpi::CANPort canPort, int canId,
+  const CompConfig& compConfig, const PracticeConfig& practiceConfig) {
+  if (botVars::GetRobot() == botVars::COMP) {
+    return MakeMotor(logPath, canPort, canId, compConfig);
+  }
+  return MakeMotor(logPath, canPort, canId, practiceConfig);
+}
 
 }  // namespace devices
