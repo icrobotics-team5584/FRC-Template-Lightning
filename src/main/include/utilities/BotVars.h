@@ -1,6 +1,6 @@
 // Pick configuration values based on which robot is connected.
 // Sim and tests run as the comp bot. To sim the practice bot, call
-// wpi::sim::RoboRioSim::SetSerialNumber(PRACTICE_BOT_SERIAL) before any call to GetRobot().
+// wpi::sim::RoboRioSim::SetSerialNumber(PRACTICE_BOT_SERIAL) before GetRobot() or Choose().
 
 #pragma once
 
