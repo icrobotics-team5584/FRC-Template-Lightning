@@ -26,6 +26,16 @@ struct SimEvent {
   bool operator==(const SimEvent&) const = default;
 };
 
+// Passive rectangle with no drive controller. Velocity is field-relative.
+// The default square includes a 30 in frame and 4 in bumpers on each side.
+struct OpponentConfig {
+  wpi::units::kilogram_t mass{50.0};
+  BoxFootprint footprint{wpi::units::meter_t{0.9652}, wpi::units::meter_t{0.9652}};
+  ContactMaterial material;
+  wpi::math::Pose2d pose;
+  wpi::math::ChassisVelocities velocity;
+};
+
 // The shared 2D simulation world. Use from one thread; only one arena can be active.
 // Owns field collisions and game-piece motion. Subsystem/IO models still own
 // mechanism motion and sensor publication; they do not each need a world body.
@@ -67,6 +77,10 @@ class SimArena final {
   // Copies the type and creates a body at pose. Throws invalid_argument for invalid
   // values or a footprint extending outside configured bounds. Overlaps are allowed.
   BodyHandle CreateBody(const PlanarBodyType& type, const wpi::math::Pose2d& pose);
+  // Spawns an undriven robot. Throws invalid_argument for invalid configuration or
+  // a footprint touching/overlapping an existing shape (Box2D's 0.5 mm tolerance).
+  // Failure leaves the world unchanged.
+  BodyHandle CreateOpponent(const OpponentConfig& config);
   // Returns false for removed, foreign, default, or reset handles, including after shutdown.
   bool IsBodyValid(BodyHandle handle) const;
   // Removes a body. Throws invalid_argument for an invalid handle.

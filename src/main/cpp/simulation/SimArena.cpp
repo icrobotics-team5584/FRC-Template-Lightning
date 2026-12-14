@@ -424,6 +424,35 @@ BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const wpi::math::Pos
   return handle;
 }
 
+BodyHandle SimArena::CreateOpponent(const OpponentConfig& config) {
+  RequireRunning();
+  ValidateVelocity(config.velocity);
+  const auto geometry = MakeGeometry(config.footprint);
+  const auto transform = MakeBodyTransform(config.pose, geometry, _world->bounds);
+  const auto& box = std::get<b2Polygon>(geometry);
+  const auto proxy =
+    b2MakeOffsetProxy(box.vertices, box.count, box.radius, transform.p, transform.q);
+  auto queryFilter = b2DefaultQueryFilter();
+  // Static elements accept robots, but reject the default query category.
+  queryFilter.categoryBits = ROBOT_CATEGORY;
+  bool overlaps = false;
+  b2World_OverlapShape(
+    _world->id, &proxy, queryFilter,
+    [](b2ShapeId, void* context) {
+      *static_cast<bool*>(context) = true;
+      return false;
+    },
+    &overlaps);
+  if (overlaps) {
+    // A single message avoids depending on Box2D's query traversal order.
+    throw std::invalid_argument("SimArena: opponent spawn overlaps an existing shape");
+  }
+  const auto handle = CreateBody(
+    {config.footprint, config.mass, config.material, CollisionLayer::ROBOT}, config.pose);
+  SetBodyVelocity(handle, config.velocity);
+  return handle;
+}
+
 bool SimArena::IsBodyValid(BodyHandle handle) const {
   return _world && _world->bodies.contains(handle._value);
 }
