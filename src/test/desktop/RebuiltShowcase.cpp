@@ -1,6 +1,7 @@
 #include <wpi/datalog/DataLogWriter.hpp>
 
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <iostream>
@@ -178,7 +179,12 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     score{log, "/Rebuilt/HubEntries", 1}, shots{log, "/Rebuilt/BessieShots", 1};
   DoubleLogEntry height{log, "/Rebuilt/HeightM", 1}, pitch{log, "/Rebuilt/PitchDeg", 1};
   StringLogEntry events{log, "/Rebuilt/Event", 1}, version{log, "/Rebuilt/Scenario", 1};
-  version.Append("REBUILT 2026 v2 | 20 ms | 5 substeps", 1);
+  version.Append("REBUILT 2026 v3 | 20 ms | 5 substeps", 1);
+  IntegerLogEntry redEntries{log, "/Rebuilt/RedEntries", 1}, redExits{log, "/Rebuilt/RedExits", 1};
+  // Each index is a hub. A scored ball spends 16 ticks inside that same hub.
+  constexpr int TRANSIT_TICKS = 16;
+  std::array<std::array<int, 2>, TRANSIT_TICKS> history{};
+  std::array<int, 2> exits{};
   size_t next = 0;
   int returned = 0, crossings = 0;
   bool raised = false;
@@ -206,7 +212,11 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
       events.Append(std::to_string(event.sequence) + " " + event.name, t);
     }
     std::vector<Pose3d> visible;
+    std::array<int, 2> entries{};
     for (const auto& p : arena.GetPieces()) {
+      // Only a successful crossing removes Fuel. Its last airborne pose identifies the hub.
+      if (p.state == PieceState::Removed)
+        ++entries[p.pose.X().value() > LENGTH / 2];
       if (p.state == PieceState::Grounded || p.state == PieceState::Airborne)
         visible.push_back(p.pose);
     }
@@ -216,15 +226,25 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     REQUIRE(visible.size() + held + pendingReturns == STARTING_FUEL);
     onField.Append(visible.size(), t);
     pieces.Append(visible, t);
-    // Feed scored balls back toward midfield from the neutral side of each hub.
-    while (returned < arena.GetScore()) {
-      double side = returned % 2 ? 1. : -1.;
-      double angle = (returned % 4 < 2 ? -1. : 1.) * (.74 + .25 * std::sin(returned * 2.4));
-      arena.SpawnPiece(fuel, {(LENGTH / 2 - side * 2.87) * 1_m, (MID + .36 * angle) * 1_m, 0_deg});
-      arena.SetBodyVelocity(
-        arena.GetPieces().back().body, {side * 1.47_mps, angle * 1.04_mps, 0_rad_per_s});
-      ++returned;
+    REQUIRE(entries[0] + entries[1] == arena.GetScore());
+    REQUIRE(entries[1] <= bessie.launched);
+    redEntries.Append(entries[1], t);
+    redExits.Append(exits[1], t);
+    auto& due = history[tick % TRANSIT_TICKS];
+    for (int hub = 0; hub < 2; ++hub) {
+      while (exits[hub] < due[hub]) {
+        double side = hub == 0 ? 1. : -1.;
+        double angle = (exits[hub] % 2 ? -1. : 1.) * (.74 + .25 * std::sin(returned * 2.4));
+        arena.SpawnPiece(
+          fuel, {(LENGTH / 2 - side * 2.87) * 1_m, (MID + .36 * angle) * 1_m, 0_deg});
+        arena.SetBodyVelocity(
+          arena.GetPieces().back().body, {side * 1.47_mps, angle * 1.04_mps, 0_rad_per_s});
+        ++returned;
+        ++exits[hub];
+      }
+      REQUIRE(exits[hub] == due[hub]);
     }
+    due = entries;
     if (tick % 30 == 0)
       log.Flush();
   }
@@ -236,7 +256,8 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   CHECK(north.launched >= 20);
   CHECK(south.launched >= 20);
   CHECK(arena.GetScore() >= 80);
-  CHECK(arena.GetPieces().size() == STARTING_FUEL + arena.GetScore());
+  CHECK(arena.GetPieces().size() == STARTING_FUEL + returned);
+  CHECK(exits[1] > 0);
 }
 }  // namespace
 }  // namespace simulation
