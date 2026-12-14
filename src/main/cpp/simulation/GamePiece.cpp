@@ -14,6 +14,7 @@ void SimArena::Ground(GamePiece& piece, const Pose2d& pose, const ChassisVelocit
                            .height = piece.type.height},
     pose);
   SetBodyVelocity(body, velocity);
+  piece.velocity = {};
   piece.body = body;
   piece.owner = {};
   piece.state = PieceState::Grounded;
@@ -87,9 +88,12 @@ bool SimArena::Release(
   return true;
 }
 
-void SimArena::UpdatePieces() {
+void SimArena::UpdatePieces(
+  std::span<const Obstacle> obstacles, const std::optional<FieldBounds>& bounds) {
   for (auto& piece : _pieces) {
-    if (piece.state == PieceState::Grounded) {
+    if (piece.state == PieceState::Airborne)
+      AdvanceFlight(piece, obstacles, bounds);
+    else if (piece.state == PieceState::Grounded) {
       const auto pose = GetBodyState(piece.body).pose;
       piece.pose = {pose.X(), pose.Y(), piece.type.height / 2, Rotation3d{pose.Rotation()}};
     }

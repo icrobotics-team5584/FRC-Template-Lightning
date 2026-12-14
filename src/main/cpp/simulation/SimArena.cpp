@@ -305,6 +305,8 @@ void SimArena::Reset() {
   _events.clear();
   _pieces.clear();
   _ready.clear();
+  _targets.clear();
+  _score = 0;
   _tick = 0;
   _lastTickWallTime = wpi::units::second_t{0};
 }
@@ -317,6 +319,8 @@ void SimArena::Shutdown() {
   _events.clear();
   _pieces.clear();
   _ready.clear();
+  _targets.clear();
+  _score = 0;
   _tick = 0;
   _lastTickWallTime = wpi::units::second_t{0};
   _active = nullptr;
@@ -390,6 +394,9 @@ void SimArena::ConfigureBounds(const FieldBounds& bounds) {
 
 BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const wpi::math::Pose2d& pose) {
   RequireRunning();
+  if (!std::isfinite(type.bottom.value()) || !std::isfinite(type.height.value()) ||
+      type.height.value() <= 0)
+    throw std::invalid_argument("Invalid collision height");
   // Check the footprint at the origin first, then check the material and rolling resistance.
   const auto geometry = MakeGeometry(type.footprint);
   ValidateEngineBounds(CalculateBounds(geometry, {{0.0f, 0.0f}, b2MakeRot(0.0f)}));
@@ -564,6 +571,21 @@ void SimArena::Step() {
       body.driveInput.reset();
     }
   }
+  std::vector<Obstacle> obstacles;
+  std::vector<BodyHandle> handles;
+  if (std::any_of(_pieces.begin(), _pieces.end(),
+        [](const auto& p) { return p.state == PieceState::Airborne; })) {
+    for (const auto& [id, body] : _world->bodies) {
+      if (body.type.layer == CollisionLayer::GROUNDED_PIECE)
+        continue;
+      handles.push_back(BodyHandle{id});
+      const auto pose = GetBodyState(handles.back()).pose;
+      const double floor = body.type.layer == CollisionLayer::ROBOT ? Project(pose).Z().value() : 0;
+      const auto bottom = floor + body.type.bottom.value();
+      obstacles.push_back(
+        {pose, body.type.footprint, bottom, bottom + body.type.height.value(), 0, 0});
+    }
+  }
   // Split resistance around collisions for more accurate coast-down distances.
   _world->ApplyFloorResistance(ROBOT_PERIOD / 2);
   // Box2D divides one robot period into smaller steps to solve motion and contacts.
@@ -572,9 +594,47 @@ void SimArena::Step() {
   for (auto& surface : _world->surfaces)
     surface->Update(ROBOT_PERIOD);
   ++_tick;
-  UpdatePieces();
+  for (size_t i = 0; i < handles.size(); ++i) {
+    const auto end = GetBodyState(handles[i]).pose;
+    auto& obstacle = obstacles[i];
+    obstacle.vx = ((end.X() - obstacle.pose.X()) / ROBOT_PERIOD).value();
+    obstacle.vy = ((end.Y() - obstacle.pose.Y()) / ROBOT_PERIOD).value();
+  }
+  UpdatePieces(obstacles, _world->bounds);
   _lastTickWallTime = wpi::units::second_t{
     std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()};
+}
+
+wpi::math::Pose2d SimArena::FindLanding(wpi::units::meter_t radius, double x, double y) const {
+  // Search outward in a fixed order when a roof hit would put the piece inside a body.
+  auto filter = b2DefaultQueryFilter();
+  filter.categoryBits = PIECE_CATEGORY;
+  const double margin = radius.value() + 0.0006;
+  for (int ring = 0; ring <= 200; ++ring) {
+    for (int index = 0; index < (ring ? 32 : 1); ++index) {
+      const double angle = index * std::numbers::pi / 16;
+      double px = x + ring * .025 * std::cos(angle), py = y + ring * .025 * std::sin(angle);
+      if (const auto& bounds = _world->bounds) {
+        px = std::clamp(
+          px, bounds->minimum.X().value() + margin, bounds->maximum.X().value() - margin);
+        py = std::clamp(
+          py, bounds->minimum.Y().value() + margin, bounds->maximum.Y().value() - margin);
+      }
+      const b2Vec2 centre{static_cast<float>(px), static_cast<float>(py)};
+      const auto proxy = b2MakeProxy(&centre, 1, static_cast<float>(radius.value()));
+      bool blocked = false;
+      b2World_OverlapShape(
+        _world->id, &proxy, filter,
+        [](b2ShapeId, void* context) {
+          *static_cast<bool*>(context) = true;
+          return false;
+        },
+        &blocked);
+      if (!blocked)
+        return {wpi::units::meter_t{px}, wpi::units::meter_t{py}, wpi::units::radian_t{0}};
+    }
+  }
+  throw std::runtime_error("No clear landing within 5 metres");
 }
 
 void SimArena::RecordEvent(std::string_view name) {

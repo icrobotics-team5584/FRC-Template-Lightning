@@ -110,6 +110,12 @@ class SimArena final {
   // Queues robot-relative drive input for the next step, leaving completed state readable.
   void SubmitRobotVelocity(BodyHandle handle, const wpi::math::ChassisVelocities& velocity);
 
+  void AddTarget(const ScoreTarget& target);
+  int GetScore() const { return _score; }
+  // A rejected placement leaves the piece in inventory.
+  bool Place(BodyHandle robot, std::string_view name, const wpi::math::Pose3d& release);
+  bool Launch(BodyHandle robot, std::string_view name, const wpi::math::Pose3d& pose,
+    FlightVelocity velocity);
   void SpawnPiece(const PieceType& type, const wpi::math::Pose2d& pose);
   // Capture in spawn order. Only a nonempty batch starts the robot's cooldown.
   size_t Collect(BodyHandle robot, const Intake& intake);
@@ -135,7 +141,13 @@ class SimArena final {
   GamePiece* FindHeld(BodyHandle robot, std::string_view name);
   void Ground(
     GamePiece& piece, const wpi::math::Pose2d& pose, const wpi::math::ChassisVelocities& velocity);
-  void UpdatePieces();
+  void Score(GamePiece& piece, ScoreTarget& target);
+  void AdvanceFlight(GamePiece& piece, std::span<const Obstacle> obstacles,
+    const std::optional<FieldBounds>& bounds);
+  wpi::math::Pose2d FindLanding(wpi::units::meter_t radius, double x, double y) const;
+  void UpdatePieces(std::span<const Obstacle> obstacles, const std::optional<FieldBounds>& bounds);
+  int _score = 0;
+  std::vector<ScoreTarget> _targets;
   std::vector<GamePiece> _pieces;
   std::map<std::uint64_t, std::uint64_t> _ready;
   void RequireRunning() const;

@@ -30,8 +30,8 @@ TEST_CASE_METHOD(ArenaTest, "Synthetic bump projects slopes without altering dri
   CHECK(_arena.Project({2.5_m, 5.026_m, 0_deg}).Z().value() == Catch::Approx(0).margin(1e-10));
   const auto robot = _arena.CreateOpponent(
     {.pose = {1.8_m, 4.026_m, 0_deg}, .velocity = {1_mps, 0_mps, 0_rad_per_s}});
-  StepTicks(70);
-  CHECK(_arena.GetBodyState(robot).pose.X().value() == Catch::Approx(3.2).margin(.002));
+  StepTicks(67);
+  CHECK(_arena.GetBodyState(robot).pose.X().value() == Catch::Approx(3.14).margin(.002));
   CHECK(_arena.GetBodyState(robot).velocity.vx == 1_mps);
 }
 }  // namespace simulation

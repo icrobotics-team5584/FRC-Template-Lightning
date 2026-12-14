@@ -43,11 +43,20 @@ struct ModifiedReefscape2025Arena {
       wpi::math::Rotation3d{0_deg, -90_deg, red ? 180_deg : 0_deg}};
   }
 
+  static wpi::math::Pose3d GetNet(bool red) {
+    return {LENGTH / 2, WIDTH * (red ? .25 : .75), 88_in, wpi::math::Rotation3d{}};
+  }
+
   static void Configure(SimArena& arena) {
     arena.ConfigureBounds({{}, {LENGTH, WIDTH}, {}});
     arena.AddSurface(std::make_unique<SyntheticBump>());
     // Three centred rectangles tile the regular hexagon, with overlap in its middle.
     for (bool red : {false, true}) {
+      arena.AddTarget({"Coral", GetSlot(red), Disposition::RetainAtSlot});
+      auto net = GetNet(red);
+      arena.AddTarget(
+        {"Algae", net, Disposition::RelocateToPose, BoxFootprint{40_in, WIDTH / 2 - 0.5_m},
+          {net.X(), net.Y(), 1.95_m, wpi::math::Rotation3d{}}});
       for (auto angle : {0_deg, 60_deg, 120_deg}) {
         arena.CreateBody({.footprint = BoxFootprint{FACE * std::sqrt(3.), FACE},
                            .layer = CollisionLayer::STATIC_ELEMENT,
