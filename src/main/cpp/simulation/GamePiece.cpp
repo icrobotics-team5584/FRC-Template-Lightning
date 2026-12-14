@@ -11,6 +11,7 @@ void SimArena::Ground(GamePiece& piece, const Pose2d& pose, const ChassisVelocit
   ValidateVelocity(velocity);
   auto body = CreateBody({.footprint = CircleFootprint{piece.type.radius},
                            .mass = piece.type.mass,
+                           .material = {},
                            .height = piece.type.height},
     pose);
   SetBodyVelocity(body, velocity);
@@ -25,7 +26,8 @@ void SimArena::SpawnPiece(const PieceType& type, const Pose2d& pose) {
   RequireRunning();
   if (type.name.empty() || !(type.height.value() > 0) || !std::isfinite(type.height.value()))
     throw std::invalid_argument("Invalid piece");
-  GamePiece piece{type};
+  GamePiece piece{};
+  piece.type = type;
   Ground(piece, pose, {});
   _pieces.push_back(piece);
 }
@@ -44,19 +46,22 @@ size_t SimArena::Collect(BodyHandle robot, const Intake& intake) {
   if (_tick < ready)
     return 0;
   const auto pose = GetBodyState(robot).pose;
+  const auto held = CountHeld(robot);
   size_t captured = 0;
   for (auto& piece : _pieces) {
-    if (captured >= intake.batch || CountHeld(robot) >= intake.capacity)
+    if (captured >= intake.batch || held + captured >= intake.capacity)
       break;
     if (piece.state != PieceState::Grounded)
       continue;
     const auto limit = intake.limits.find(piece.type.name);
-    if (limit == intake.limits.end() || CountHeld(robot, piece.type.name) >= limit->second)
+    if (limit == intake.limits.end())
       continue;
     const auto local = GetBodyState(piece.body).pose.RelativeTo(pose).RelativeTo(intake.centre);
     // Include centres on the edge, allowing for Box2D's float positions.
     if (std::abs(local.X().value()) > intake.region.length.value() / 2 + 1e-6 ||
         std::abs(local.Y().value()) > intake.region.width.value() / 2 + 1e-6)
+      continue;
+    if (CountHeld(robot, piece.type.name) >= limit->second)
       continue;
     RemoveBody(piece.body);
     piece.body = {};
