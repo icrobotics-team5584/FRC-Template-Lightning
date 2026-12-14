@@ -49,6 +49,9 @@ struct PlanarBodyType {
   // Non-negative and usable by Box2D; zero disables floor travel and yaw resistance.
   // The default is unmeasured. Robots and static elements ignore this setting.
   double rollingResistance = 0.05;
+  // Vertical collision interval above the projected floor.
+  wpi::units::meter_t bottom{0};
+  wpi::units::meter_t height{1};
 };
 
 // Opaque identity owned by an arena. Removal, Reset(), and Shutdown() invalidate it.

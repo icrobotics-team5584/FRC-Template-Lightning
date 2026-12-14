@@ -57,6 +57,7 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   // Returns the arena pose and field-relative velocity after stepping or resetting the body.
   // Requires an active simulated drivebase body.
   simulation::PlanarBodyState GetSimState() const;
+  simulation::BodyHandle GetSimBody() const { return _simBody; }
 
   wpi::units::turns_per_second_t CalcRotateSpeed(
     wpi::units::turn_t currentAngle, wpi::units::turn_t targetAngle);

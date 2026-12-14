@@ -92,8 +92,9 @@ void SubDrivebase::SimulationPeriodic() {
 
   // Read the last completed physics step. The arena applies this loop's request later.
   const auto state = GetSimState();
-  // The planar world projects onto a level field, so pitch and roll are zero.
-  _gyro.SetSimOrientation(state.pose.Rotation(), 0_deg, 0_deg);
+  const auto projected = SimArena::GetInstance().Project(state.pose);
+  _gyro.SetSimOrientation(
+    state.pose.Rotation(), projected.Rotation().Y(), projected.Rotation().X());
   _telemetry.Log("simPose", state.pose);
   _telemetry.Log("simFieldRelativeVelocities", state.velocity);
   // Ignore the stored drive request while the robot is disabled.

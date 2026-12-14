@@ -265,6 +265,7 @@ struct SimArena::World {
   ~World() { b2DestroyWorld(id); }
   b2WorldId id;
   std::map<std::uint64_t, Body> bodies;
+  std::vector<std::unique_ptr<SurfaceZone>> surfaces;
   std::optional<FieldBounds> bounds;
 };
 
@@ -315,6 +316,22 @@ void SimArena::Shutdown() {
   _tick = 0;
   _lastTickWallTime = wpi::units::second_t{0};
   _active = nullptr;
+}
+
+void SimArena::AddSurface(std::unique_ptr<SurfaceZone> zone) {
+  RequireRunning();
+  if (!zone)
+    throw std::invalid_argument("Missing surface");
+  _world->surfaces.push_back(std::move(zone));
+}
+
+wpi::math::Pose3d SimArena::Project(const wpi::math::Pose2d& pose) const {
+  RequireRunning();
+  for (const auto& surface : _world->surfaces) {
+    if (surface->Contains(pose.Translation()))
+      return surface->Project(pose);
+  }
+  return wpi::math::Pose3d{pose};
 }
 
 void SimArena::ConfigureBounds(const FieldBounds& bounds) {
@@ -544,6 +561,8 @@ void SimArena::Step() {
   // Box2D divides one robot period into smaller steps to solve motion and contacts.
   b2World_Step(_world->id, static_cast<float>(ROBOT_PERIOD.value()), PHYSICS_SUBSTEPS);
   _world->ApplyFloorResistance(ROBOT_PERIOD / 2);
+  for (auto& surface : _world->surfaces)
+    surface->Update(ROBOT_PERIOD);
   ++_tick;
   _lastTickWallTime = wpi::units::second_t{
     std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()};

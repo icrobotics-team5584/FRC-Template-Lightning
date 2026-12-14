@@ -198,3 +198,17 @@ TEST_CASE_METHOD(
   CHECK(poseHandler.GetPose() == livePose);
   CHECK_FALSE(simulation::SimArena::HasActive());
 }
+
+#include "ModifiedReefscape2025Arena.h"
+
+TEST_CASE_METHOD(SimDrivebaseTest, "Bump tilt reaches both gyro axes", "[SimDrivebase]") {
+  _arena.AddSurface(std::make_unique<simulation::SyntheticBump>());
+  auto& drive = _drivebase.emplace();
+  drive.SetPose({2.2_m, 3.7_m, 0_deg});
+  const auto tilt = _arena.Project(drive.GetSimState().pose).Rotation();
+  drive.SimulationPeriodic();
+  ctre::phoenix6::BaseStatusSignal::WaitForAll(100_ms, devices::registry::MakePhoenixSignalList());
+  devices::registry::UpdateAllReports();
+  CHECK_THAT(drive.GetPitch().value(), WithinAbs(wpi::units::degree_t{tilt.Y()}.value(), 0.1));
+  CHECK_THAT(drive.GetRoll().value(), WithinAbs(wpi::units::degree_t{tilt.X()}.value(), 0.1));
+}

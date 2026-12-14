@@ -1,5 +1,6 @@
 #pragma once
 
+#include <wpi/math/geometry/Pose3d.hpp>
 #include <wpi/units/time.hpp>
 
 #include <cstdint>
@@ -36,10 +37,17 @@ struct OpponentConfig {
   wpi::math::ChassisVelocities velocity;
 };
 
+class SurfaceZone {
+ public:
+  virtual ~SurfaceZone() = default;
+  virtual bool Contains(const wpi::math::Translation2d& point) const = 0;
+  virtual wpi::math::Pose3d Project(const wpi::math::Pose2d& pose) const = 0;
+  virtual void Update(wpi::units::second_t period) {}
+};
+
 // The shared 2D simulation world. Use from one thread; only one arena can be active.
 // Owns field collisions and game-piece motion. Subsystem/IO models still own
 // mechanism motion and sensor publication; they do not each need a world body.
-// This is top-down physics: no airborne motion, ramps, or height clearance.
 class SimArena final {
  public:
   static constexpr wpi::units::second_t ROBOT_PERIOD{0.020};
@@ -68,6 +76,10 @@ class SimArena final {
   void Reset();
   // Releases the world. Safe to call again; this arena cannot be restarted.
   void Shutdown();
+
+  void AddSurface(std::unique_ptr<SurfaceZone> zone);
+  // First matching zone supplies the orientation. Outside zones the floor is level.
+  wpi::math::Pose3d Project(const wpi::math::Pose2d& pose) const;
 
   // Adds four enclosing walls. Call once before creating bodies, or after Reset().
   // Without bounds the world is open. Bounds must enclose a positive area
