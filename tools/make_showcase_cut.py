@@ -39,6 +39,7 @@ main,first=read(src)
 _,second=read(repeat)
 other,contact=read(release/'RebuiltContact.wpilog')
 _,rollback=read(release/'RebuiltRollback.wpilog')
+_,intake=read(release/'RebuiltIntake.wpilog')
 import math
 rollback['HeightM']={}
 rollback['PitchDeg']={}
@@ -58,16 +59,18 @@ print('Impact',impact,'freeze',before_contact,'gap',approach_gap(before_contact)
 def first_count(name,threshold):
     return next(t//20000 for t,v in first[name].items() if int.from_bytes(v,'little')>=threshold)
 crest=max(range(150),key=lambda i:struct.unpack('<d',first['HeightM'][i*20000])[0])
-pickup=first_count('Inventory',1)
-half=first_count('Inventory',13)
-full=first_count('Inventory',24)
+def intake_count(threshold):
+    return next(t//20000 for t,v in intake['Inventory'].items() if int.from_bytes(v,'little')>=threshold)
+pickup=intake_count(1)
+half=intake_count(8)
+full=intake_count(16)
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
- ('01 Volley','Arc',first,[(2,300,353),(1,353,353),(2,353,417)],'Bessie  â€¢  Team 5584'),
+ ('01 Volley','Arc',first,[(2,300,353),(2,353,353),(1,353,417)],'Bessie  â€¢  Team 5584'),
  ('02 Rush','Wide',first,[(3,0,100),(4,100,300)],'408 Fuel. Three robots. One shared field.'),
  ('03 Ramp','Ramp',rollback,[(2,0,0),(5,0,80),(3,80,149)],'Coast mode: gravity pulls Bessie downhill.'),
  ('04 Contact','Contact',contact,[(3,0,before_contact),(2,before_contact,before_contact),(5,before_contact,149)],'Off-centre contact turns the stationary KitBot.'),
- ('05 Pickup','Intake',first,[(3,pickup-20,pickup-1),(2,pickup-1,pickup-1),(3,pickup-1,half),(1,half,half),(2,half,full),(2,full,full+25)],'Fuel disappears into the hopper.'),
+ ('05 Pickup','Intake',intake,[(3,max(0,pickup-20),pickup-1),(2,pickup-1,pickup-1),(3,pickup-1,half),(1,half,half),(2,half,full),(2,full,full+25)],'Fuel disappears into the hopper.'),
  ('06 Flight','Hub',first,[(3,296,325),(2,325,353),(3,353,353),(5,353,441)],'Follow the arc into the red hub.'),
  ('07 Traffic','Overhead',first,[(4,1500,1900),(3,2660,2960),(3,3600,3900)],'Loose Fuel returns to midfield.'),
  ('08 Repeat','Wide',second,[(9,0,450),(3,450,450)],'Two independent runs. Identical recordings.'),
@@ -76,7 +79,7 @@ cuts=[
 cameras={
  'Wide':([.06,11.27,7.63],[0,.5,0]),
  'Arc':([6.3,3.5,5.7],[4.9,1.45,.9]),
- 'Ramp':([3.7,1.75,4.9],[3.65,.56,1.57]),
+ 'Ramp':([2.13,1.45,3.2345],[3.03,.25,1.5745]),
  'Contact':([.15,4.3,1.8],[.1,.4,.15]),
  'Intake':([1.25,3.2,3.35],[1.12,.25,1.5]),
  'Hub':([2.7,3.85,4.35],[4.45,1.5,.58]),
@@ -93,17 +96,27 @@ for title,(position,target) in cameras.items():
 import math
 # World coordinates in metres. Each shot moves from the first eye point to the second.
 shots = {
-    'Arc': ((15.3, -1.5, 2.5), (14.3, -1.1, 2.3), (13.4, 3.0, .9)),
+    'Arc': ((15.3, -1.5, 2.5), (9.8, 1.1, .75), (12.6, 3.0, 1.1)),
     'Wide': ((8.27, -3.2, 9.4), (8.27, -2.4, 8.6), (8.27, 4, .45)),
-    'Ramp': ((12.9, .1, 1.35), (11.2, .1, 1.25), (11.915, 2.46, .51)),
+    'Ramp': ((10.4, .8, 1.45), (10.0, .8, 1.45), (11.3, 2.46, .25)),
     'Contact': ((8.6, 1.1, 3.7), (7.9, 1.1, 3.4), (8.35, 3.8, .35)),
-    'Intake': ((9.1, .85, 2.7), (8.9, 1, 2.45), (9.15, 2.46, .25)),
+    'Intake': ((10.1, .8, 2.4), (9.1, .85, 2.25), (9.6, 2.46, .2)),
     'Hub': ((15.4, .35, 3.25), (12.1, .25, 3.45), (13.12, 3.15, 1.47)),
     'Overhead': ((8.27, 3.9, 8.8), (8.27, 3.9, 7.3), (8.27, 4, 0))
 }
 
 def camera_pose(angle, u):
     start, end, focus = shots[angle]
+    if angle=='Arc':
+        seconds=5*u
+        if seconds<2:
+            start,end,focus=(15.3,-1.5,2.5),(14.3,-1.1,2.3),(13.4,3,.9)
+            u=seconds/2
+        else:
+            start,end=(14.3,-1.1,2.3),(9.8,1.1,.75)
+            u=min(1,(seconds-2)/2)
+            ease=u*u*(3-2*u)
+            focus=tuple(a+(b-a)*ease for a,b in zip((13.4,3,.9),(12.6,3,1.1)))
     if angle == 'Hub':
         # Move around the frozen volley between 50 and 53 seconds.
         u = min(1, max(0, (13*u-5)/3))
@@ -135,29 +148,21 @@ def blend_pose(a,b,u):
     return struct.pack('<7d',*pos,*[v/length for v in q])
 
 def smooth(source,name,frame):
-    a=int(frame);u=frame-a;b=min(4499,a+1)
+    a=int(frame);u=frame-a;b=a+1
     raw=source[name].get(a*20000,b'')
-    if name not in ('Bessie','KitBots','Fuel') or u<1e-8:return raw
+    if name not in ('Bessie','KitBots','Fuel','FuelIds') or u<1e-8:return raw
     end=source[name].get(b*20000,raw)
+    if name in ('Fuel','FuelIds'):
+        ids=[x[0] for x in struct.iter_unpack('<q',source['FuelIds'][a*20000])]
+        next_ids=[x[0] for x in struct.iter_unpack('<q',source['FuelIds'].get(b*20000,source['FuelIds'][a*20000]))]
+        if name=='FuelIds':
+            return b''.join(struct.pack('<q',i)for i in ids if i in next_ids)
+        first=list(struct.iter_unpack('<7d',raw));last=list(struct.iter_unpack('<7d',end))
+        assert len(ids)==len(first) and len(next_ids)==len(last)
+        matches=dict(zip(next_ids,last))
+        return b''.join(blend_pose(p,matches[i],u)for i,p in zip(ids,first)if i in matches)
     first=list(struct.iter_unpack('<7d',raw));last=list(struct.iter_unpack('<7d',end))
-    if name!='Fuel':
-        return b''.join(blend_pose(x,y,u) for x,y in zip(first,last))
-    # Match nearby visible pieces across pickups and launches. Never fade held Fuel back in.
-    output=[];used=set()
-    cells={}
-    for i,y in enumerate(last):
-        cell=tuple(math.floor(v/.5) for v in y[:3])
-        cells.setdefault(cell,[]).append(i)
-    for x in first:
-        cell=tuple(math.floor(v/.5) for v in x[:3])
-        candidates=(i for dx in (-1,0,1) for dy in (-1,0,1) for dz in (-1,0,1)
-                    for i in cells.get((cell[0]+dx,cell[1]+dy,cell[2]+dz),[]) if i not in used)
-        choices=[(sum((x[k]-last[i][k])**2 for k in range(3)),i) for i in candidates]
-        if not choices:continue
-        distance,i=min(choices)
-        if distance<.25:
-            output.append(blend_pose(x,last[i],u));used.add(i)
-    return b''.join(output)
+    return b''.join(blend_pose(x,y,u)for x,y in zip(first,last))
 
 def playback_cue(title, seconds, first, last, elapsed):
     speed=abs(last-first)*.02/seconds
@@ -195,25 +200,27 @@ def write(path,sequence):
         kind=b'struct:Pose3d'
         emit(0,0,struct.pack('<BII',0,view_id,len(view_name))+view_name+struct.pack('<I',len(kind))+kind+bytes(4))
         t=0
+        output_frame=0
         for title,angle,source,parts,_ in sequence:
             emit(ids['Shot'],t,title.encode());emit(ids['Camera'],t,angle.encode())
             start_time=t
             duration=sum(part[0] for part in parts)*1000000
             previous=None
             for seconds,a,b in parts:
-                for j in range(seconds*50):
-                    frame=a+j*(b-a)/(seconds*50-1)
-                    if j%5==0:
-                        for name,value in playback_cue(title,seconds,a,b,j/50).items():
+                for j in range(seconds*60):
+                    frame=a+j*(b-a)/(seconds*60-1)
+                    if j%6==0:
+                        for name,value in playback_cue(title,seconds,a,b,j/60).items():
                             emit(ids['Playback'+name],t,value.encode())
                     emit(view_id,t,camera_pose(angle,(t-start_time)/duration))
                     if frame!=previous:
                         for name,k in ids.items():
                             if name in ('Shot','Camera') or name.startswith(('struct:','Playback')):continue
-                            data=smooth(source,name,frame) if name in source else (b'' if name in ('Fuel','KitBots') else bytes(8))
+                            data=smooth(source,name,frame) if name in source else (b'' if name in ('Fuel','KitBots','FuelIds') else bytes(8))
                             emit(k,t,data)
                         previous=frame
-                    t+=20000
+                    output_frame+=1
+                    t=round(output_frame*1000000/60)
         emit(ids['Shot'],t,title.encode())
     _,check=read(path)
     assert max(check['Shot'])==t
@@ -228,7 +235,7 @@ guide=['# REBUILT 2026 | Team 5584','',
 'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1Ã— playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled 90 seconds.','',
 'The KitBot contact test is separate from the three-robot run. Both actors brake after impact. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield pile.','Starts powerless on the ramp. Hold, then show downhill rollback in slow motion.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show Inventory rising from 0 to 24. Hold at 13.','The camera moves during the three-second hold at 50â€“53 s. Resume on the red hub.','Use hard cuts on the route changes at 62 and 65 s.','Put 08 Original and 08 Repeat side by side at matching times.','End on the final count. Fade audio across the last three seconds.']
+notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield pile.','Starts powerless on the ramp. Hold, then show downhill rollback in slow motion.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the straight intake approach. Inventory rises from 0 to 16. Hold at 8.','The camera moves during the three-second hold at 50â€“53 s. Resume on the red hub.','Use hard cuts on the route changes at 62 and 65 s.','Put 08 Original and 08 Repeat side by side at matching times.','End on the final count. Fade audio across the last three seconds.']
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut
