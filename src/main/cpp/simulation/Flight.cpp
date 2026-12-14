@@ -64,6 +64,7 @@ bool SimArena::Launch(
       throw std::invalid_argument("Invalid flight");
   if (pose.Z() < piece->type.height / 2)
     return false;
+  piece->launchBody = robot;
   piece->owner = {};
   piece->pose = pose;
   piece->velocity = velocity;
@@ -182,6 +183,22 @@ void SimArena::AdvanceFlight(
     }
   }
   for (const auto& obstacle : obstacles) {
+    if (obstacle.body == piece.launchBody) {
+      // Permit egress through the launcher's body envelope, then restore self contact.
+      const double extent = std::visit(
+                              [](const auto& shape) {
+                                if constexpr (requires { shape.radius; })
+                                  return shape.radius.value();
+                                else
+                                  return std::hypot(shape.length.value(), shape.width.value()) / 2;
+                              },
+                              obstacle.shape) +
+                            piece.type.radius.value();
+      if (piece.pose.ToPose2d().Translation().Distance(obstacle.pose.Translation()).value() <=
+          extent)
+        continue;
+      piece.launchBody = {};
+    }
     const double hit = FindContact(piece, obstacle, arc);
     if (hit < time) {
       time = hit;

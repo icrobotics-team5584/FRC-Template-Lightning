@@ -122,3 +122,18 @@ TEST_CASE_METHOD(
   }
 }
 }  // namespace simulation
+
+TEST_CASE_METHOD(simulation::FlightTest,
+  "Fuel leaves its launcher envelope and can hit the robot after clearing") {
+  Prepare();
+  REQUIRE(_arena.Launch(
+    robot, "Algae", {1_m, 1_m, .5_m, wpi::math::Rotation3d{}}, {3_mps, 0_mps, 2_mps}));
+  StepTicks(5);
+  CHECK(GetPiece().state == simulation::PieceState::Airborne);
+  CHECK(GetPiece().pose.X() > 1.25_m);
+  StepTicks(10);
+  REQUIRE(GetPiece().state == simulation::PieceState::Airborne);
+  _arena.ResetBodyPose(robot, {2.8_m, 1_m, 0_deg});
+  StepTicks(12);
+  CheckRest();
+}

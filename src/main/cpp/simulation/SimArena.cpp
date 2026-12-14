@@ -582,8 +582,8 @@ void SimArena::Step() {
       const auto pose = GetBodyState(handles.back()).pose;
       const double floor = body.type.layer == CollisionLayer::ROBOT ? Project(pose).Z().value() : 0;
       const auto bottom = floor + body.type.bottom.value();
-      obstacles.push_back(
-        {pose, body.type.footprint, bottom, bottom + body.type.height.value(), 0, 0});
+      obstacles.push_back({pose, body.type.footprint, bottom, bottom + body.type.height.value(), 0,
+        0, handles.back()});
     }
   }
   // Split resistance around collisions for more accurate coast-down distances.

@@ -45,6 +45,7 @@ struct Obstacle {
   wpi::math::Pose2d pose;
   PlanarFootprint shape;
   double bottom, top, vx, vy;
+  BodyHandle body;
 };
 struct GamePiece {
   PieceType type;
@@ -52,6 +53,8 @@ struct GamePiece {
   BodyHandle body;
   BodyHandle owner;
   FlightVelocity velocity;
+  // Ignore the launching robot only until the piece clears its footprint envelope.
+  BodyHandle launchBody;
   wpi::math::Pose3d pose;
 };
 }  // namespace simulation
