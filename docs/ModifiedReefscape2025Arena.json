@@ -1,0 +1,197 @@
+{
+  "version": "27.0.0-alpha-6",
+  "hubs": [
+    {
+      "x": 80,
+      "y": 80,
+      "width": 1440,
+      "height": 880,
+      "state": {
+        "sidebar": {
+          "width": 205,
+          "expanded": [
+            "/Modified"
+          ]
+        },
+        "tabs": {
+          "selected": 1,
+          "tabs": [
+            {
+              "type": 0,
+              "title": "",
+              "controller": null,
+              "controllerUUID": "dxhbmiwq9u5e0cbc6tg73x8uj2kgh14h",
+              "renderer": "",
+              "controlsHeight": 0
+            },
+            {
+              "type": 3,
+              "title": "Modified Reefscape 2025",
+              "controller": {
+                "sources": [
+                  {
+                    "type": "robot",
+                    "logKey": "/Modified/Robot",
+                    "logType": "Pose3d[]",
+                    "visible": true,
+                    "options": {
+                      "model": "Dwight 2025 (5584)"
+                    }
+                  },
+                  {
+                    "type": "robot",
+                    "logKey": "/Modified/Opponents",
+                    "logType": "Pose3d[]",
+                    "visible": true,
+                    "options": {
+                      "model": "2025 KitBot"
+                    }
+                  },
+                  {
+                    "type": "gamePiece",
+                    "logKey": "/Modified/Coral",
+                    "logType": "Pose3d[]",
+                    "visible": true,
+                    "options": {
+                      "variant": "Coral"
+                    }
+                  },
+                  {
+                    "type": "gamePiece",
+                    "logKey": "/Modified/Algae",
+                    "logType": "Pose3d[]",
+                    "visible": true,
+                    "options": {
+                      "variant": "Algae"
+                    }
+                  }
+                ],
+                "game": "FRC:2025 Field (Welded)"
+              },
+              "controllerUUID": "6dzfj1uvx4x3gzphr3qe49epixmlkkwj",
+              "renderer": {
+                "cameraIndex": -1,
+                "orbitFov": 50,
+                "cameraPosition": [
+                  -4,
+                  10,
+                  11
+                ],
+                "cameraTarget": [
+                  -1,
+                  0,
+                  0
+                ]
+              },
+              "controlsHeight": 115
+            },
+            {
+              "type": 1,
+              "title": "Modified â€¢ Bump",
+              "controllerUUID": "xfv3rda2v57nuf7533ui6x4ymsn8z196",
+              "renderer": null,
+              "controlsHeight": 140,
+              "controller": {
+                "leftSources": [
+                  {
+                    "type": "stepped",
+                    "logKey": "/Modified/PitchDeg",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#2b94dd",
+                      "size": "normal"
+                    }
+                  },
+                  {
+                    "type": "stepped",
+                    "logKey": "/Modified/RollDeg",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#ee7733",
+                      "size": "normal"
+                    }
+                  }
+                ],
+                "rightSources": [
+                  {
+                    "type": "stepped",
+                    "logKey": "/Modified/HeightM",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#52a654",
+                      "size": "normal"
+                    }
+                  }
+                ],
+                "discreteSources": [],
+                "leftLockedRange": null,
+                "rightLockedRange": null,
+                "leftUnitConversion": {
+                  "autoTarget": null,
+                  "preset": null
+                },
+                "rightUnitConversion": {
+                  "autoTarget": null,
+                  "preset": null
+                },
+                "leftFilter": 0,
+                "rightFilter": 0,
+                "showRobotMode": false
+              }
+            },
+            {
+              "type": 1,
+              "title": "Modified â€¢ Inventory and score",
+              "controllerUUID": "kdpyecxetqtoej1i7sxuj2wzh2liqqod",
+              "renderer": null,
+              "controlsHeight": 140,
+              "controller": {
+                "leftSources": [
+                  {
+                    "type": "stepped",
+                    "logKey": "/Modified/Inventory",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#2b94dd",
+                      "size": "normal"
+                    }
+                  },
+                  {
+                    "type": "stepped",
+                    "logKey": "/Modified/Score",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#ee7733",
+                      "size": "normal"
+                    }
+                  }
+                ],
+                "rightSources": [],
+                "discreteSources": [],
+                "leftLockedRange": null,
+                "rightLockedRange": null,
+                "leftUnitConversion": {
+                  "autoTarget": null,
+                  "preset": null
+                },
+                "rightUnitConversion": {
+                  "autoTarget": null,
+                  "preset": null
+                },
+                "leftFilter": 0,
+                "rightFilter": 0,
+                "showRobotMode": false
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "satellites": []
+}

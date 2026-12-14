@@ -30,6 +30,14 @@ jobs:
     # Builds only the variants CI uses, not everything `./gradlew build` does. See ciBuild in build.gradle.
     - name: Compile and run tests on robot code
       run: ./gradlew ciBuild
+    - name: Retain failed simulation diagnostics
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: simulation-wpilogs
+        path: build/test-results/**/*.wpilog
+        if-no-files-found: warn
+        retention-days: 14
     # Records a few seconds with the simulated robot, then replays the log with `./gradlew replay`.
     - name: Record and replay a log
       # ciBuild already installed the desktop robot program.

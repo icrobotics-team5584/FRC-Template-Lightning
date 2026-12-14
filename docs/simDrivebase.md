@@ -18,8 +18,9 @@ Each tick begins with device reports and scheduler subsystem updates. During
 subsystem simulation, vision and the gyro use the most recently completed physics
 pose, and the drivebase submits the velocity requested on the previous command
 update. Commands then update their targets, and `Robot::SimulationPeriodic()`
-steps the arena. The gyro publishes world yaw with level-field pitch and roll
-of zero through the Pigeon simulation API.
+steps the arena. The Pigeon simulation publishes world yaw and projected pitch and roll.
+On level ground both tilt angles are zero. The [modified field showcase](FieldSim.md)
+uses the same projection for the robot mesh and the gyro.
 
 The normal pose estimate still uses wheel and gyro readings and can accept
 vision measurements. Drive-to-pose uses the normal sensor path by default. A

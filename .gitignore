@@ -202,3 +202,6 @@ __pycache__/
 # Local study notes and Nodeterm workspace
 /docs/SimPhysics.md
 /.nodeterm/
+
+# Local field simulation recordings and recording kit
+/FieldSimLogs/
