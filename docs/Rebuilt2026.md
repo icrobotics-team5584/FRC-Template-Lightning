@@ -23,7 +23,7 @@ try {
 
 | Time | Camera | Caption |
 |---|---|---|
-| 0–9 s | Start wide. Follow red Bessie out over the lower ramp and back to the red hub. | Three robots, 216 Fuel |
+| 0–9 s | Start wide. Follow Bessie on the red side out over the lower ramp and back to the red hub. | Three robots, 408 Fuel |
 | 9–27 s | Lower the camera beside the ramp. Inset the Ramp crossings tab. | Pitch follows the field |
 | 27–45 s | Overhead midfield shot showing robots turning toward loose Fuel. | Picking the next ball |
 | 45–63 s | Frame Bessie and the hub together. Inset Fuel cycles. | Collect, return, score |
@@ -35,3 +35,9 @@ try {
 The [desktop runner](../src/test/desktop/RebuiltShowcase.cpp) uses the [local tag map](../src/main/deploy/2026-rebuilt.json) and [FIRST manual sections 5.4–5.5](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf). The four ramp profiles round off the crest and affect rendered pose only. The three robots use velocity-controlled Box2D bodies with scripted cycles and nearest-ball pickup. Bessie uses the team mesh and bumper size. This routine bypasses production controls and sensors.
 
 Inventory counts Bessie’s held Fuel. HubEntries counts descending crossings into both hubs combined. The square scoring window approximates the hexagonal opening. Scored balls are replaced at alternating hub exits. Hub activity periods, the sensor array, tower and trench collisions, match rules, calibrated shooter dynamics and opponent team code are outside this demo. Playback reads recorded poses without advancing physics.
+
+### Director cut
+
+The separate recording kit includes a 90-second Director.wpilog, nine timed takes, an independent repeat, a seven-view layout and an SRT caption track. Use its shot list for the edited timeline. The table above describes the original uninterrupted run. The standalone contact test writes RebuiltContact.wpilog and measures the initially stationary KitBot’s speed.
+
+The demo starts with 408 midfield Fuel and no preloads, following [FIRST §6.3.4](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf#page=43). A pickup removes the body and its pose in the same frame. VisibleFuel counts all loose and airborne pieces. Bessie backs out at 24 held pieces. Fuel outside the intake strip can still be pushed.
