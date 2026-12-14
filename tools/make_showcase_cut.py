@@ -56,7 +56,7 @@ half=first_count('Inventory',13)
 full=first_count('Inventory',24)
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
- ('01 Volley','Arc',first,[(2,300,353),(1,353,353),(2,353,417)],'Bessie  •  Team 5584'),
+ ('01 Volley','Arc',first,[(2,300,353),(1,353,353),(2,353,417)],'Bessie  â€¢  Team 5584'),
  ('02 Rush','Wide',first,[(3,0,100),(4,100,300)],'408 Fuel. Three robots. One shared field.'),
  ('03 Ramp','Ramp',rollback,[(2,0,0),(5,0,80),(3,80,149)],'Coast mode: gravity pulls Bessie downhill.'),
  ('04 Contact','Contact',contact,[(3,0,impact),(2,impact,impact),(5,impact,149)],'Off-centre contact turns the stationary KitBot.'),
@@ -75,6 +75,7 @@ cameras={
  'Hub':([2.7,3.85,4.35],[4.45,1.5,.58]),
  'Overhead':([0,12,.12],[0,.1,0])}
 layout=json.loads(Path('docs/Rebuilt2026.json').read_text())
+layout['hubs'][0]['state']['sidebar']={'width':320,'expanded':['/Playback']}
 tabs=layout['hubs'][0]['state']['tabs']['tabs']
 views=[]
 for title,(position,target) in cameras.items():
@@ -151,6 +152,16 @@ def smooth(source,name,frame):
             output.append(blend_pose(x,last[i],u));used.add(i)
     return b''.join(output)
 
+def playback_cue(title, seconds, first, last, elapsed):
+    speed=abs(last-first)*.02/seconds
+    mode='PAUSED' if first==last else 'SLOW MO' if speed<.98 else 'FAST' if speed>1.02 else 'REAL TIME'
+    if title=='09 Finale' and first==last:mode='COMPLETE'
+    feature={'01 Volley':'Shot arc','02 Rush':'Shared world','03 Ramp':'Rollback',
+             '04 Contact':'Contact','05 Pickup':'Intake','06 Flight':'Trajectory',
+             '07 Traffic':'Fuel traffic','08 Repeat':'Repeatability','09 Finale':'Finale'}[title]
+    return {'Feature':feature, 'Mode':mode, 'Speed':f'{speed:.2f}x',
+            'Resume':f'in {max(0,seconds-elapsed):.1f}s' if mode=='PAUSED' else '-'}
+
 def write(path,sequence):
     with path.open('wb') as f:
         f.write(b'WPILOG\x00\x01'+bytes(4))
@@ -167,6 +178,11 @@ def write(path,sequence):
             k=ids[name]=len(ids)+1
             raw=('/Director/'+name).encode()
             emit(0,0,struct.pack('<BII',0,k,len(raw))+raw+struct.pack('<I',6)+b'string'+bytes(4))
+        for name in ('Feature','Mode','Speed','Resume'):
+            key='Playback'+name
+            ids[key]=len(ids)+1
+            raw=('/Playback/'+name).encode()
+            emit(0,0,struct.pack('<BII',0,ids[key],len(raw))+raw+struct.pack('<I',6)+b'string'+bytes(4))
         view_id=len(ids)+1
         view_name=b'/Director/View'
         kind=b'struct:Pose3d'
@@ -180,10 +196,13 @@ def write(path,sequence):
             for seconds,a,b in parts:
                 for j in range(seconds*50):
                     frame=a+j*(b-a)/(seconds*50-1)
+                    if j%5==0:
+                        for name,value in playback_cue(title,seconds,a,b,j/50).items():
+                            emit(ids['Playback'+name],t,value.encode())
                     emit(view_id,t,camera_pose(angle,(t-start_time)/duration))
                     if frame!=previous:
                         for name,k in ids.items():
-                            if name in ('Shot','Camera') or name.startswith('struct:'):continue
+                            if name in ('Shot','Camera') or name.startswith(('struct:','Playback')):continue
                             data=smooth(source,name,frame) if name in source else (b'' if name in ('Fuel','KitBots') else bytes(8))
                             emit(k,t,data)
                         previous=frame
@@ -199,16 +218,16 @@ assert write(dest/'Director.wpilog',cuts)==90000000
 def stamp(t):return f'00:{t//60:02d}:{t%60:02d},000'
 subs=[]
 guide=['# REBUILT 2026 | Team 5584','',
-'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1× playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled 90 seconds.','',
+'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1Ã— playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled 90 seconds.','',
 'The KitBot contact test is separate from the three-robot run. Both actors brake after impact. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield pile.','Starts powerless on the ramp. Hold, then show downhill rollback in slow motion.',f'Freeze on first measured KitBot motion (source frame {impact}). Add a short contact sound here.','Show Inventory rising from 0 to 24. Hold at 13.','The camera moves during the three-second hold at 50–53 s. Resume on the red hub.','Use hard cuts on the route changes at 62 and 65 s.','Put 08 Original and 08 Repeat side by side at matching times.','End on the final count. Fade audio across the last three seconds.']
+notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield pile.','Starts powerless on the ramp. Hold, then show downhill rollback in slow motion.',f'Freeze on first measured KitBot motion (source frame {impact}). Add a short contact sound here.','Show Inventory rising from 0 to 24. Hold at 13.','The camera moves during the three-second hold at 50â€“53 s. Resume on the red hub.','Use hard cuts on the route changes at 62 and 65 s.','Put 08 Original and 08 Repeat side by side at matching times.','End on the final count. Fade audio across the last three seconds.']
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut
     duration=write(dest/(title+'.wpilog'),[cut])//1000000
     if title=='08 Repeat':write(dest/'08 Original.wpilog',[(title,angle,first,parts,caption)])
-    guide.append(f'| {clock}–{clock+duration} s | {title} | {angle} | {notes[n]} |')
+    guide.append(f'| {clock}â€“{clock+duration} s | {title} | {angle} | {notes[n]} |')
     start=clock+(duration-3 if n==8 else 0)
     subs.append(f'{n+1}\n{stamp(start)} --> {stamp(min(clock+duration,start+4))}\n{caption}\n')
     clock+=duration

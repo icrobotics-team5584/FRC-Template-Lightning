@@ -49,3 +49,5 @@ The red variant changes only the bumper material. The shooter exit is approximat
 The contact take applies braking to both robots after impact. The ramp test checks coast-mode rollback. Motor braking can hold a shallow slope, depending on slope and available deceleration. This model does not simulate individual wheel slip, motor electrical dynamics, load transfer or tipping.
 
 Rebuild the director cut with Python tools/make_showcase_cut.py after recording two matching release runs. Robot and Fuel poses interpolate at 50 samples per playback second through slow motion. Rotation interpolation follows the shortest quaternion arc. Intentional freeze frames remain motionless while the camera can move.
+
+The director layout keeps Playback expanded in the left sidebar. Mode labels deliberate freezes as PAUSED, shows SLOW MO or FAST for retimed footage, and displays the feature and resume countdown. Speed describes recorded simulation time relative to the showcase timeline. The closing hold reads COMPLETE. These cues follow the log when scrubbing.
