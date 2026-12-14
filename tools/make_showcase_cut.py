@@ -47,7 +47,14 @@ for t,p in rollback['Bessie'].items():
     rollback['HeightM'][t]=struct.pack('<d',z)
     rollback['PitchDeg'][t]=struct.pack('<d',math.degrees(math.asin(max(-1,min(1,2*(w*y-qz*x))))))
 impact=next(t//20000 for t,v in contact['KitSpeed'].items() if struct.unpack('<d',v)[0]>.001)
-print('Impact',impact)
+# Leave space for Bessie's protruding intake as well as the bumper footprint.
+clearance=.25
+def approach_gap(frame):
+    a=struct.unpack('<7d',contact['Bessie'][frame*20000])
+    b=struct.unpack('<7d',contact['KitBots'][frame*20000])
+    return max(abs(a[0]-b[0])-.87,abs(a[1]-b[1])-.87)
+before_contact=max(i for i in range(impact) if approach_gap(i)>=clearance)
+print('Impact',impact,'freeze',before_contact,'gap',approach_gap(before_contact))
 def first_count(name,threshold):
     return next(t//20000 for t,v in first[name].items() if int.from_bytes(v,'little')>=threshold)
 crest=max(range(150),key=lambda i:struct.unpack('<d',first['HeightM'][i*20000])[0])
@@ -59,7 +66,7 @@ cuts=[
  ('01 Volley','Arc',first,[(2,300,353),(1,353,353),(2,353,417)],'Bessie  â€¢  Team 5584'),
  ('02 Rush','Wide',first,[(3,0,100),(4,100,300)],'408 Fuel. Three robots. One shared field.'),
  ('03 Ramp','Ramp',rollback,[(2,0,0),(5,0,80),(3,80,149)],'Coast mode: gravity pulls Bessie downhill.'),
- ('04 Contact','Contact',contact,[(3,0,impact),(2,impact,impact),(5,impact,149)],'Off-centre contact turns the stationary KitBot.'),
+ ('04 Contact','Contact',contact,[(3,0,before_contact),(2,before_contact,before_contact),(5,before_contact,149)],'Off-centre contact turns the stationary KitBot.'),
  ('05 Pickup','Intake',first,[(3,pickup-20,pickup-1),(2,pickup-1,pickup-1),(3,pickup-1,half),(1,half,half),(2,half,full),(2,full,full+25)],'Fuel disappears into the hopper.'),
  ('06 Flight','Hub',first,[(3,296,325),(2,325,353),(3,353,353),(5,353,441)],'Follow the arc into the red hub.'),
  ('07 Traffic','Overhead',first,[(4,1500,1900),(3,2660,2960),(3,3600,3900)],'Loose Fuel returns to midfield.'),
@@ -221,7 +228,7 @@ guide=['# REBUILT 2026 | Team 5584','',
 'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1Ã— playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled 90 seconds.','',
 'The KitBot contact test is separate from the three-robot run. Both actors brake after impact. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield pile.','Starts powerless on the ramp. Hold, then show downhill rollback in slow motion.',f'Freeze on first measured KitBot motion (source frame {impact}). Add a short contact sound here.','Show Inventory rising from 0 to 24. Hold at 13.','The camera moves during the three-second hold at 50â€“53 s. Resume on the red hub.','Use hard cuts on the route changes at 62 and 65 s.','Put 08 Original and 08 Repeat side by side at matching times.','End on the final count. Fade audio across the last three seconds.']
+notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield pile.','Starts powerless on the ramp. Hold, then show downhill rollback in slow motion.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show Inventory rising from 0 to 24. Hold at 13.','The camera moves during the three-second hold at 50â€“53 s. Resume on the red hub.','Use hard cuts on the route changes at 62 and 65 s.','Put 08 Original and 08 Repeat side by side at matching times.','End on the final count. Fade audio across the last three seconds.']
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut
