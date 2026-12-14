@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-#include "simulation/PlanarBody.h"
+#include "simulation/GamePiece.h"
 
 namespace simulation {
 namespace detail {
@@ -110,6 +110,14 @@ class SimArena final {
   // Queues robot-relative drive input for the next step, leaving completed state readable.
   void SubmitRobotVelocity(BodyHandle handle, const wpi::math::ChassisVelocities& velocity);
 
+  void SpawnPiece(const PieceType& type, const wpi::math::Pose2d& pose);
+  // Capture in spawn order. Only a nonempty batch starts the robot's cooldown.
+  size_t Collect(BodyHandle robot, const Intake& intake);
+  size_t CountHeld(BodyHandle robot, std::string_view name = {}) const;
+  bool Release(BodyHandle robot, std::string_view name, const wpi::math::Pose2d& pose,
+    const wpi::math::ChassisVelocities& velocity = {});
+  std::span<const GamePiece> GetPieces() const { return _pieces; }
+
   // Counts completed physics steps; this is not a separate simulation clock.
   std::uint64_t GetCurrentTick() const { return _tick; }
   // Wall-clock duration of the last physics step, not simulated time.
@@ -124,6 +132,12 @@ class SimArena final {
  private:
   friend class detail::ArenaAccess;
   struct World;
+  GamePiece* FindHeld(BodyHandle robot, std::string_view name);
+  void Ground(
+    GamePiece& piece, const wpi::math::Pose2d& pose, const wpi::math::ChassisVelocities& velocity);
+  void UpdatePieces();
+  std::vector<GamePiece> _pieces;
+  std::map<std::uint64_t, std::uint64_t> _ready;
   void RequireRunning() const;
   void ValidateVelocity(const wpi::math::ChassisVelocities& velocity) const;
 

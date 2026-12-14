@@ -303,6 +303,8 @@ void SimArena::Reset() {
   RequireRunning();
   _world = std::make_unique<World>();
   _events.clear();
+  _pieces.clear();
+  _ready.clear();
   _tick = 0;
   _lastTickWallTime = wpi::units::second_t{0};
 }
@@ -313,6 +315,8 @@ void SimArena::Shutdown() {
   }
   _world.reset();
   _events.clear();
+  _pieces.clear();
+  _ready.clear();
   _tick = 0;
   _lastTickWallTime = wpi::units::second_t{0};
   _active = nullptr;
@@ -477,6 +481,10 @@ bool SimArena::IsBodyValid(BodyHandle handle) const {
 void SimArena::RemoveBody(BodyHandle handle) {
   RequireRunning();
   b2DestroyBody(_world->GetBody(handle._value).id);
+  for (auto& piece : _pieces) {
+    if (piece.owner == handle || piece.body == handle)
+      piece.state = PieceState::Removed;
+  }
   _world->bodies.erase(handle._value);
 }
 
@@ -564,6 +572,7 @@ void SimArena::Step() {
   for (auto& surface : _world->surfaces)
     surface->Update(ROBOT_PERIOD);
   ++_tick;
+  UpdatePieces();
   _lastTickWallTime = wpi::units::second_t{
     std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()};
 }
