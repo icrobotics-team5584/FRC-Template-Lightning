@@ -21,22 +21,36 @@ constexpr size_t CAPACITY = 24;
 
 class RebuiltBumps final : public SurfaceZone {
  public:
+  static double GetHeight(double x, double y) {
+    const double distance = std::abs(std::min(x, LENGTH - x) - BLUE);
+    const double lateral = std::abs(y - MID);
+    if (lateral < .597 || lateral > 2.451)
+      return 0;
+    return .1654 * std::max(0., 1 - distance / .564);
+  }
   bool Contains(const Translation2d& p) const override {
-    double y = std::abs(p.Y().value() - MID);
-    return y >= .597 && y <= 2.451 &&
-           std::abs(std::min(p.X().value(), LENGTH - p.X().value()) - BLUE) <= .564;
+    const double lateral = std::abs(p.Y().value() - MID);
+    return lateral >= .147 && lateral <= 2.901 &&
+           std::abs(std::min(p.X().value(), LENGTH - p.X().value()) - BLUE) <= 1.014;
   }
   Pose3d Project(const Pose2d& pose) const override {
-    if (!Contains(pose.Translation()))
-      return Pose3d{pose};
-    const double x = pose.X().value() - (pose.X().value() < LENGTH / 2 ? BLUE : RED);
-    // Round the crest to keep chassis tilt continuous.
-    const double slope =
-      -.1654 * std::numbers::pi / .564 / 2 * std::sin(std::numbers::pi * x / .564);
+    constexpr double HALF_TRACK = .29;
     const auto yaw = pose.Rotation();
-    return {pose.X(), pose.Y(), .0827_m * (1 + std::cos(std::numbers::pi * x / .564)),
-      Rotation3d{std::atan(-slope * yaw.Sin()) * 1_rad, -std::atan(slope * yaw.Cos()) * 1_rad,
-        yaw.Radians()}};
+    double front = 0, rear = 0, left = 0, right = 0;
+    // Average support at four wheel contacts instead of tilting around a point on the carpet.
+    for (double f : {-HALF_TRACK, HALF_TRACK})
+      for (double l : {-HALF_TRACK, HALF_TRACK}) {
+        const double h = GetHeight(pose.X().value() + f * yaw.Cos() - l * yaw.Sin(),
+          pose.Y().value() + f * yaw.Sin() + l * yaw.Cos());
+        (f > 0 ? front : rear) += h / 2;
+        (l > 0 ? left : right) += h / 2;
+      }
+    const double pitch = std::atan2(rear - front, 2 * HALF_TRACK);
+    const double roll = std::atan2(left - right, 2 * HALF_TRACK);
+    const double height =
+      std::max((front + rear) / 2, GetHeight(pose.X().value(), pose.Y().value()) - .07);
+    return {
+      pose.X(), pose.Y(), height * 1_m, Rotation3d{roll * 1_rad, pitch * 1_rad, yaw.Radians()}};
   }
 };
 
@@ -52,10 +66,10 @@ void ApplyDrive(SimArena& arena, BodyHandle body, ChassisVelocities target, bool
                gy = forward * yaw.Sin() + left * yaw.Cos();
   double ax = -9.80665 * gx / (1 + gx * gx + gy * gy), ay = -9.80665 * gy / (1 + gx * gx + gy * gy);
   double dx = powered ? (target.vx - state.velocity.vx).value() * 5
-                      : -state.velocity.vx.value() * (brake ? 8. : .8);
+                      : -state.velocity.vx.value() * (brake ? 8. : 2.5);
   double dy = powered ? (target.vy - state.velocity.vy).value() * 5
-                      : -state.velocity.vy.value() * (brake ? 8. : .8);
-  const double limit = powered ? 4. : brake ? 4. : .45;
+                      : -state.velocity.vy.value() * (brake ? 8. : 2.5);
+  const double limit = powered ? 4. : brake ? 4. : 1.2;
   const double scale = std::min(1., limit / std::max(.001, std::hypot(dx, dy)));
   ax += dx * scale;
   ay += dy * scale;
@@ -126,7 +140,7 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
     {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(turn * 5., -3.5, 3.5) * 1_rad_per_s});
   if (collecting)
     arena.Collect(
-      rider.body, {{.54_m, 0_m, 0_deg}, {.20_m, .98_m}, {{"Fuel", CAPACITY}}, CAPACITY, 4, 1});
+      rider.body, {{.68_m, 0_m, 0_deg}, {.12_m, .98_m}, {{"Fuel", CAPACITY}}, CAPACITY, 4, 1});
   if (phase >= 295 && phase % 6 == 0 && sign * (hub - x) > 1.15) {
     // Hit the opening on the descending side of a 0.92 s arc.
     const auto origin = GetMuzzle(arena, rider.body);
@@ -217,6 +231,66 @@ TEST_CASE("Unpowered ramp rollback and level braking", "[Rebuilt]") {
   CHECK(std::abs(GetMuzzle(arena, b).Z().value() -
                  (base.Z().value() + .14 * std::sin(pitch) + .50 * std::cos(pitch))) < 1e-6);
 }
+TEST_CASE("REBUILT intake captures at the roller before bumper contact", "[Rebuilt]") {
+  SimulationTestSession session;
+  SimArena arena;
+  arena.ConfigureBounds({{}, {LENGTH * 1_m, 2 * MID * 1_m}, {}});
+  const auto robot =
+    arena.CreateOpponent({.footprint = {.87_m, .87_m}, .pose = {10.5_m, 2.46_m, 180_deg}});
+  for (int i = 0; i < 8; ++i)
+    for (double y : {2.28, 2.64})
+      arena.SpawnPiece({"Fuel", .075_m, .15_m, .215_kg}, {(9.70 - i * .18) * 1_m, y * 1_m, 0_deg});
+  std::error_code ec;
+  DataLogWriter log{"RebuiltIntake.wpilog", ec};
+  REQUIRE_FALSE(ec);
+  StructArrayLogEntry<Pose3d> robots{log, "/Rebuilt/Bessie", 1}, pieces{log, "/Rebuilt/Fuel", 1};
+  IntegerArrayLogEntry pieceIds{log, "/Rebuilt/FuelIds", 1};
+  IntegerLogEntry inventory{log, "/Rebuilt/Inventory", 1},
+    visibleCount{log, "/Rebuilt/VisibleFuel", 1};
+  size_t previous = 0;
+  for (int i = 0; i < 400; ++i) {
+    const auto pose = arena.GetBodyState(robot).pose;
+    const bool full = arena.CountHeld(robot) == 16;
+    ApplyDrive(arena, robot, {full ? 0_mps : -.35_mps, 0_mps, 0_rad_per_s});
+    const auto count =
+      arena.Collect(robot, {{.68_m, 0_m, 0_deg}, {.12_m, .98_m}, {{"Fuel", 16}}, 16, 1, 5});
+    if (count) {
+      REQUIRE(count == 1);
+      const auto& captured = arena.GetPieces();
+      for (const auto& piece : captured)
+        if (piece.state == PieceState::Possessed)
+          REQUIRE_FALSE(arena.IsBodyValid(piece.body));
+    }
+    const auto time = 1 + i * 20000000LL;
+    const auto held = arena.CountHeld(robot);
+    CHECK(held >= previous);
+    previous = held;
+    std::vector<Pose3d> fuel;
+    std::vector<int64_t> identities;
+    size_t index = 0;
+    for (const auto& p : arena.GetPieces()) {
+      if (p.state == PieceState::Grounded) {
+        fuel.push_back(p.pose);
+        identities.push_back(index);
+      }
+      ++index;
+    }
+    REQUIRE(fuel.size() + held == 16);
+    for (const auto& p : arena.GetPieces())
+      if (p.state == PieceState::Grounded)
+        CHECK(std::abs(arena.GetBodyState(p.body).velocity.vx.value()) < .02);
+    robots.Append(std::array{Pose3d{pose}}, time);
+    pieces.Append(fuel, time);
+    pieceIds.Append(identities, time);
+    inventory.Append(held, time);
+    visibleCount.Append(fuel.size(), time);
+    arena.Step();
+    if (i % 25 == 0)
+      log.Flush();
+  }
+  log.Flush();
+  CHECK(arena.CountHeld(robot) == 16);
+}
 TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   SimulationTestSession session;
   SimArena arena;
@@ -229,8 +303,14 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
       {hub * 1_m, MID * 1_m, 0_deg});
     arena.AddTarget({"Fuel", {hub * 1_m, MID * 1_m, 72_in, Rotation3d{}}, Disposition::Remove,
       BoxFootprint{1_m, 1_m}});
-    for (double y : {2.46, 5.61})
-      CHECK(arena.Project({hub * 1_m, y * 1_m, 0_deg}).Z() == .1654_m);
+    for (double y : {2.46, 5.61}) {
+      const auto crest = arena.Project({hub * 1_m, y * 1_m, 0_deg});
+      CHECK(crest.Z() > .07_m);
+      CHECK(crest.Z() < .166_m);
+      CHECK(std::abs(crest.Rotation().Y().value()) < 1e-5);
+      CHECK(
+        std::abs(arena.Project({(hub - .3) * 1_m, y * 1_m, 0_deg}).Rotation().Y().value()) < .30);
+    }
   }
   const auto makeRobot = [&](Pose2d pose) {
     return arena.CreateOpponent({.footprint = {.87_m, .87_m}, .pose = pose});
@@ -254,11 +334,12 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   REQUIRE_FALSE(ec);
   StructArrayLogEntry<Pose3d> robot{log, "/Rebuilt/Bessie", 1},
     opponents{log, "/Rebuilt/KitBots", 1}, pieces{log, "/Rebuilt/Fuel", 1};
+  IntegerArrayLogEntry pieceIds{log, "/Rebuilt/FuelIds", 1};
   IntegerLogEntry onField{log, "/Rebuilt/VisibleFuel", 1}, inventory{log, "/Rebuilt/Inventory", 1},
     score{log, "/Rebuilt/HubEntries", 1}, shots{log, "/Rebuilt/BessieShots", 1};
   DoubleLogEntry height{log, "/Rebuilt/HeightM", 1}, pitch{log, "/Rebuilt/PitchDeg", 1};
   StringLogEntry events{log, "/Rebuilt/Event", 1}, version{log, "/Rebuilt/Scenario", 1};
-  version.Append("REBUILT 2026 v4 | finite acceleration | 20 ms | 5 substeps", 1);
+  version.Append("REBUILT 2026 v5 | finite acceleration | 20 ms | 5 substeps", 1);
   IntegerLogEntry redEntries{log, "/Rebuilt/RedEntries", 1}, redExits{log, "/Rebuilt/RedExits", 1};
   // Each index is a hub. A scored ball spends 16 ticks inside that same hub.
   constexpr int TRANSIT_TICKS = 16;
@@ -275,9 +356,9 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     });
     const int64_t t = 1 + tick * 20000000LL;
     const auto pose = project(bessie);
-    if (!raised && pose.Z() > .12_m)
+    if (!raised && pose.Z() > .07_m)
       ++crossings;
-    raised = pose.Z() > .12_m;
+    raised = pose.Z() > .07_m;
     robot.Append(std::array{pose}, t);
     opponents.Append(std::array{project(north), project(south)}, t);
     height.Append(pose.Z().value(), t);
@@ -290,13 +371,18 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
       events.Append(std::to_string(event.sequence) + " " + event.name, t);
     }
     std::vector<Pose3d> visible;
+    std::vector<int64_t> identities;
+    size_t index = 0;
     std::array<int, 2> entries{};
     for (const auto& p : arena.GetPieces()) {
       // Only a successful crossing removes Fuel. Its last airborne pose identifies the hub.
       if (p.state == PieceState::Removed)
         ++entries[p.pose.X().value() > LENGTH / 2];
-      if (p.state == PieceState::Grounded || p.state == PieceState::Airborne)
+      if (p.state == PieceState::Grounded || p.state == PieceState::Airborne) {
         visible.push_back(p.pose);
+        identities.push_back(index);
+      }
+      ++index;
     }
     const auto held =
       arena.CountHeld(bessie.body) + arena.CountHeld(north.body) + arena.CountHeld(south.body);
@@ -304,6 +390,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     REQUIRE(visible.size() + held + pendingReturns == STARTING_FUEL);
     onField.Append(visible.size(), t);
     pieces.Append(visible, t);
+    pieceIds.Append(identities, t);
     REQUIRE(entries[0] + entries[1] == arena.GetScore());
     REQUIRE(entries[1] <= bessie.launched);
     redEntries.Append(entries[1], t);
