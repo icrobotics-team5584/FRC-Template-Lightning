@@ -1,0 +1,37 @@
+# REBUILT 2026 · Bessie and two KitBots
+
+Open the [AdvantageScope layout](Rebuilt2026.json) with File → Import Layout in the 2026 viewer. Save your existing layout first. Copy the supplied Robot_Bessie2026 folder into the viewer’s user assets folder and restart if the model is missing. Open Rebuilt2026.wpilog and press Space.
+
+## Record a new take
+
+From the repository root in PowerShell, use the WPILib alpha 7 JDK. The release test writes the recording in its working directory. Run the last block again for a clean restart.
+
+```powershell
+$env:JAVA_HOME = 'C:\Users\Public\wpilib\2027_alpha7\jdk'
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+./gradlew runWpilibUserProgramCatch2TestWindowsx86-64ReleaseGoogleTestExe
+$root = (Get-Location).Path
+Push-Location build/test-results/wpilibUserProgramCatch2Test/windowsx86-64/release
+try {
+  & "$root/build/install/wpilibUserProgramCatch2Test/windowsx86-64/release/wpilibUserProgramCatch2Test.bat" '[Rebuilt]'
+} finally {
+  Pop-Location
+}
+```
+
+## 90-second cut for Team 4414
+
+| Time | Camera | Caption |
+|---|---|---|
+| 0–9 s | Start wide. Follow red Bessie out over the lower ramp and back to the red hub. | Three robots, 216 Fuel |
+| 9–27 s | Lower the camera beside the ramp. Inset the Ramp crossings tab. | Pitch follows the field |
+| 27–45 s | Overhead midfield shot showing robots turning toward loose Fuel. | Picking the next ball |
+| 45–63 s | Frame Bessie and the hub together. Inset Fuel cycles. | Collect, return, score |
+| 63–81 s | Widen to both hubs and the returning Fuel. | One shared physics world |
+| 81–90 s | Follow Bessie’s last cycle. Hold on the hub count. | Thanks to Team 4414 for the OpenAI credits |
+
+## What the recording means
+
+The [desktop runner](../src/test/desktop/RebuiltShowcase.cpp) uses the [local tag map](../src/main/deploy/2026-rebuilt.json) and [FIRST manual sections 5.4–5.5](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf). The four ramp profiles round off the crest and affect rendered pose only. The three robots use velocity-controlled Box2D bodies with scripted cycles and nearest-ball pickup. Bessie uses the team mesh and bumper size. This routine bypasses production controls and sensors.
+
+Inventory counts Bessie’s held Fuel. HubEntries counts descending crossings into both hubs combined. The square scoring window approximates the hexagonal opening. Scored balls are replaced at alternating hub exits. Hub activity periods, the sensor array, tower and trench collisions, match rules, calibrated shooter dynamics and opponent team code are outside this demo. Playback reads recorded poses without advancing physics.

@@ -1,0 +1,179 @@
+{
+  "version": "26.0.0",
+  "hubs": [
+    {
+      "x": 80,
+      "y": 80,
+      "width": 1440,
+      "height": 880,
+      "state": {
+        "sidebar": {
+          "width": 205,
+          "expanded": [
+            "/Rebuilt"
+          ]
+        },
+        "tabs": {
+          "selected": 1,
+          "tabs": [
+            {
+              "type": 0,
+              "title": "",
+              "controller": null,
+              "controllerUUID": "dxhbmiwq9u5e0cbc6tg73x8uj2kgh14h",
+              "renderer": "",
+              "controlsHeight": 0
+            },
+            {
+              "type": 3,
+              "title": "REBUILT 2026",
+              "controller": {
+                "sources": [
+                  {
+                    "type": "robot",
+                    "logKey": "/Rebuilt/Bessie",
+                    "logType": "Pose3d[]",
+                    "visible": true,
+                    "options": {
+                      "model": "Bessie 2026 (5584)"
+                    }
+                  },
+                  {
+                    "type": "robot",
+                    "logKey": "/Rebuilt/KitBots",
+                    "logType": "Pose3d[]",
+                    "visible": true,
+                    "options": {
+                      "model": "2026 KitBot"
+                    }
+                  },
+                  {
+                    "type": "gamePiece",
+                    "logKey": "/Rebuilt/Fuel",
+                    "logType": "Pose3d[]",
+                    "visible": true,
+                    "options": {
+                      "variant": "Fuel"
+                    }
+                  }
+                ],
+                "game": "FRC:2026 Field"
+              },
+              "controllerUUID": "6dzfj1uvx4x3gzphr3qe49epixmlkkwj",
+              "renderer": {
+                "cameraIndex": -1,
+                "orbitFov": 50,
+                "cameraPosition": [
+                  0.06028524174051683,
+                  11.269170339035368,
+                  7.6335663944495264
+                ],
+                "cameraTarget": [
+                  0,
+                  0.5,
+                  0
+                ]
+              },
+              "controlsHeight": 115
+            },
+            {
+              "type": 1,
+              "title": "Ramp crossings",
+              "controllerUUID": "xfv3rda2v57nuf7533ui6x4ymsn8z196",
+              "renderer": null,
+              "controlsHeight": 140,
+              "controller": {
+                "leftSources": [
+                  {
+                    "type": "stepped",
+                    "logKey": "/Rebuilt/PitchDeg",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#2b94dd",
+                      "size": "normal"
+                    }
+                  }
+                ],
+                "rightSources": [
+                  {
+                    "type": "stepped",
+                    "logKey": "/Rebuilt/HeightM",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#52a654",
+                      "size": "normal"
+                    }
+                  }
+                ],
+                "discreteSources": [],
+                "leftLockedRange": null,
+                "rightLockedRange": null,
+                "leftUnitConversion": {
+                  "autoTarget": null,
+                  "preset": null
+                },
+                "rightUnitConversion": {
+                  "autoTarget": null,
+                  "preset": null
+                },
+                "leftFilter": 0,
+                "rightFilter": 0,
+                "showRobotMode": false
+              }
+            },
+            {
+              "type": 1,
+              "title": "Fuel cycles",
+              "controllerUUID": "kdpyecxetqtoej1i7sxuj2wzh2liqqod",
+              "renderer": null,
+              "controlsHeight": 140,
+              "controller": {
+                "leftSources": [
+                  {
+                    "type": "stepped",
+                    "logKey": "/Rebuilt/Inventory",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#2b94dd",
+                      "size": "normal"
+                    }
+                  }
+                ],
+                "rightSources": [
+                  {
+                    "type": "stepped",
+                    "logKey": "/Rebuilt/HubEntries",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#ee7733",
+                      "size": "normal"
+                    }
+                  }
+                ],
+                "discreteSources": [],
+                "leftLockedRange": null,
+                "rightLockedRange": null,
+                "leftUnitConversion": {
+                  "autoTarget": null,
+                  "preset": null
+                },
+                "rightUnitConversion": {
+                  "autoTarget": null,
+                  "preset": null
+                },
+                "leftFilter": 0,
+                "rightFilter": 0,
+                "showRobotMode": false
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "satellites": []
+}
