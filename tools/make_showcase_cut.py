@@ -66,15 +66,15 @@ half=intake_count(8)
 full=intake_count(16)
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
- ('01 Volley','Arc',first,[(2,300,353),(2,353,353),(1,353,417)],'Bessie  â€¢  Team 5584'),
- ('02 Rush','Wide',first,[(3,0,100),(4,100,300)],'408 Fuel. Three robots. One shared field.'),
- ('03 Ramp','Ramp',rollback,[(2,0,0),(5,0,80),(3,80,149)],'Coast mode: gravity pulls Bessie downhill.'),
- ('04 Contact','Contact',contact,[(3,0,before_contact),(2,before_contact,before_contact),(5,before_contact,149)],'Off-centre contact turns the stationary KitBot.'),
- ('05 Pickup','Intake',intake,[(3,max(0,pickup-20),pickup-1),(2,pickup-1,pickup-1),(3,pickup-1,half),(1,half,half),(2,half,full),(2,full,full+25)],'Fuel disappears into the hopper.'),
- ('06 Flight','Hub',first,[(3,296,325),(2,325,353),(3,353,353),(5,353,441)],'Follow the arc into the red hub.'),
- ('07 Traffic','Overhead',first,[(10,1500,2500)],'Loose Fuel returns to midfield.'),
- ('08 Repeat','Wide',second,[(9,0,450),(3,450,450)],'Two independent runs. Identical recordings.'),
- ('09 Finale','Wide',first,[(7,4050,4499),(3,4499,4499)],'Thanks to Team 4414 for the OpenAI credits.')
+ ('01 Volley','Arc',first,[(2,300,353),(2,353,353),(1,353,417)],'Bessie  •  Team 5584'),
+ ('02 Rush','Wide',first,[(9,0,450)],'408 Fuel. Three robots. One shared field.'),
+ ('03 Ramp','Ramp',rollback,[(1,0,0),(3,0,149)],'Coast mode: gravity pulls Bessie downhill.'),
+ ('04 Contact','Contact',contact,[((before_contact-4)*.02,4,before_contact),(1,before_contact,before_contact),((149-before_contact)*.02,before_contact,149)],'Off-centre contact turns the stationary KitBot.'),
+ ('05 Pickup','Intake',intake,[(half*.02,0,half),(1,half,half),((full+25-half)*.02,half,full+25)],'Fuel disappears into the hopper.'),
+ ('06 Flight','Hub',first,[(1,300,350),(2,350,350),(3,350,499)],'Follow the arc into the red hub.'),
+ ('07 Traffic','Overhead',first,[(10,1500,2000)],'Loose Fuel returns to midfield.'),
+ ('08 Repeat','Wide',second,[(9,0,450)],'Two independent runs. Identical recordings.'),
+ ('09 Finale','Wide',first,[(7,4050,4400),(2,4400,4400)],'Thanks to Team 4414 for the OpenAI credits.')
 ]
 cameras={
  'Wide':([.06,11.27,7.63],[0,.5,0]),
@@ -119,7 +119,7 @@ def camera_pose(angle, u):
             focus=tuple(a+(b-a)*ease for a,b in zip((13.4,3,.9),(12.6,3,1.1)))
     if angle == 'Hub':
         # Move around the frozen volley between 50 and 53 seconds.
-        u = min(1, max(0, (13*u-5)/3))
+        u = min(1, max(0, (6*u-1)/2))
     u = u*u*(3-2*u)
     eye = [a+(b-a)*u for a,b in zip(start,end)]
     x,y,z = [a-b for a,b in zip(focus,eye)]
@@ -207,8 +207,8 @@ def write(path,sequence):
             duration=sum(part[0] for part in parts)*1000000
             previous=None
             for seconds,a,b in parts:
-                for j in range(seconds*60):
-                    frame=a+j*(b-a)/(seconds*60-1)
+                for j in range(round(seconds*60)):
+                    frame=a+j*(b-a)/round(seconds*60)
                     if j%6==0:
                         for name,value in playback_cue(title,seconds,a,b,j/60).items():
                             emit(ids['Playback'+name],t,value.encode())
@@ -228,24 +228,27 @@ def write(path,sequence):
     assert all(len(b)%56==0 for b in check['Fuel'].values())
     return t
 
-assert write(dest/'Director.wpilog',cuts)==90000000
-def stamp(t):return f'00:{t//60:02d}:{t%60:02d},000'
+director_duration=write(dest/'Director.wpilog',cuts)/1000000
+assert 60<=director_duration<=90
+def stamp(t):
+    ms=round(t*1000)
+    return f'{ms//3600000:02d}:{ms//60000%60:02d}:{ms//1000%60:02d},{ms%1000:03d}'
 subs=[]
 guide=['# REBUILT 2026 | Team 5584','',
-'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1Ã— playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled 90 seconds.','',
+'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1× playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled showcase.','',
 'The KitBot contact test is separate from the three-robot run. Both actors brake after impact. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield pile.','Starts powerless on the ramp. Hold, then show downhill rollback in slow motion.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the straight intake approach. Inventory rises from 0 to 16. Hold at 8.','The camera moves during the three-second hold at 50â€“53 s. Resume on the red hub.','One continuous overhead take. No jumps between cycles.','Put 08 Original and 08 Repeat side by side at matching times.','End on the final count. Fade audio across the last three seconds.']
+notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield pile.','Starts powerless on the ramp. Hold briefly, then show downhill rollback at normal speed.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the straight intake approach. Inventory rises from 0 to 16. Hold at 8.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Put 08 Original and 08 Repeat side by side at matching times.','End on the final count. Fade audio across the last three seconds.']
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut
-    duration=write(dest/(title+'.wpilog'),[cut])//1000000
+    duration=write(dest/(title+'.wpilog'),[cut])/1000000
     if title=='08 Repeat':write(dest/'08 Original.wpilog',[(title,angle,first,parts,caption)])
-    guide.append(f'| {clock}â€“{clock+duration} s | {title} | {angle} | {notes[n]} |')
+    guide.append(f'| {clock:.1f} - {clock+duration:.1f} s | {title} | {angle} | {notes[n]} |')
     start=clock+(duration-3 if n==8 else 0)
     subs.append(f'{n+1}\n{stamp(start)} --> {stamp(min(clock+duration,start+4))}\n{caption}\n')
     clock+=duration
-assert clock==90
+assert abs(clock-director_duration)<1e-6
 assert (dest/'08 Original.wpilog').read_bytes()==(dest/'08 Repeat.wpilog').read_bytes()
 guide+=['','The two full source logs matched byte for byte. SHA-256: '+hashlib.sha256(src.read_bytes()).hexdigest(),'', 'This kit contains playback data and editing cues. Camera movement is recorded. Overlays, music and final video export are manual.']
 (dest/'Shot list.md').write_text('\n'.join(guide)+'\n',encoding='utf-8')

@@ -40,7 +40,7 @@ Inventory counts Bessie’s held Fuel. HubEntries counts descending crossings in
 
 Install the supplied Robot_5584Director and Robot_Bessie2026Red folders in AdvantageScope user assets, restart and import Cameras.json. Open Director.wpilog, select the Play tab and click ▶. The camera mount follows /Director/View at 50 Hz. If the viewer displays a missing pose while loading, select the start of the timeline after the fields load. The opening volley starts partway through a cycle and cuts back to the initial field at 5 s.
 
-The separate recording kit includes a 90-second Director.wpilog, nine timed takes, an independent repeat, an automatic camera plus seven manual views and an SRT caption track. Use its shot list for the edited timeline. The table above describes the original uninterrupted run. The standalone contact test writes RebuiltContact.wpilog and measures the initially stationary KitBot’s speed.
+The separate recording kit includes a 61.5-second Director.wpilog, nine timed takes, an independent repeat, an automatic camera plus seven manual views and an SRT caption track. Use its shot list for the edited timeline. The table above describes the original uninterrupted run. The standalone contact test writes RebuiltContact.wpilog and measures the initially stationary KitBot’s speed.
 
 The demo starts with 408 midfield Fuel and no preloads, following [FIRST §6.3.4](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf#page=43). A pickup removes the body and its pose in the same frame. VisibleFuel counts all loose and airborne pieces. Bessie backs out at 24 held pieces. Fuel outside the intake strip can still be pushed.
 
@@ -53,3 +53,5 @@ Rebuild the director cut with Python tools/make_showcase_cut.py after recording 
 The director layout keeps Playback expanded in the left sidebar. Mode labels deliberate freezes as PAUSED, shows SLOW MO or FAST for retimed footage, and displays the feature and resume countdown. Speed describes recorded simulation time relative to the showcase timeline. The closing hold reads COMPLETE. These cues follow the log when scrubbing.
 
 The opening freeze moves the camera down onto midfield in front of the red bump. The later trajectory shot remains elevated. The intake close-up is a separate straight approach to 16 staged pieces. Stable piece identities prevent interpolation from switching between adjacent Fuel. The source screen recording was nominally 30 fps with some 66 ms frame gaps; 60 Hz pose output improves the data cadence but does not guarantee the viewer or capture tool sustains 60 fps.
+
+The director cut now runs about 61.5 seconds. Contact approach and post-impact motion run at 1x, with a one-second freeze before contact. Most motion uses normal speed. Slow motion is reserved for the opening volley, with short holds for feature inspection. The uninterrupted source recording remains 90 seconds.
