@@ -72,7 +72,7 @@ cuts=[
  ('04 Contact','Contact',contact,[(3,0,before_contact),(2,before_contact,before_contact),(5,before_contact,149)],'Off-centre contact turns the stationary KitBot.'),
  ('05 Pickup','Intake',intake,[(3,max(0,pickup-20),pickup-1),(2,pickup-1,pickup-1),(3,pickup-1,half),(1,half,half),(2,half,full),(2,full,full+25)],'Fuel disappears into the hopper.'),
  ('06 Flight','Hub',first,[(3,296,325),(2,325,353),(3,353,353),(5,353,441)],'Follow the arc into the red hub.'),
- ('07 Traffic','Overhead',first,[(4,1500,1900),(3,2660,2960),(3,3600,3900)],'Loose Fuel returns to midfield.'),
+ ('07 Traffic','Overhead',first,[(10,1500,2500)],'Loose Fuel returns to midfield.'),
  ('08 Repeat','Wide',second,[(9,0,450),(3,450,450)],'Two independent runs. Identical recordings.'),
  ('09 Finale','Wide',first,[(7,4050,4499),(3,4499,4499)],'Thanks to Team 4414 for the OpenAI credits.')
 ]
@@ -235,7 +235,7 @@ guide=['# REBUILT 2026 | Team 5584','',
 'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1Ã— playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled 90 seconds.','',
 'The KitBot contact test is separate from the three-robot run. Both actors brake after impact. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield pile.','Starts powerless on the ramp. Hold, then show downhill rollback in slow motion.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the straight intake approach. Inventory rises from 0 to 16. Hold at 8.','The camera moves during the three-second hold at 50â€“53 s. Resume on the red hub.','Use hard cuts on the route changes at 62 and 65 s.','Put 08 Original and 08 Repeat side by side at matching times.','End on the final count. Fade audio across the last three seconds.']
+notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield pile.','Starts powerless on the ramp. Hold, then show downhill rollback in slow motion.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the straight intake approach. Inventory rises from 0 to 16. Hold at 8.','The camera moves during the three-second hold at 50â€“53 s. Resume on the red hub.','One continuous overhead take. No jumps between cycles.','Put 08 Original and 08 Repeat side by side at matching times.','End on the final count. Fade audio across the last three seconds.']
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut
