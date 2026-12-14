@@ -1,6 +1,6 @@
 # REBUILT 2026 · Bessie and two KitBots
 
-Open the [AdvantageScope layout](Rebuilt2026.json) with File → Import Layout in the 2026 viewer. Save your existing layout first. Copy the supplied Robot_Bessie2026 folder into the viewer’s user assets folder and restart if the model is missing. Open Rebuilt2026.wpilog and press Space.
+Open the [AdvantageScope layout](Rebuilt2026.json) with File → Import Layout in the 2026 viewer. Save your existing layout first. Copy the supplied Robot_Bessie2026Red folder into the viewer’s user assets folder and restart if the model is missing. Open Rebuilt2026.wpilog and press Space.
 
 ## Record a new take
 
@@ -32,14 +32,20 @@ try {
 
 ## What the recording means
 
-The [desktop runner](../src/test/desktop/RebuiltShowcase.cpp) uses the [local tag map](../src/main/deploy/2026-rebuilt.json) and [FIRST manual sections 5.4–5.5](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf). The four ramp profiles round off the crest and affect rendered pose only. The three robots use velocity-controlled Box2D bodies with scripted cycles and nearest-ball pickup. Bessie uses the team mesh and bumper size. This routine bypasses production controls and sensors.
+The [desktop runner](../src/test/desktop/RebuiltShowcase.cpp) uses the [local tag map](../src/main/deploy/2026-rebuilt.json) and [FIRST manual sections 5.4–5.5](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf). The four ramp profiles round off the crest. Desktop drive control limits acceleration to 4 m/s², caps total acceleration at 6 m/s² and applies downhill gravity, coast resistance and braking. These values are demonstration parameters requiring hardware calibration. The three robots use velocity-controlled Box2D bodies with scripted cycles and nearest-ball pickup. Bessie uses the team mesh and bumper size. This routine bypasses production controls and sensors.
 
 Inventory counts Bessie’s held Fuel. HubEntries counts descending crossings into both hubs combined. The square scoring window approximates the hexagonal opening. Each hub returns only its own scored Fuel. A 16-tick transit delay plus the next recorded step puts the first visible return 0.34 s after entry. RedEntries and RedExits track the red hub separately. Hub activity periods, the sensor array, tower and trench collisions, match rules, calibrated shooter dynamics and opponent team code are outside this demo. Playback reads recorded poses without advancing physics.
 
 ### Director cut
 
-Install the supplied Robot_5584Director and Robot_Bessie2026 folders in AdvantageScope user assets, restart and import Cameras.json. Open Director.wpilog, select the Play tab and click ▶. The camera mount follows /Director/View at 50 Hz. If the viewer displays a missing pose while loading, select the start of the timeline after the fields load. The opening volley starts partway through a cycle and cuts back to the initial field at 5 s.
+Install the supplied Robot_5584Director and Robot_Bessie2026Red folders in AdvantageScope user assets, restart and import Cameras.json. Open Director.wpilog, select the Play tab and click ▶. The camera mount follows /Director/View at 50 Hz. If the viewer displays a missing pose while loading, select the start of the timeline after the fields load. The opening volley starts partway through a cycle and cuts back to the initial field at 5 s.
 
 The separate recording kit includes a 90-second Director.wpilog, nine timed takes, an independent repeat, an automatic camera plus seven manual views and an SRT caption track. Use its shot list for the edited timeline. The table above describes the original uninterrupted run. The standalone contact test writes RebuiltContact.wpilog and measures the initially stationary KitBot’s speed.
 
 The demo starts with 408 midfield Fuel and no preloads, following [FIRST §6.3.4](https://firstfrc.blob.core.windows.net/frc2026/Manual/2026GameManual.pdf#page=43). A pickup removes the body and its pose in the same frame. VisibleFuel counts all loose and airborne pieces. Bessie backs out at 24 held pieces. Fuel outside the intake strip can still be pushed.
+
+The red variant changes only the bumper material. The shooter exit is approximated from the supplied mechanism mesh at robot-relative (-0.14, -0.14, 0.50) m. Chassis pitch, roll and height transform it into field coordinates. Shot velocity targets a landing time from the current exit point. Small deterministic aim variation prevents identical arcs. This is an approximate muzzle location, awaiting confirmation against the robot CAD.
+
+The contact take applies braking to both robots after impact. The ramp test checks coast-mode rollback. Motor braking can hold a shallow slope, depending on slope and available deceleration. This model does not simulate individual wheel slip, motor electrical dynamics, load transfer or tipping.
+
+Rebuild the director cut with Python tools/make_showcase_cut.py after recording two matching release runs. Robot and Fuel poses interpolate at 50 samples per playback second through slow motion. Rotation interpolation follows the shortest quaternion arc. Intentional freeze frames remain motionless while the camera can move.

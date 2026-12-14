@@ -40,6 +40,40 @@ class RebuiltBumps final : public SurfaceZone {
   }
 };
 
+// Desktop force approximation. Parameters are demonstrative, pending hardware calibration.
+void ApplyDrive(SimArena& arena, BodyHandle body, ChassisVelocities target, bool powered = true,
+  bool brake = true) {
+  const auto state = arena.GetBodyState(body);
+  const auto projected = arena.Project(state.pose);
+  const auto yaw = state.pose.Rotation();
+  const double forward = -std::tan(projected.Rotation().Y().value());
+  const double left = std::tan(projected.Rotation().X().value());
+  const double gx = forward * yaw.Cos() - left * yaw.Sin(),
+               gy = forward * yaw.Sin() + left * yaw.Cos();
+  double ax = -9.80665 * gx / (1 + gx * gx + gy * gy), ay = -9.80665 * gy / (1 + gx * gx + gy * gy);
+  double dx = powered ? (target.vx - state.velocity.vx).value() * 5
+                      : -state.velocity.vx.value() * (brake ? 8. : .8);
+  double dy = powered ? (target.vy - state.velocity.vy).value() * 5
+                      : -state.velocity.vy.value() * (brake ? 8. : .8);
+  const double limit = powered ? 4. : brake ? 4. : .45;
+  const double scale = std::min(1., limit / std::max(.001, std::hypot(dx, dy)));
+  ax += dx * scale;
+  ay += dy * scale;
+  const double traction = 6.;
+  const double grip = std::min(1., traction / std::max(.001, std::hypot(ax, ay)));
+  const double spin =
+    std::clamp((powered ? target.omega.value() : 0) - state.velocity.omega.value(), -.16, .16);
+  arena.SetBodyVelocity(
+    body, {state.velocity.vx + ax * grip * .02_mps, state.velocity.vy + ay * grip * .02_mps,
+            state.velocity.omega + spin * 1_rad_per_s});
+}
+
+Pose3d GetMuzzle(SimArena& arena, BodyHandle body) {
+  // Approximate centre of the shooter assembly in model_0, measured from mesh bounds.
+  return arena.Project(arena.GetBodyState(body).pose)
+    .TransformBy(Transform3d{Translation3d{-.14_m, -.14_m, .50_m}, Rotation3d{}});
+}
+
 struct Rider {
   BodyHandle body;
   bool red;
@@ -88,17 +122,20 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
     phase >= 275 ? std::atan2(MID - y, hub - x)
                  : (phase >= 54 && collecting ? std::atan2(dy, dx) : std::atan2(dy, sign * 1.5));
   const auto turn = (Rotation2d{heading * 1_rad} - pose.Rotation()).Radians().value();
-  arena.SubmitRobotVelocity(rider.body, ChassisVelocities{dx * gain * 1_mps, dy * gain * 1_mps,
-                                          std::clamp(turn * 5., -3.5, 3.5) * 1_rad_per_s}
-                                          .ToRobotRelative(pose.Rotation()));
+  ApplyDrive(arena, rider.body,
+    {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(turn * 5., -3.5, 3.5) * 1_rad_per_s});
   if (collecting)
     arena.Collect(
       rider.body, {{.54_m, 0_m, 0_deg}, {.20_m, .98_m}, {{"Fuel", CAPACITY}}, CAPACITY, 4, 1});
   if (phase >= 295 && phase % 6 == 0 && sign * (hub - x) > 1.15) {
     // Hit the opening on the descending side of a 0.92 s arc.
-    const auto origin = Pose3d{pose.X(), pose.Y(), 1.15_m, Rotation3d{}};
-    if (arena.Launch(
-          rider.body, "Fuel", origin, {(hub - x) / .92 * 1_mps, (MID - y) / .92 * 1_mps, 5.25_mps}))
+    const auto origin = GetMuzzle(arena, rider.body);
+    const double flight = 1.12;
+    const double error = .045 * std::sin(rider.launched * 2.17 + rider.offset);
+    if (arena.Launch(rider.body, "Fuel", origin,
+          {(hub - origin.X().value() + error) / flight * 1_mps,
+            (MID - origin.Y().value() + error * .6) / flight * 1_mps,
+            ((1.8288 - origin.Z().value()) / flight + 9.80665 * flight / 2) * 1_mps}))
       ++rider.launched;
   }
 }
@@ -123,21 +160,63 @@ TEST_CASE(
   for (int frame = 0; frame < 150; ++frame) {
     const auto state = arena.GetBodyState(kit);
     const double v = std::hypot(state.velocity.vx.value(), state.velocity.vy.value());
-    if (frame == 35)
+    if (frame == 20)
       CHECK(v == 0);
     peak = std::max(peak, v);
     const auto time = 1 + frame * 20000000LL;
     robot.Append(std::array{Pose3d{arena.GetBodyState(bessie).pose}}, time);
     opponent.Append(std::array{Pose3d{state.pose}}, time);
     speed.Append(v, time);
+    if (frame > 43)
+      ApplyDrive(arena, bessie, {}, false, true);
+    ApplyDrive(arena, kit, {}, false, true);
     session.Step(arena);
   }
   log.Flush();
-  CHECK(peak > .4);
-  CHECK(arena.GetBodyState(kit).pose.X() < 7.5_m);
-  CHECK(std::abs(arena.GetBodyState(kit).pose.Rotation().Degrees().value()) > 5);
+  CHECK(peak > .2);
+  CHECK(arena.GetBodyState(kit).velocity.vx.value() > -.1);
+  CHECK(arena.GetBodyState(kit).pose.X() < 7.95_m);
+  CHECK(std::abs(arena.GetBodyState(kit).pose.Rotation().Degrees().value()) > 1);
 }
 
+TEST_CASE("Unpowered ramp rollback and level braking", "[Rebuilt]") {
+  SimulationTestSession session;
+  SimArena arena;
+  arena.AddSurface(std::make_unique<RebuiltBumps>());
+  const auto b = arena.CreateOpponent({.pose = {11.65_m, 2.46_m, 0_deg}});
+  std::error_code ec;
+  DataLogWriter rollback{"RebuiltRollback.wpilog", ec};
+  REQUIRE_FALSE(ec);
+  StructArrayLogEntry<Pose3d> poses{rollback, "/Rebuilt/Bessie", 1};
+  for (int i = 0; i < 150; ++i) {
+    poses.Append(std::array{arena.Project(arena.GetBodyState(b).pose)}, 1 + i * 20000000LL);
+    ApplyDrive(arena, b, {}, false, false);
+    session.Step(arena);
+  }
+  rollback.Flush();
+  CHECK(arena.GetBodyState(b).pose.X() < 11.50_m);
+  arena.ResetBodyPose(b, {7_m, 2_m, 0_deg});
+  ApplyDrive(arena, b, {3_mps, 0_mps, 0_rad_per_s});
+  session.Step(arena);
+  CHECK(arena.GetBodyState(b).velocity.vx <= .081_mps);
+  arena.SetBodyVelocity(b, {2_mps, 0_mps, 0_rad_per_s});
+  for (int i = 0; i < 80; ++i) {
+    ApplyDrive(arena, b, {}, false, true);
+    session.Step(arena);
+  }
+  CHECK(std::abs(arena.GetBodyState(b).velocity.vx.value()) < .01);
+  const auto muzzle = GetMuzzle(arena, b);
+  CHECK(muzzle.Z() == .5_m);
+  arena.ResetBodyPose(b, {7_m, 2_m, 90_deg});
+  const auto turned = GetMuzzle(arena, b);
+  CHECK(std::abs(turned.X().value() - 7.14) < 1e-6);
+  CHECK(std::abs(turned.Y().value() - 1.86) < 1e-6);
+  arena.ResetBodyPose(b, {11.65_m, 2.46_m, 0_deg});
+  const auto base = arena.Project(arena.GetBodyState(b).pose);
+  const double pitch = base.Rotation().Y().value();
+  CHECK(std::abs(GetMuzzle(arena, b).Z().value() -
+                 (base.Z().value() + .14 * std::sin(pitch) + .50 * std::cos(pitch))) < 1e-6);
+}
 TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   SimulationTestSession session;
   SimArena arena;
@@ -179,7 +258,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     score{log, "/Rebuilt/HubEntries", 1}, shots{log, "/Rebuilt/BessieShots", 1};
   DoubleLogEntry height{log, "/Rebuilt/HeightM", 1}, pitch{log, "/Rebuilt/PitchDeg", 1};
   StringLogEntry events{log, "/Rebuilt/Event", 1}, version{log, "/Rebuilt/Scenario", 1};
-  version.Append("REBUILT 2026 v3 | 20 ms | 5 substeps", 1);
+  version.Append("REBUILT 2026 v4 | finite acceleration | 20 ms | 5 substeps", 1);
   IntegerLogEntry redEntries{log, "/Rebuilt/RedEntries", 1}, redExits{log, "/Rebuilt/RedExits", 1};
   // Each index is a hub. A scored ball spends 16 ticks inside that same hub.
   constexpr int TRANSIT_TICKS = 16;
@@ -193,7 +272,6 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     session.Step([&] {
       for (auto* rider : {&bessie, &north, &south})
         DriveCycle(arena, *rider, tick);
-      arena.Step();
     });
     const int64_t t = 1 + tick * 20000000LL;
     const auto pose = project(bessie);
@@ -247,6 +325,8 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     due = entries;
     if (tick % 30 == 0)
       log.Flush();
+    // Record release poses at the muzzle before advancing their first flight step.
+    arena.Step();
   }
   log.Flush();
   std::cout << "REBUILT crossings " << crossings << " launches " << bessie.launched << " "
