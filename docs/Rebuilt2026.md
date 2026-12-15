@@ -55,3 +55,5 @@ The director layout keeps Playback expanded in the left sidebar. Mode labels del
 The opening freeze moves the camera down onto midfield in front of the red bump. The later trajectory shot remains elevated. The intake close-up is a separate straight approach to 16 staged pieces. Stable piece identities prevent interpolation from switching between adjacent Fuel. The source screen recording was nominally 30 fps with some 66 ms frame gaps; 60 Hz pose output improves the data cadence but does not guarantee the viewer or capture tool sustains 60 fps.
 
 The director cut now runs about 61.8 seconds. Contact approach and post-impact motion run at 1x, with a one-second freeze before contact. Most motion uses normal speed. Slow motion is reserved for the opening volley, with short holds for feature inspection. The uninterrupted source recording remains 90 seconds.
+
+Ramp end plates are collision bodies, measured from GE-26100 in the installed Field3d_2026FRCFieldV2 asset. Approaches line up with the ramp before crossing. A regression check follows every robot through the full run and compares its conservative envelope, including the extended intake, with all four plates.

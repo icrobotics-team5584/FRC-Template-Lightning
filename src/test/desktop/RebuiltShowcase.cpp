@@ -131,10 +131,21 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
   if (!collecting && phase < 255 && std::abs(dy) > .62)
     dx = hub + sign * 1.75 - x;
   const double speed = collecting && std::abs(x - LENGTH / 2) < 1.9 ? 1.15 : 3.25;
-  const double gain = std::min(3.5, speed / std::max(.01, std::hypot(dx, dy)));
-  const auto heading =
-    phase >= 275 ? std::atan2(MID - y, hub - x)
-                 : (phase >= 54 && collecting ? std::atan2(dy, dx) : std::atan2(dy, sign * 1.5));
+  double gain = std::min(3.5, speed / std::max(.01, std::hypot(dx, dy)));
+  auto heading = phase >= 275
+                   ? std::atan2(MID - y, hub - x)
+                   : (phase >= 54 && collecting ? std::atan2(dy, dx) : std::atan2(dy, sign * 1.5));
+  // Cross the ramp along its length. Its end plates are solid obstacles.
+  const double travel = dx >= 0 ? 1. : -1.;
+  const bool approaching = (x < hub && dx > 0) || (x > hub && dx < 0);
+  if ((approaching && std::abs(x - hub) < 2.) || std::abs(x - hub) < 1.3) {
+    dy = rider.lane - y;
+    heading = travel > 0 ? 0 : std::numbers::pi;
+    const double angle = (Rotation2d{heading * 1_rad} - pose.Rotation()).Radians().value();
+    if (std::abs(x - hub) > 1.3 && (std::abs(dy) > .10 || std::abs(angle) > .15))
+      dx = 0;
+    gain = std::min(3.5, speed / std::max(.01, std::hypot(dx, dy)));
+  }
   const auto turn = (Rotation2d{heading * 1_rad} - pose.Rotation()).Radians().value();
   ApplyDrive(arena, rider.body,
     {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(turn * 5., -3.5, 3.5) * 1_rad_per_s});
@@ -301,6 +312,13 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
                        .layer = CollisionLayer::STATIC_ELEMENT,
                        .height = 1.3_m},
       {hub * 1_m, MID * 1_m, 0_deg});
+    // Mesh GE-26100 extends to the trench mount beyond the 1.854 m plastic surface.
+    for (double side : {-1., 1.}) {
+      arena.CreateBody({.footprint = BoxFootprint{1.128_m, .30_m},
+                         .layer = CollisionLayer::STATIC_ELEMENT,
+                         .height = .1654_m},
+        {hub * 1_m, (MID + side * 2.60) * 1_m, 0_deg});
+    }
     arena.AddTarget({"Fuel", {hub * 1_m, MID * 1_m, 72_in, Rotation3d{}}, Disposition::Remove,
       BoxFootprint{1_m, 1_m}});
     for (double y : {2.46, 5.61}) {
@@ -312,6 +330,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
         std::abs(arena.Project({(hub - .3) * 1_m, y * 1_m, 0_deg}).Rotation().Y().value()) < .30);
     }
   }
+  CHECK_THROWS(arena.CreateOpponent({.pose = {RED * 1_m, (MID - 2.60) * 1_m, 0_deg}}));
   const auto makeRobot = [&](Pose2d pose) {
     return arena.CreateOpponent({.footprint = {.87_m, .87_m}, .pose = pose});
   };
@@ -339,7 +358,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     score{log, "/Rebuilt/HubEntries", 1}, shots{log, "/Rebuilt/BessieShots", 1};
   DoubleLogEntry height{log, "/Rebuilt/HeightM", 1}, pitch{log, "/Rebuilt/PitchDeg", 1};
   StringLogEntry events{log, "/Rebuilt/Event", 1}, version{log, "/Rebuilt/Scenario", 1};
-  version.Append("REBUILT 2026 v5 | finite acceleration | 20 ms | 5 substeps", 1);
+  version.Append("REBUILT 2026 v6 | finite acceleration | 20 ms | 5 substeps", 1);
   IntegerLogEntry redEntries{log, "/Rebuilt/RedEntries", 1}, redExits{log, "/Rebuilt/RedExits", 1};
   // Each index is a hub. A scored ball spends 16 ticks inside that same hub.
   constexpr int TRANSIT_TICKS = 16;
@@ -347,6 +366,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   std::array<int, 2> exits{};
   size_t next = 0;
   int returned = 0, crossings = 0;
+  double minimumPlateSeparation = 1e9;
   bool raised = false;
   auto project = [&](const Rider& r) { return arena.Project(arena.GetBodyState(r.body).pose); };
   for (int tick = 0; tick < 4500; ++tick) {
@@ -414,6 +434,27 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
       log.Flush();
     // Record release poses at the muzzle before advancing their first flight step.
     arena.Step();
+    for (const auto* rider : {&bessie, &north, &south}) {
+      const auto body = arena.GetBodyState(rider->body).pose;
+      const double c = body.Rotation().Cos(), s = body.Rotation().Sin();
+      for (double hub : {BLUE, RED})
+        for (double side : {-1., 1.}) {
+          double separation = -1e9;
+          // Separating axes include both robot axes and both plate axes.
+          for (const auto axis :
+            std::array<std::array<double, 2>, 4>{{{1, 0}, {0, 1}, {c, s}, {-s, c}}}) {
+            const double x = axis[0], y = axis[1];
+            const double distance =
+              std::abs((body.X().value() + .1025 * c - hub) * x +
+                       (body.Y().value() + .1025 * s - MID - side * 2.60) * y);
+            const double radius = .5375 * std::abs(c * x + s * y) +
+                                  .435 * std::abs(-s * x + c * y) + .564 * std::abs(x) +
+                                  .15 * std::abs(y);
+            separation = std::max(separation, distance - radius);
+          }
+          minimumPlateSeparation = std::min(minimumPlateSeparation, separation);
+        }
+    }
   }
   log.Flush();
   std::cout << "REBUILT crossings " << crossings << " launches " << bessie.launched << " "
@@ -425,6 +466,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   CHECK(arena.GetScore() >= 80);
   CHECK(arena.GetPieces().size() == STARTING_FUEL + returned);
   CHECK(exits[1] > 0);
+  CHECK(minimumPlateSeparation > -.015);
 }
 }  // namespace
 }  // namespace simulation
