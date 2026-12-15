@@ -16,7 +16,7 @@ using namespace wpi::log;
 // Hub centres from deploy/2026-rebuilt.json. FIRST 2026 manual sections 5.4 and 5.5.
 constexpr double LENGTH = 16.541, MID = 4.0345, BLUE = 4.626, RED = LENGTH - BLUE;
 
-constexpr int STARTING_FUEL = 408;
+constexpr int MIDFIELD_FUEL = 408, DEPOT_FUEL = 24, STARTING_FUEL = MIDFIELD_FUEL + 2 * DEPOT_FUEL;
 constexpr size_t CAPACITY = 24;
 
 class RebuiltBumps final : public SurfaceZone {
@@ -96,6 +96,65 @@ struct Rider {
   int launched = 0;
 };
 
+void LaunchAtHub(SimArena& arena, Rider& rider) {
+  const auto origin = GetMuzzle(arena, rider.body);
+  const double flight = 1.12;
+  const double error = .045 * std::sin(rider.launched * 2.17 + rider.offset);
+  const double hub = rider.red ? RED : BLUE;
+  if (arena.Launch(rider.body, "Fuel", origin,
+        {(hub - origin.X().value() + error) / flight * 1_mps,
+          (MID - origin.Y().value() + error * .6) / flight * 1_mps,
+          ((1.8288 - origin.Z().value()) / flight + 9.80665 * flight / 2) * 1_mps}))
+    ++rider.launched;
+}
+
+// Empty the hopper, collect the wall-side depot, then retreat and score it.
+void DriveDepotCycle(SimArena& arena, Rider& rider, int phase) {
+  const auto pose = arena.GetBodyState(rider.body).pose;
+  const double x = pose.X().value(), y = pose.Y().value();
+  double depotY = rider.red ? 2.1041 : 5.9649;
+  const bool approaching = phase >= 150 && phase < 550;
+  double targetX = phase < 150 ? 2.1 : phase < 300 ? 1.7 : phase < 550 ? .82 : 2.1;
+  if (phase >= 300 && phase < 550) {
+    double closest = 0, sumY = 0;
+    int count = 0;
+    const int first = MIDFIELD_FUEL + (rider.red ? DEPOT_FUEL : 0);
+    for (int i = first; i < first + DEPOT_FUEL; ++i) {
+      const auto& piece = arena.GetPieces()[i];
+      if (piece.state != PieceState::Grounded)
+        continue;
+      const double depth = rider.red ? LENGTH - piece.pose.X().value() : piece.pose.X().value();
+      closest = std::max(closest, depth);
+      sumY += piece.pose.Y().value();
+      ++count;
+    }
+    if (count) {
+      targetX = std::max(.74, closest + .66);
+      depotY = sumY / count;
+    }
+  }
+  double dx = (rider.red ? LENGTH - targetX : targetX) - x;
+  const double hub = rider.red ? RED : BLUE;
+  const bool onRamp = std::abs(x - hub) < 1.4;
+  const double dy = (onRamp ? rider.lane : depotY) - y;
+  const double heading = onRamp        ? (rider.red ? std::numbers::pi : 0)
+                         : approaching ? (rider.red ? 0 : std::numbers::pi)
+                                       : std::atan2(MID - y, (rider.red ? RED : BLUE) - x);
+  const double turn = (Rotation2d{heading * 1_rad} - pose.Rotation()).Radians().value();
+  const double speed = phase < 150 ? 1.8 : phase < 300 ? 1.1 : phase < 550 ? .65 : .5;
+  const double gain = std::min(3., speed / std::max(.01, std::hypot(dx, dy)));
+  if (phase >= 650 || (approaching && std::abs(turn) > .08))
+    dx = 0;
+  ApplyDrive(arena, rider.body,
+    {dx * gain * 1_mps, (phase < 650 ? dy * gain : 0) * 1_mps,
+      std::clamp(turn * 5., -2.5, 2.5) * 1_rad_per_s});
+  if (phase >= 300 && phase < 550)
+    arena.Collect(
+      rider.body, {{.68_m, 0_m, 0_deg}, {.12_m, .98_m}, {{"Fuel", CAPACITY}}, CAPACITY, 4, 1});
+  if ((phase < 150 || (phase >= 600 && phase < 800)) && phase % 6 == 0)
+    LaunchAtHub(arena, rider);
+}
+
 // Each robot crosses its own bump, sweeps midfield, reverses and fires on the move.
 void DriveCycle(SimArena& arena, Rider& rider, int tick) {
   const int phase = (tick + rider.offset) % 450;
@@ -140,7 +199,9 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
   const bool approaching = (x < hub && dx > 0) || (x > hub && dx < 0);
   if ((approaching && std::abs(x - hub) < 2.) || std::abs(x - hub) < 1.3) {
     dy = rider.lane - y;
-    heading = travel > 0 ? 0 : std::numbers::pi;
+    // Reverse across the bump before turning, so the intake cannot swing into an end plate.
+    const double facing = std::abs(x - hub) < 1.3 ? pose.Rotation().Cos() : travel;
+    heading = facing > 0 ? 0 : std::numbers::pi;
     const double angle = (Rotation2d{heading * 1_rad} - pose.Rotation()).Radians().value();
     if (std::abs(x - hub) > 1.3 && (std::abs(dy) > .10 || std::abs(angle) > .15))
       dx = 0;
@@ -153,15 +214,7 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
     arena.Collect(
       rider.body, {{.68_m, 0_m, 0_deg}, {.12_m, .98_m}, {{"Fuel", CAPACITY}}, CAPACITY, 4, 1});
   if (phase >= 295 && phase % 6 == 0 && sign * (hub - x) > 1.15) {
-    // Hit the opening on the descending side of a 0.92 s arc.
-    const auto origin = GetMuzzle(arena, rider.body);
-    const double flight = 1.12;
-    const double error = .045 * std::sin(rider.launched * 2.17 + rider.offset);
-    if (arena.Launch(rider.body, "Fuel", origin,
-          {(hub - origin.X().value() + error) / flight * 1_mps,
-            (MID - origin.Y().value() + error * .6) / flight * 1_mps,
-            ((1.8288 - origin.Z().value()) / flight + 9.80665 * flight / 2) * 1_mps}))
-      ++rider.launched;
+    LaunchAtHub(arena, rider);
   }
 }
 
@@ -348,6 +401,15 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
       }
     }
   }
+  // GE-26600 bounds in the installed field mesh; manual 6.3.4 stages 24 per depot.
+  for (bool red : {false, true})
+    for (int i = 0; i < 4; ++i)
+      for (int j = 0; j < 6; ++j) {
+        const double x = .14 + .154 * i, y = 5.9649 + (j - 2.5) * .152;
+        arena.SpawnPiece(
+          fuel, {(red ? LENGTH - x : x) * 1_m, (red ? 2 * MID - y : y) * 1_m, 0_deg});
+      }
+  REQUIRE(arena.GetPieces().size() == STARTING_FUEL);
   std::error_code ec;
   DataLogWriter log{"Rebuilt2026.wpilog", ec};
   REQUIRE_FALSE(ec);
@@ -358,7 +420,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     score{log, "/Rebuilt/HubEntries", 1}, shots{log, "/Rebuilt/BessieShots", 1};
   DoubleLogEntry height{log, "/Rebuilt/HeightM", 1}, pitch{log, "/Rebuilt/PitchDeg", 1};
   StringLogEntry events{log, "/Rebuilt/Event", 1}, version{log, "/Rebuilt/Scenario", 1};
-  version.Append("REBUILT 2026 v7 | finite acceleration | 20 ms | 5 substeps", 1);
+  version.Append("REBUILT 2026 v8 | depots | 20 ms | 5 substeps", 1);
   IntegerLogEntry redEntries{log, "/Rebuilt/RedEntries", 1}, redExits{log, "/Rebuilt/RedExits", 1};
   // Each index is a hub. A scored ball spends 16 ticks inside that same hub.
   constexpr int TRANSIT_TICKS = 16;
@@ -369,14 +431,22 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   double minimumPlateSeparation = 1e9;
   bool raised = false;
   auto project = [&](const Rider& r) { return arena.Project(arena.GetBodyState(r.body).pose); };
-  for (int tick = 0; tick < 4700; ++tick) {
+  for (int tick = 0; tick < 5850; ++tick) {
     session.Step([&] {
       for (auto* rider : {&bessie, &north, &south})
         if (tick < 4500)
           DriveCycle(arena, *rider, tick);
+        else if (rider == &bessie && tick < 5300)
+          DriveDepotCycle(arena, *rider, tick - 4500);
+        else if (rider == &north && tick >= 4750 && tick < 5550)
+          DriveDepotCycle(arena, *rider, tick - 4750);
         else
           ApplyDrive(arena, rider->body, {});
     });
+    if (tick == 5049)
+      CHECK(arena.CountHeld(bessie.body) == CAPACITY);
+    if (tick == 5299)
+      CHECK(arena.CountHeld(north.body) == CAPACITY);
     const int64_t t = 1 + tick * 20000000LL;
     const auto pose = project(bessie);
     if (!raised && pose.Z() > .07_m)
@@ -469,6 +539,11 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   CHECK(arena.GetScore() >= 80);
   CHECK(arena.GetPieces().size() == STARTING_FUEL + returned);
   CHECK(exits[1] > 0);
+  for (int first : {MIDFIELD_FUEL, MIDFIELD_FUEL + DEPOT_FUEL}) {
+    const auto depot = arena.GetPieces().subspan(first, DEPOT_FUEL);
+    CHECK(std::count_if(depot.begin(), depot.end(),
+            [](const auto& p) { return p.state != PieceState::Grounded; }) >= 20);
+  }
   CHECK(std::none_of(arena.GetPieces().begin(), arena.GetPieces().end(),
     [](const auto& p) { return p.state == PieceState::Airborne; }));
   CHECK(minimumPlateSeparation > -.015);
