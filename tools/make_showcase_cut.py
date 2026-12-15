@@ -63,8 +63,11 @@ depot_end=5*math.ceil((depot_empty+60)/5)
 red_take_seconds=(depot_end-depot_start)*.02
 red_pullback=(depot_full-depot_start)*.02
 assert int.from_bytes(first['BessieShots'][depot_end*20000],'little')-int.from_bytes(first['BessieShots'][depot_full*20000],'little')==24
+kit_start=4750
+kit_ready=next(t//20000 for t,v in first['NorthInventory'].items() if t>=kit_start*20000 and int.from_bytes(v,'little')==6)
+kit_end=5*math.ceil((kit_ready+50)/5)
 last_air=max(t//20000 for t,v in first['Fuel'].items() if any(p[2]>.076 for p in struct.iter_unpack('<7d',v)))
-final_end=5*math.ceil((last_air+26)/5)
+final_end=max(kit_end+150,5*math.ceil((last_air+26)/5))
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
  ('01 Volley','Arc',first,[(2,300,353),(2,353,353),(1.3,353,418)],'Bessie  •  Team 5584'),
@@ -76,8 +79,8 @@ cuts=[
  ('07 Traffic','Overhead',first,[(10,1500,2000)],'Loose Fuel returns to midfield.'),
  ('08 Blue hub','Blue hub',first,[(13,2500,3150)],'Blue KitBots keep the cycle moving.'),
  ('09 Red depot','Red depot',first,[(red_take_seconds,depot_start,depot_end)],'Bessie: collect, retreat, shoot.'),
- ('10 Blue depot','Blue depot',first,[(6,4750,5050)],'24 more Fuel on the blue side.'),
- ('11 Finale','Wide',first,[((final_end-5050)*.02,5050,final_end)],'Thanks to Team 4414 for the OpenAI credits.')
+ ('10 Blue depot','Blue depot',first,[((kit_end-kit_start)*.02,kit_start,kit_end)],'KitBot collects a partial load; the remaining Fuel stays.'),
+ ('11 Finale','Wide',first,[((final_end-kit_end)*.02,kit_end,final_end)],'Thanks to Team 4414 for the OpenAI credits.')
 ]
 cameras={
  'Wide':([.06,11.27,7.63],[0,.5,0]),
@@ -260,7 +263,7 @@ guide=['# REBUILT 2026 | Team 5584','',
 'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1× playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled showcase.','',
 'The KitBot contact test is separate from the three-robot run. Both actors brake after impact. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the dense intake pass continuously. Inventory rises from 0 to 48.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Collect the depot, then widen to show Bessie emptying her 24-piece hopper into the red hub.','Switch ends and follow the blue depot pickup.','Keep time running while the last shots land. Fade audio across the last three seconds.']
+notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the dense intake pass continuously. Inventory rises from 0 to 48.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Collect the depot, then widen to show Bessie emptying her 24-piece hopper into the red hub.','KitBot creeps through a narrow lane and picks up one Fuel at a time. It leaves with six held and at least 18 original depot Fuel remaining.','Keep time running while the last shots land. Fade audio across the last three seconds.']
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut

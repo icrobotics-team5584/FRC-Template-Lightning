@@ -18,6 +18,7 @@ constexpr double LENGTH = 16.541, MID = 4.0345, BLUE = 4.626, RED = LENGTH - BLU
 
 constexpr int MIDFIELD_FUEL = 408, DEPOT_FUEL = 24, STARTING_FUEL = MIDFIELD_FUEL + 2 * DEPOT_FUEL;
 constexpr size_t CAPACITY = 24;
+constexpr size_t KITBOT_CAPACITY = 12, KITBOT_DEPOT_LOAD = 6;
 
 class RebuiltBumps final : public SurfaceZone {
  public:
@@ -94,10 +95,16 @@ struct Rider {
   double lane;
   int offset;
   int launched = 0;
-  int depotFullPhase = -1;
+  int depotReadyPhase = -1;
   int depotFirstShotPhase = -1;
   int depotLaunchStart = 0;
 };
+
+Intake MakeIntake(const Rider& rider) {
+  if (rider.red)
+    return {{.68_m, 0_m, 0_deg}, {.12_m, .98_m}, {{"Fuel", CAPACITY}}, CAPACITY, 4, 1};
+  return {{.56_m, 0_m, 0_deg}, {.16_m, .50_m}, {{"Fuel", KITBOT_CAPACITY}}, KITBOT_CAPACITY, 1, 12};
+}
 
 void LaunchAtHub(SimArena& arena, Rider& rider) {
   const auto origin = GetMuzzle(arena, rider.body);
@@ -111,22 +118,27 @@ void LaunchAtHub(SimArena& arena, Rider& rider) {
     ++rider.launched;
 }
 
-// Turn while approaching, then leave and shoot as soon as the hopper fills.
+// Turn while approaching, then leave once the planned load is collected.
 void DriveDepotCycle(SimArena& arena, Rider& rider, int phase) {
   const auto pose = arena.GetBodyState(rider.body).pose;
   const double x = pose.X().value(), y = pose.Y().value();
   double depotY = rider.red ? 2.1041 : 5.9649;
+  const size_t pickupLimit = rider.red ? CAPACITY : KITBOT_DEPOT_LOAD;
+  auto intake = MakeIntake(rider);
+  intake.capacity = pickupLimit;
+  intake.limits["Fuel"] = pickupLimit;
+  if (!rider.red)
+    depotY -= .228;
   const double intakeHeading = rider.red ? 0 : std::numbers::pi;
   const double intakeTurn = (Rotation2d{intakeHeading * 1_rad} - pose.Rotation()).Radians().value();
-  if (rider.depotFullPhase < 0 && std::abs(intakeTurn) < .12) {
-    arena.Collect(
-      rider.body, {{.68_m, 0_m, 0_deg}, {.12_m, .98_m}, {{"Fuel", CAPACITY}}, CAPACITY, 4, 1});
-    if (arena.CountHeld(rider.body) == CAPACITY) {
-      rider.depotFullPhase = phase;
+  if (rider.depotReadyPhase < 0 && std::abs(intakeTurn) < .12) {
+    arena.Collect(rider.body, intake);
+    if (arena.CountHeld(rider.body) == pickupLimit) {
+      rider.depotReadyPhase = phase;
       rider.depotLaunchStart = rider.launched;
     }
   }
-  const bool approaching = rider.depotFullPhase < 0;
+  const bool approaching = rider.depotReadyPhase < 0;
   double targetX = 2.1;
   if (approaching) {
     double closest = 0, sumY = 0;
@@ -136,14 +148,17 @@ void DriveDepotCycle(SimArena& arena, Rider& rider, int phase) {
       const auto& piece = arena.GetPieces()[i];
       if (piece.state != PieceState::Grounded)
         continue;
+      if (!rider.red && std::abs(piece.pose.Y().value() - depotY) > intake.region.width.value() / 2)
+        continue;
       const double depth = rider.red ? LENGTH - piece.pose.X().value() : piece.pose.X().value();
       closest = std::max(closest, depth);
       sumY += piece.pose.Y().value();
       ++count;
     }
     if (count) {
-      targetX = std::max(.74, closest + .66);
-      depotY = sumY / count;
+      targetX = std::max(.74, closest + intake.centre.X().value() - .02);
+      if (rider.red)
+        depotY = sumY / count;
     }
   }
   double dx = (rider.red ? LENGTH - targetX : targetX) - x;
@@ -157,7 +172,8 @@ void DriveDepotCycle(SimArena& arena, Rider& rider, int phase) {
   const double speed = !approaching                         ? .95
                        : std::abs(turn) > .15               ? .7
                        : (rider.red ? LENGTH - x : x) > 1.8 ? 1.8
-                                                            : .65;
+                       : rider.red                          ? .65
+                                                            : .18;
   const double gain = std::min(3., speed / std::max(.01, std::hypot(dx, dy)));
   ApplyDrive(arena, rider.body,
     {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(turn * 5., -2.5, 2.5) * 1_rad_per_s});
@@ -177,7 +193,8 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
   const double hub = rider.red ? RED : BLUE;
   const auto pose = arena.GetBodyState(rider.body).pose;
   const double x = pose.X().value(), y = pose.Y().value();
-  const bool collecting = phase < 165 && arena.CountHeld(rider.body) < CAPACITY;
+  const auto intake = MakeIntake(rider);
+  const bool collecting = phase < 165 && arena.CountHeld(rider.body) < intake.capacity;
   const double target = collecting ? 9.15 : phase < 330 ? 2.1 : 3.1;
   const double sweep = phase < 290 ? 0 : .75 * std::sin((phase - 290) * .028);
   double dx = (rider.red ? LENGTH - target : target) - x;
@@ -204,7 +221,8 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
   // Line up with the ramp before starting back across the hub line.
   if (!collecting && phase < 255 && std::abs(dy) > .62)
     dx = hub + sign * 1.75 - x;
-  const double speed = collecting && std::abs(x - LENGTH / 2) < 1.9 ? 1.15 : 3.25;
+  const double speed =
+    collecting && std::abs(x - LENGTH / 2) < 1.9 ? (rider.red ? 1.15 : .35) : 3.25;
   double gain = std::min(3.5, speed / std::max(.01, std::hypot(dx, dy)));
   auto heading = phase >= 275
                    ? std::atan2(MID - y, hub - x)
@@ -220,14 +238,14 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
     const double angle = (Rotation2d{heading * 1_rad} - pose.Rotation()).Radians().value();
     if (std::abs(x - hub) > 1.3 && (std::abs(dy) > .10 || std::abs(angle) > .15))
       dx = 0;
-    gain = std::min(3.5, speed / std::max(.01, std::hypot(dx, dy)));
+    gain =
+      std::min(3.5, (rider.red ? std::min(speed, 1.7) : speed) / std::max(.01, std::hypot(dx, dy)));
   }
   const auto turn = (Rotation2d{heading * 1_rad} - pose.Rotation()).Radians().value();
   ApplyDrive(arena, rider.body,
     {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(turn * 5., -3.5, 3.5) * 1_rad_per_s});
   if (collecting)
-    arena.Collect(
-      rider.body, {{.68_m, 0_m, 0_deg}, {.12_m, .98_m}, {{"Fuel", CAPACITY}}, CAPACITY, 4, 1});
+    arena.Collect(rider.body, intake);
   if (phase >= 295 && phase % 6 == 0 && sign * (hub - x) > 1.15) {
     LaunchAtHub(arena, rider);
   }
@@ -435,8 +453,10 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     score{log, "/Rebuilt/HubEntries", 1}, shots{log, "/Rebuilt/BessieShots", 1};
   DoubleLogEntry height{log, "/Rebuilt/HeightM", 1}, pitch{log, "/Rebuilt/PitchDeg", 1};
   StringLogEntry events{log, "/Rebuilt/Event", 1}, version{log, "/Rebuilt/Scenario", 1};
-  version.Append("REBUILT 2026 v9 | continuous depot cycles | 20 ms | 5 substeps", 1);
+  version.Append("REBUILT 2026 v10 | distinct KitBot intake | 20 ms | 5 substeps", 1);
   IntegerLogEntry redEntries{log, "/Rebuilt/RedEntries", 1}, redExits{log, "/Rebuilt/RedExits", 1};
+  IntegerLogEntry northInventory{log, "/Rebuilt/NorthInventory", 1},
+    northShots{log, "/Rebuilt/NorthShots", 1};
   // Each index is a hub. A scored ball spends 16 ticks inside that same hub.
   constexpr int TRANSIT_TICKS = 16;
   std::array<std::array<int, 2>, TRANSIT_TICKS> history{};
@@ -445,6 +465,8 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   int returned = 0, crossings = 0;
   double minimumPlateSeparation = 1e9;
   bool raised = false;
+  size_t previousNorthHeld = 0;
+  int lastNorthCapture = -12;
   auto project = [&](const Rider& r) { return arena.Project(arena.GetBodyState(r.body).pose); };
   for (int tick = 0; tick < 5850; ++tick) {
     session.Step([&] {
@@ -458,9 +480,18 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
         else
           ApplyDrive(arena, rider->body, {});
     });
+    const auto northHeld = arena.CountHeld(north.body);
+    CHECK(northHeld <= KITBOT_CAPACITY);
+    CHECK(arena.CountHeld(south.body) <= KITBOT_CAPACITY);
+    if (northHeld > previousNorthHeld) {
+      CHECK(northHeld - previousNorthHeld == 1);
+      CHECK(tick - lastNorthCapture >= 12);
+      lastNorthCapture = tick;
+    }
+    previousNorthHeld = northHeld;
     for (const auto* rider : {&bessie, &north}) {
       const int start = rider->red ? 4500 : 4750;
-      if (rider->depotFullPhase >= 0 && tick - start == rider->depotFullPhase + 25)
+      if (rider->depotReadyPhase >= 0 && tick - start == rider->depotReadyPhase + 25)
         CHECK(arena.GetBodyState(rider->body).velocity.vx.value() * (rider->red ? -1 : 1) > .1);
     }
     const int64_t t = 1 + tick * 20000000LL;
@@ -475,6 +506,8 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     shots.Append(bessie.launched, t);
     score.Append(arena.GetScore(), t);
     inventory.Append(arena.CountHeld(bessie.body), t);
+    northInventory.Append(northHeld, t);
+    northShots.Append(north.launched, t);
     while (next < arena.GetEvents().size()) {
       const auto& event = arena.GetEvents()[next++];
       events.Append(std::to_string(event.sequence) + " " + event.name, t);
@@ -556,15 +589,20 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   CHECK(arena.GetPieces().size() == STARTING_FUEL + returned);
   CHECK(exits[1] > 0);
   for (const auto* rider : {&bessie, &north}) {
-    CHECK(rider->depotFullPhase >= 0);
-    CHECK(rider->depotFirstShotPhase > rider->depotFullPhase);
-    CHECK(rider->depotFirstShotPhase - rider->depotFullPhase <= 80);
-    CHECK(rider->launched - rider->depotLaunchStart == 24);
+    CHECK(rider->depotReadyPhase >= 0);
+    CHECK(rider->depotFirstShotPhase > rider->depotReadyPhase);
+    CHECK(rider->depotFirstShotPhase - rider->depotReadyPhase <= 80);
+    CHECK(rider->launched - rider->depotLaunchStart == (rider->red ? CAPACITY : KITBOT_DEPOT_LOAD));
   }
   for (int first : {MIDFIELD_FUEL, MIDFIELD_FUEL + DEPOT_FUEL}) {
     const auto depot = arena.GetPieces().subspan(first, DEPOT_FUEL);
-    CHECK(std::count_if(depot.begin(), depot.end(),
-            [](const auto& p) { return p.state != PieceState::Grounded; }) >= 20);
+    const auto collected = std::count_if(
+      depot.begin(), depot.end(), [](const auto& p) { return p.state != PieceState::Grounded; });
+    if (first == MIDFIELD_FUEL) {
+      CHECK(collected > 0);
+      CHECK(collected <= KITBOT_DEPOT_LOAD);
+    } else
+      CHECK(collected >= 20);
   }
   CHECK(std::none_of(arena.GetPieces().begin(), arena.GetPieces().end(),
     [](const auto& p) { return p.state == PieceState::Airborne; }));
