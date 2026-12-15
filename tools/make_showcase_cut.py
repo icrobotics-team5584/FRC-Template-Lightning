@@ -128,10 +128,10 @@ def camera_pose(angle, u):
         if seconds<8:
             u=seconds/8
         else:
-            start,end=(14.9,.55,1.05),(15.8,-.2,3.4)
+            start,end=(14.9,.55,1.05),(16.2,-2.,4.5)
             u=min(1,seconds-8)
             ease=u*u*(3-2*u)
-            focus=tuple(a+(b-a)*ease for a,b in zip((15.95,2.1041,.2),(13.4,3.05,1.2)))
+            focus=tuple(a+(b-a)*ease for a,b in zip((15.95,2.1041,.2),(13.3,3.,.6)))
     u = u*u*(3-2*u)
     eye = [a+(b-a)*u for a,b in zip(start,end)]
     x,y,z = [a-b for a,b in zip(focus,eye)]
