@@ -66,8 +66,17 @@ assert int.from_bytes(first['BessieShots'][depot_end*20000],'little')-int.from_b
 kit_start=4750
 kit_ready=next(t//20000 for t,v in first['NorthInventory'].items() if t>=kit_start*20000 and int.from_bytes(v,'little')==6)
 kit_end=5*math.ceil((kit_ready+50)/5)
-last_air=max(t//20000 for t,v in first['Fuel'].items() if any(p[2]>.076 for p in struct.iter_unpack('<7d',v)))
-final_end=max(kit_end+150,5*math.ceil((last_air+26)/5))
+# Landing is not the end of motion: hub returns continue rolling on the carpet.
+last_motion=kit_end
+previous=None
+for t,raw in first['Fuel'].items():
+    if t<kit_end*20000:continue
+    ids=[value[0] for value in struct.iter_unpack('<q',first['FuelIds'][t])]
+    poses=dict(zip(ids,struct.iter_unpack('<7d',raw)))
+    if previous is not None and poses!=previous:last_motion=t//20000
+    previous=poses
+final_end=max(kit_end+150,5*math.ceil((last_motion+151)/5))
+assert final_end*20000<=max(first['Fuel']), 'Source recording needs more time for Fuel to settle.'
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
  ('01 Volley','Arc',first,[(2,300,353),(2,353,353),(1.3,353,418)],'Bessie  •  Team 5584'),
@@ -263,7 +272,7 @@ guide=['# REBUILT 2026 | Team 5584','',
 'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1× playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled showcase.','',
 'The KitBot contact test is separate from the three-robot run. Both actors brake after impact. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the dense intake pass continuously. Inventory rises from 0 to 48.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Collect the depot, then widen to show Bessie emptying her 24-piece hopper into the red hub.','KitBot creeps through a narrow lane and picks up one Fuel at a time. It leaves with six held and at least 18 original depot Fuel remaining.','Keep time running while the last shots land. Fade audio across the last three seconds.']
+notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the dense intake pass continuously. Inventory rises from 0 to 48.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Collect the depot, then widen to show Bessie emptying her 24-piece hopper into the red hub.','KitBot creeps through a narrow lane and picks up one Fuel at a time. It leaves with six held and at least 18 original depot Fuel remaining.','Let ground Fuel stop rolling, leave three quiet seconds, then fade out.']
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut
