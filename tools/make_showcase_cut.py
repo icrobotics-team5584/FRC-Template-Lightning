@@ -56,9 +56,15 @@ def approach_gap(frame):
 before_contact=max(i for i in range(impact) if approach_gap(i)>=clearance)
 print('Impact',impact,'freeze',before_contact,'gap',approach_gap(before_contact))
 assert int.from_bytes(intake['Inventory'][199*20000],'little')==48
-assert int.from_bytes(first['Inventory'][101000000],'little')==24
-assert int.from_bytes(first['Inventory'][106000000],'little')==0
-assert int.from_bytes(first['BessieShots'][106000000],'little')-int.from_bytes(first['BessieShots'][101000000],'little')==24
+depot_start=4500
+depot_full=next(t//20000 for t,v in first['Inventory'].items() if t>=depot_start*20000 and int.from_bytes(v,'little')==24)
+depot_empty=next(t//20000 for t,v in first['Inventory'].items() if t>depot_full*20000 and int.from_bytes(v,'little')==0)
+depot_end=5*math.ceil((depot_empty+60)/5)
+red_take_seconds=(depot_end-depot_start)*.02
+red_pullback=(depot_full-depot_start)*.02
+assert int.from_bytes(first['BessieShots'][depot_end*20000],'little')-int.from_bytes(first['BessieShots'][depot_full*20000],'little')==24
+last_air=max(t//20000 for t,v in first['Fuel'].items() if any(p[2]>.076 for p in struct.iter_unpack('<7d',v)))
+final_end=5*math.ceil((last_air+26)/5)
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
  ('01 Volley','Arc',first,[(2,300,353),(2,353,353),(1.3,353,418)],'Bessie  •  Team 5584'),
@@ -69,9 +75,9 @@ cuts=[
  ('06 Flight','Hub',first,[(1,300,350),(2,350,350),(3,350,500)],'Follow the arc into the red hub.'),
  ('07 Traffic','Overhead',first,[(10,1500,2000)],'Loose Fuel returns to midfield.'),
  ('08 Blue hub','Blue hub',first,[(13,2500,3150)],'Blue KitBots keep the cycle moving.'),
- ('09 Red depot','Red depot',first,[(13,4650,5300)],'Bessie: collect, retreat, shoot.'),
- ('10 Blue depot','Blue depot',first,[(8,5050,5450)],'24 more Fuel on the blue side.'),
- ('11 Finale','Wide',first,[(8,5450,5850)],'Thanks to Team 4414 for the OpenAI credits.')
+ ('09 Red depot','Red depot',first,[(red_take_seconds,depot_start,depot_end)],'Bessie: collect, retreat, shoot.'),
+ ('10 Blue depot','Blue depot',first,[(6,4750,5050)],'24 more Fuel on the blue side.'),
+ ('11 Finale','Wide',first,[((final_end-5050)*.02,5050,final_end)],'Thanks to Team 4414 for the OpenAI credits.')
 ]
 cameras={
  'Wide':([.06,11.27,7.63],[0,.5,0]),
@@ -124,12 +130,12 @@ def camera_pose(angle, u):
         # Move around the frozen volley between 50 and 53 seconds.
         u = min(1, max(0, (6*u-1)/2))
     if angle == 'Red depot':
-        seconds=13*u
-        if seconds<8:
-            u=seconds/8
+        seconds=red_take_seconds*u
+        if seconds<red_pullback:
+            u=seconds/red_pullback
         else:
             start,end=(14.9,.55,1.05),(16.2,-2.,4.5)
-            u=min(1,seconds-8)
+            u=min(1,seconds-red_pullback)
             ease=u*u*(3-2*u)
             focus=tuple(a+(b-a)*ease for a,b in zip((15.95,2.1041,.2),(13.3,3.,.6)))
     u = u*u*(3-2*u)
