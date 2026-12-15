@@ -56,6 +56,9 @@ def approach_gap(frame):
 before_contact=max(i for i in range(impact) if approach_gap(i)>=clearance)
 print('Impact',impact,'freeze',before_contact,'gap',approach_gap(before_contact))
 assert int.from_bytes(intake['Inventory'][199*20000],'little')==48
+assert int.from_bytes(first['Inventory'][101000000],'little')==24
+assert int.from_bytes(first['Inventory'][106000000],'little')==0
+assert int.from_bytes(first['BessieShots'][106000000],'little')-int.from_bytes(first['BessieShots'][101000000],'little')==24
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
  ('01 Volley','Arc',first,[(2,300,353),(2,353,353),(1.3,353,418)],'Bessie  •  Team 5584'),
@@ -66,7 +69,7 @@ cuts=[
  ('06 Flight','Hub',first,[(1,300,350),(2,350,350),(3,350,500)],'Follow the arc into the red hub.'),
  ('07 Traffic','Overhead',first,[(10,1500,2000)],'Loose Fuel returns to midfield.'),
  ('08 Blue hub','Blue hub',first,[(13,2500,3150)],'Blue KitBots keep the cycle moving.'),
- ('09 Red depot','Red depot',first,[(8,4650,5050)],'Bessie collects the red depot.'),
+ ('09 Red depot','Red depot',first,[(13,4650,5300)],'Bessie: collect, retreat, shoot.'),
  ('10 Blue depot','Blue depot',first,[(8,5050,5450)],'24 more Fuel on the blue side.'),
  ('11 Finale','Wide',first,[(8,5450,5850)],'Thanks to Team 4414 for the OpenAI credits.')
 ]
@@ -120,6 +123,15 @@ def camera_pose(angle, u):
     if angle == 'Hub':
         # Move around the frozen volley between 50 and 53 seconds.
         u = min(1, max(0, (6*u-1)/2))
+    if angle == 'Red depot':
+        seconds=13*u
+        if seconds<8:
+            u=seconds/8
+        else:
+            start,end=(14.9,.55,1.05),(15.8,-.2,3.4)
+            u=min(1,seconds-8)
+            ease=u*u*(3-2*u)
+            focus=tuple(a+(b-a)*ease for a,b in zip((15.95,2.1041,.2),(13.4,3.05,1.2)))
     u = u*u*(3-2*u)
     eye = [a+(b-a)*u for a,b in zip(start,end)]
     x,y,z = [a-b for a,b in zip(focus,eye)]
@@ -242,7 +254,7 @@ guide=['# REBUILT 2026 | Team 5584','',
 'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1× playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled showcase.','',
 'The KitBot contact test is separate from the three-robot run. Both actors brake after impact. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the dense intake pass continuously. Inventory rises from 0 to 48.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Low red-side view of Bessie collecting the depot.','Switch ends and follow the blue depot pickup.','Keep time running while the last shots land. Fade audio across the last three seconds.']
+notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.',f'Freeze before contact with a visible gap (source frame {before_contact}). Add contact sound when motion resumes.','Show the dense intake pass continuously. Inventory rises from 0 to 48.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Collect the depot, then widen to show Bessie emptying her 24-piece hopper into the red hub.','Switch ends and follow the blue depot pickup.','Keep time running while the last shots land. Fade audio across the last three seconds.']
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut
