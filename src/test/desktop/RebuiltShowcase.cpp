@@ -248,9 +248,9 @@ TEST_CASE("REBUILT intake captures at the roller before bumper contact", "[Rebui
   arena.ConfigureBounds({{}, {LENGTH * 1_m, 2 * MID * 1_m}, {}});
   const auto robot =
     arena.CreateOpponent({.footprint = {.87_m, .87_m}, .pose = {10.5_m, 2.46_m, 180_deg}});
-  for (int i = 0; i < 8; ++i)
-    for (double y : {2.28, 2.64})
-      arena.SpawnPiece({"Fuel", .075_m, .15_m, .215_kg}, {(9.70 - i * .18) * 1_m, y * 1_m, 0_deg});
+  for (int i = 0; i < 12; ++i)
+    for (double y : {2.19, 2.37, 2.55, 2.73})
+      arena.SpawnPiece({"Fuel", .075_m, .15_m, .215_kg}, {(9.70 - i * .16) * 1_m, y * 1_m, 0_deg});
   std::error_code ec;
   DataLogWriter log{"RebuiltIntake.wpilog", ec};
   REQUIRE_FALSE(ec);
@@ -261,12 +261,12 @@ TEST_CASE("REBUILT intake captures at the roller before bumper contact", "[Rebui
   size_t previous = 0;
   for (int i = 0; i < 400; ++i) {
     const auto pose = arena.GetBodyState(robot).pose;
-    const bool full = arena.CountHeld(robot) == 16;
-    ApplyDrive(arena, robot, {full ? 0_mps : -.35_mps, 0_mps, 0_rad_per_s});
+    const bool full = arena.CountHeld(robot) == 48;
+    ApplyDrive(arena, robot, {full ? 0_mps : -.65_mps, 0_mps, 0_rad_per_s});
     const auto count =
-      arena.Collect(robot, {{.68_m, 0_m, 0_deg}, {.12_m, .98_m}, {{"Fuel", 16}}, 16, 1, 5});
+      arena.Collect(robot, {{.68_m, 0_m, 0_deg}, {.12_m, .98_m}, {{"Fuel", 48}}, 48, 4, 5});
     if (count) {
-      REQUIRE(count == 1);
+      REQUIRE(count <= 4);
       const auto& captured = arena.GetPieces();
       for (const auto& piece : captured)
         if (piece.state == PieceState::Possessed)
@@ -286,7 +286,7 @@ TEST_CASE("REBUILT intake captures at the roller before bumper contact", "[Rebui
       }
       ++index;
     }
-    REQUIRE(fuel.size() + held == 16);
+    REQUIRE(fuel.size() + held == 48);
     for (const auto& p : arena.GetPieces())
       if (p.state == PieceState::Grounded)
         CHECK(std::abs(arena.GetBodyState(p.body).velocity.vx.value()) < .02);
@@ -300,7 +300,7 @@ TEST_CASE("REBUILT intake captures at the roller before bumper contact", "[Rebui
       log.Flush();
   }
   log.Flush();
-  CHECK(arena.CountHeld(robot) == 16);
+  CHECK(arena.CountHeld(robot) == 48);
 }
 TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   SimulationTestSession session;
@@ -358,7 +358,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     score{log, "/Rebuilt/HubEntries", 1}, shots{log, "/Rebuilt/BessieShots", 1};
   DoubleLogEntry height{log, "/Rebuilt/HeightM", 1}, pitch{log, "/Rebuilt/PitchDeg", 1};
   StringLogEntry events{log, "/Rebuilt/Event", 1}, version{log, "/Rebuilt/Scenario", 1};
-  version.Append("REBUILT 2026 v6 | finite acceleration | 20 ms | 5 substeps", 1);
+  version.Append("REBUILT 2026 v7 | finite acceleration | 20 ms | 5 substeps", 1);
   IntegerLogEntry redEntries{log, "/Rebuilt/RedEntries", 1}, redExits{log, "/Rebuilt/RedExits", 1};
   // Each index is a hub. A scored ball spends 16 ticks inside that same hub.
   constexpr int TRANSIT_TICKS = 16;
@@ -369,10 +369,13 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   double minimumPlateSeparation = 1e9;
   bool raised = false;
   auto project = [&](const Rider& r) { return arena.Project(arena.GetBodyState(r.body).pose); };
-  for (int tick = 0; tick < 4500; ++tick) {
+  for (int tick = 0; tick < 4700; ++tick) {
     session.Step([&] {
       for (auto* rider : {&bessie, &north, &south})
-        DriveCycle(arena, *rider, tick);
+        if (tick < 4500)
+          DriveCycle(arena, *rider, tick);
+        else
+          ApplyDrive(arena, rider->body, {});
     });
     const int64_t t = 1 + tick * 20000000LL;
     const auto pose = project(bessie);
@@ -466,6 +469,8 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   CHECK(arena.GetScore() >= 80);
   CHECK(arena.GetPieces().size() == STARTING_FUEL + returned);
   CHECK(exits[1] > 0);
+  CHECK(std::none_of(arena.GetPieces().begin(), arena.GetPieces().end(),
+    [](const auto& p) { return p.state == PieceState::Airborne; }));
   CHECK(minimumPlateSeparation > -.015);
 }
 }  // namespace
