@@ -64,14 +64,15 @@ def intake_count(threshold):
 pickup=intake_count(1)
 half=intake_count(8)
 full=intake_count(16)
+intake_end=5*round((full+25)/5)
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
- ('01 Volley','Arc',first,[(2,300,353),(2,353,353),(1,353,417)],'Bessie  •  Team 5584'),
+ ('01 Volley','Arc',first,[(2,300,353),(2,353,353),(1.3,353,418)],'Bessie  •  Team 5584'),
  ('02 Rush','Wide',first,[(9,0,450)],'408 Fuel. Three robots. One shared field.'),
- ('03 Ramp','Ramp',rollback,[(1,0,0),(3,0,149)],'Coast mode: gravity pulls Bessie downhill.'),
+ ('03 Ramp','Ramp',rollback,[(1,0,0),(3,0,150)],'Coast mode: gravity pulls Bessie downhill.'),
  ('04 Contact','Contact',contact,[((before_contact-4)*.02,4,before_contact),(1,before_contact,before_contact),((149-before_contact)*.02,before_contact,149)],'Off-centre contact turns the stationary KitBot.'),
- ('05 Pickup','Intake',intake,[(half*.02,0,half),(1,half,half),((full+25-half)*.02,half,full+25)],'Fuel disappears into the hopper.'),
- ('06 Flight','Hub',first,[(1,300,350),(2,350,350),(3,350,499)],'Follow the arc into the red hub.'),
+ ('05 Pickup','Intake',intake,[(half*.02,0,half),(1,half,half),((intake_end-half)*.02,half,intake_end)],'Fuel disappears into the hopper.'),
+ ('06 Flight','Hub',first,[(1,300,350),(2,350,350),(3,350,500)],'Follow the arc into the red hub.'),
  ('07 Traffic','Overhead',first,[(10,1500,2000)],'Loose Fuel returns to midfield.'),
  ('08 Repeat','Wide',second,[(9,0,450)],'Two independent runs. Identical recordings.'),
  ('09 Finale','Wide',first,[(7,4050,4400),(2,4400,4400)],'Thanks to Team 4414 for the OpenAI credits.')
@@ -108,7 +109,7 @@ shots = {
 def camera_pose(angle, u):
     start, end, focus = shots[angle]
     if angle=='Arc':
-        seconds=5*u
+        seconds=5.3*u
         if seconds<2:
             start,end,focus=(15.3,-1.5,2.5),(14.3,-1.1,2.3),(13.4,3,.9)
             u=seconds/2
@@ -171,7 +172,7 @@ def playback_cue(title, seconds, first, last, elapsed):
     feature={'01 Volley':'Shot arc','02 Rush':'Shared world','03 Ramp':'Rollback',
              '04 Contact':'Contact','05 Pickup':'Intake','06 Flight':'Trajectory',
              '07 Traffic':'Fuel traffic','08 Repeat':'Repeatability','09 Finale':'Finale'}[title]
-    return {'Feature':feature, 'Mode':mode, 'Speed':f'{speed:.2f}x',
+    return {'Feature':feature, 'Mode':mode, 'Speed':('1x' if abs(speed-1)<1e-8 else f'{speed:.2f}x'),
             'Resume':f'in {max(0,seconds-elapsed):.1f}s' if mode=='PAUSED' else '-'}
 
 def write(path,sequence):
