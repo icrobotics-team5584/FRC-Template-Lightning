@@ -19,7 +19,8 @@ void SimArena::Ground(GamePiece& piece, const Pose2d& pose, const ChassisVelocit
   piece.body = body;
   piece.owner = {};
   piece.state = PieceState::Grounded;
-  piece.pose = {pose.X(), pose.Y(), piece.type.height / 2, Rotation3d{pose.Rotation()}};
+  piece.pose = {pose.X(), pose.Y(), GetSurfaceHeight(pose.Translation()) + piece.type.height / 2,
+    Rotation3d{pose.Rotation()}};
 }
 
 void SimArena::SpawnPiece(const PieceType& type, const Pose2d& pose) {
@@ -99,8 +100,24 @@ void SimArena::UpdatePieces(
     if (piece.state == PieceState::Airborne)
       AdvanceFlight(piece, obstacles, bounds);
     else if (piece.state == PieceState::Grounded) {
-      const auto pose = GetBodyState(piece.body).pose;
-      piece.pose = {pose.X(), pose.Y(), piece.type.height / 2, Rotation3d{pose.Rotation()}};
+      const auto state = GetBodyState(piece.body);
+      const auto& pose = state.pose;
+      piece.pose = {pose.X(), pose.Y(),
+        GetSurfaceHeight(pose.Translation()) + piece.type.height / 2, Rotation3d{pose.Rotation()}};
+      // Resolve gravity along the local slope so landed Fuel can roll down a bump.
+      constexpr auto SAMPLE = wpi::units::meter_t{.005};
+      const double gx = ((GetSurfaceHeight({pose.X() + SAMPLE, pose.Y()}) -
+                           GetSurfaceHeight({pose.X() - SAMPLE, pose.Y()})) /
+                         (2 * SAMPLE));
+      const double gy = ((GetSurfaceHeight({pose.X(), pose.Y() + SAMPLE}) -
+                           GetSurfaceHeight({pose.X(), pose.Y() - SAMPLE})) /
+                         (2 * SAMPLE));
+      const double acceleration = 9.80665 * ROBOT_PERIOD.value() / (1 + gx * gx + gy * gy);
+      if (gx != 0 || gy != 0)
+        SetBodyVelocity(
+          piece.body, {state.velocity.vx - wpi::units::meters_per_second_t{acceleration * gx},
+                        state.velocity.vy - wpi::units::meters_per_second_t{acceleration * gy},
+                        state.velocity.omega});
     }
   }
 }

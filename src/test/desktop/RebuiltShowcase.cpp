@@ -22,6 +22,9 @@ constexpr size_t KITBOT_CAPACITY = 12, KITBOT_DEPOT_LOAD = 6;
 
 class RebuiltBumps final : public SurfaceZone {
  public:
+  wpi::units::meter_t GetHeight(const Translation2d& point) const override {
+    return wpi::units::meter_t{GetHeight(point.X().value(), point.Y().value())};
+  }
   static double GetHeight(double x, double y) {
     const double distance = std::abs(std::min(x, LENGTH - x) - BLUE);
     const double lateral = std::abs(y - MID);
@@ -54,6 +57,55 @@ class RebuiltBumps final : public SurfaceZone {
       pose.X(), pose.Y(), height * 1_m, Rotation3d{roll * 1_rad, pitch * 1_rad, yaw.Radians()}};
   }
 };
+
+TEST_CASE("REBUILT Fuel lands on and rolls off the bump", "[Rebuilt]") {
+  SimulationTestSession session;
+  SimArena arena;
+  arena.AddSurface(std::make_unique<RebuiltBumps>());
+  const PieceType fuel{"Fuel", .075_m, .15_m, .215_kg};
+  SECTION("Spawned Fuel rests above the real point height") {
+    arena.SpawnPiece(fuel, {BLUE * 1_m, 2.46_m, 0_deg});
+    CHECK(std::abs(arena.GetPieces()[0].pose.Z().value() - .2404) < 1e-6);
+    arena.Step();
+    CHECK(arena.GetPieces()[0].pose.Z() > .24_m);
+  }
+  SECTION("A missed shot contacts the slope before reaching carpet height") {
+    const auto robot = arena.CreateOpponent({.pose = {6.2_m, 2.46_m, 0_deg}});
+    arena.SpawnPiece(fuel, {6.2_m, 2.46_m, 0_deg});
+    REQUIRE(arena.Collect(robot, {{}, {1_m, 1_m}, {{"Fuel", 1}}, 1, 1}) == 1);
+    CHECK_FALSE(arena.Launch(robot, "Fuel", {BLUE * 1_m, 2.46_m, .1_m, Rotation3d{}}, {}));
+    CHECK(arena.CountHeld(robot) == 1);
+    REQUIRE(arena.Launch(robot, "Fuel", {(BLUE + .25) * 1_m, 2.46_m, .8_m, Rotation3d{}}, {}));
+    bool landed = false;
+    for (int i = 0; i < 150; ++i) {
+      arena.Step();
+      const auto& piece = arena.GetPieces()[0];
+      REQUIRE(piece.pose.Z() >=
+              arena.GetSurfaceHeight(piece.pose.ToPose2d().Translation()) + .075_m - .000001_m);
+      if (!landed && piece.state == PieceState::Grounded) {
+        CHECK(piece.pose.Z() > .16_m);
+        landed = true;
+      }
+    }
+    REQUIRE(landed);
+    CHECK(arena.GetPieces()[0].pose.X().value() > BLUE + .564);
+    CHECK(std::abs(arena.GetPieces()[0].pose.Z().value() - .075) < 1e-6);
+  }
+  SECTION("A low fast shot hits the rising slope before crossing the bump") {
+    const auto robot = arena.CreateOpponent({.pose = {6.2_m, 2.46_m, 0_deg}});
+    arena.SpawnPiece(fuel, {6.2_m, 2.46_m, 0_deg});
+    REQUIRE(arena.Collect(robot, {{}, {1_m, 1_m}, {{"Fuel", 1}}, 1, 1}) == 1);
+    REQUIRE(arena.Launch(
+      robot, "Fuel", {(BLUE - .7) * 1_m, 2.46_m, .16_m, Rotation3d{}}, {30_mps, 0_mps, 0_mps}));
+    for (int i = 0; i < 4; ++i)
+      arena.Step();
+    const auto& piece = arena.GetPieces()[0];
+    CHECK(piece.state == PieceState::Grounded);
+    CHECK(piece.pose.X().value() < BLUE);
+    CHECK(piece.pose.Z() > .075_m);
+    CHECK(piece.pose.Z() >= arena.GetSurfaceHeight(piece.pose.ToPose2d().Translation()) + .075_m);
+  }
+}
 
 // Desktop force approximation. Parameters are demonstrative, pending hardware calibration.
 void ApplyDrive(SimArena& arena, BodyHandle body, ChassisVelocities target, bool powered = true,

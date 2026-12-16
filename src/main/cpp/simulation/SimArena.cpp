@@ -342,6 +342,14 @@ wpi::math::Pose3d SimArena::Project(const wpi::math::Pose2d& pose) const {
   return wpi::math::Pose3d{pose};
 }
 
+wpi::units::meter_t SimArena::GetSurfaceHeight(const wpi::math::Translation2d& point) const {
+  RequireRunning();
+  for (const auto& surface : _world->surfaces)
+    if (surface->Contains(point))
+      return surface->GetHeight(point);
+  return wpi::units::meter_t{0};
+}
+
 void SimArena::ConfigureBounds(const FieldBounds& bounds) {
   RequireRunning();
   if (_world->bounds || !_world->bodies.empty()) {

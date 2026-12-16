@@ -79,7 +79,8 @@ final_end=max(kit_end+150,5*math.ceil((last_motion+151)/5))
 assert final_end*20000<=max(first['Fuel']), 'Source recording needs more time for Fuel to settle.'
 fresh_bursts=[t//20000 for t,v in first['FreshBurstShot'].items() if v!=b'\x00']
 volley=fresh_bursts[0]
-flight=fresh_bursts[3]
+peak_shot=max(first['ShotAimError'],key=lambda t:abs(struct.unpack('<d',first['ShotAimError'][t])[0]))//20000
+flight=max(t for t in fresh_bursts if t<=peak_shot)
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
  ('01 Volley','Arc',first,[(2,volley-10,volley+43),(2,volley+43,volley+43),(1.3,volley+43,volley+108)],'Bessie  •  Team 5584'),

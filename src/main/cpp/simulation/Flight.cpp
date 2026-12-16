@@ -62,7 +62,7 @@ bool SimArena::Launch(
          velocity.y.value(), velocity.z.value()})
     if (!std::isfinite(v))
       throw std::invalid_argument("Invalid flight");
-  if (pose.Z() < piece->type.height / 2)
+  if (pose.Z() < GetSurfaceHeight(pose.ToPose2d().Translation()) + piece->type.height / 2)
     return false;
   piece->launchBody = robot;
   piece->owner = {};
@@ -204,6 +204,37 @@ void SimArena::AdvanceFlight(
       time = hit;
       reason = "Impact";
     }
+  }
+  // Sample the swept path, then refine the first crossing of a raised surface.
+  const double end = std::min(DT, time);
+  constexpr double SAMPLE_SPACING = .025;
+  constexpr int MAX_SAMPLES = 2048;
+  const int samples =
+    static_cast<int>(std::clamp(std::ceil(std::hypot(vx, vy) * end / SAMPLE_SPACING),
+      static_cast<double>(PHYSICS_SUBSTEPS), static_cast<double>(MAX_SAMPLES)));
+  auto clearance = [&](double t) {
+    return arc.Height(t) - piece.type.height.value() / 2 -
+           GetSurfaceHeight({meter_t{x + vx * t}, meter_t{y + vy * t}}).value();
+  };
+  double previous = 0;
+  for (int sample = 1; sample <= samples; ++sample) {
+    const double next = end * sample / samples;
+    if (clearance(next) <= 0) {
+      double low = previous, high = next;
+      for (int i = 0; i < 16; ++i) {
+        const double middle = (low + high) / 2;
+        if (clearance(middle) > 0)
+          low = middle;
+        else
+          high = middle;
+      }
+      if (high < time) {
+        time = high;
+        reason = "Landed";
+      }
+      break;
+    }
+    previous = next;
   }
   ScoreTarget* score = nullptr;
   for (auto& target : _targets) {

@@ -42,6 +42,10 @@ class SurfaceZone {
   virtual ~SurfaceZone() = default;
   virtual bool Contains(const wpi::math::Translation2d& point) const = 0;
   virtual wpi::math::Pose3d Project(const wpi::math::Pose2d& pose) const = 0;
+  // Point height for game-piece support; robot projection may average wheel contacts.
+  virtual wpi::units::meter_t GetHeight(const wpi::math::Translation2d& point) const {
+    return Project(wpi::math::Pose2d{point, {}}).Z();
+  }
   virtual void Update(wpi::units::second_t period) {}
 };
 
@@ -80,6 +84,8 @@ class SimArena final {
   void AddSurface(std::unique_ptr<SurfaceZone> zone);
   // First matching zone supplies the orientation. Outside zones the floor is level.
   wpi::math::Pose3d Project(const wpi::math::Pose2d& pose) const;
+  // First matching surface supplies point height. Outside zones the carpet is at zero.
+  wpi::units::meter_t GetSurfaceHeight(const wpi::math::Translation2d& point) const;
 
   // Adds four enclosing walls. Call once before creating bodies, or after Reset().
   // Without bounds the world is open. Bounds must enclose a positive area
