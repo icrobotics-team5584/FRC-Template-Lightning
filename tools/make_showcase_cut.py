@@ -47,7 +47,7 @@ for t,p in rollback['Bessie'].items():
     _,_,z,w,x,y,qz=struct.unpack('<7d',p)
     rollback['HeightM'][t]=struct.pack('<d',z)
     rollback['PitchDeg'][t]=struct.pack('<d',math.degrees(math.asin(max(-1,min(1,2*(w*y-qz*x))))))
-assert int.from_bytes(intake['Inventory'][199*20000],'little')==48
+assert int.from_bytes(intake['Inventory'][199*20000],'little')==40
 depot_start=4500
 depot_full=next(t//20000 for t,v in first['Inventory'].items() if t>=depot_start*20000 and int.from_bytes(v,'little')==24)
 depot_empty=next(t//20000 for t,v in first['Inventory'].items() if t>depot_full*20000 and int.from_bytes(v,'little')==0)
@@ -56,7 +56,7 @@ red_take_seconds=(depot_end-depot_start)*.02
 red_pullback=(depot_full-depot_start)*.02
 assert int.from_bytes(first['BessieShots'][depot_end*20000],'little')-int.from_bytes(first['BessieShots'][depot_full*20000],'little')==24
 kit_start=4750
-kit_ready=next(t//20000 for t,v in first['NorthInventory'].items() if t>=kit_start*20000 and int.from_bytes(v,'little')==6)
+kit_ready=next(t//20000 for t,v in first['NorthDepotReady'].items() if v!=b'\x00')
 kit_empty=next(t//20000 for t,v in first['NorthInventory'].items() if t>kit_ready*20000 and int.from_bytes(v,'little')==0)
 kit_end=5*math.ceil((kit_empty+60)/5)
 # Landing is not the end of motion: hub returns continue rolling on the carpet.
@@ -72,6 +72,9 @@ final_end=max(kit_end+150,5*math.ceil((last_motion+151)/5))
 assert final_end*20000<=max(first['Fuel']), 'Source recording needs more time for Fuel to settle.'
 fresh_bursts=[t//20000 for t,v in first['FreshBurstShot'].items() if v!=b'\x00']
 volley=fresh_bursts[0]
+volley_end=next(t//20000 for t,v in first['Inventory'].items() if t>volley*20000 and int.from_bytes(v,'little')==0)
+volley_tail=(volley_end+60-volley-43)*.02
+volley_seconds=4+volley_tail
 peak_shot=max(first['ShotAimError'],key=lambda t:abs(struct.unpack('<d',first['ShotAimError'][t])[0]))//20000
 flight=max(t for t in fresh_bursts if t<=peak_shot)
 previous=0
@@ -85,7 +88,7 @@ assert blue_fire is not None
 blue_start=blue_fire-100
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
- ('01 Volley','Arc',first,[(2,volley-10,volley+43),(2,volley+43,volley+43),(3.4,volley+43,volley+213)],'Bessie  •  Team 5584'),
+ ('01 Volley','Arc',first,[(2,volley-10,volley+43),(2,volley+43,volley+43),(volley_tail,volley+43,volley_end+60)],'Bessie  •  Team 5584'),
  ('02 Rush','Wide',first,[(7,0,350)],'408 midfield Fuel. 24 in each depot.'),
  ('03 Ramp','Ramp',rollback,[(3,0,150)],'Coast mode: gravity pulls Bessie downhill.'),
  ('04 Contact','Contact',contact,[(10,0,500)],'Opposing robots and loose Fuel exchange contact forces.'),
@@ -149,6 +152,10 @@ shots['Contact']=((contact_x+.8,contact_y-4.7,4.5),(contact_x-.2,contact_y-4.3,4
 
 def camera_pose(angle, u):
     start, end, focus = shots[angle]
+    if angle=='Intake':
+        pose=struct.unpack('<7d',smooth(intake,'Bessie',min(199,u*200)))
+        start=end=(pose[0]+.8,pose[1]-2.5,2.8)
+        focus=(pose[0]-.6,pose[1],.2)
     if angle=='Contact':
         frame=min(499,u*500)
         red_pose=struct.unpack('<7d',smooth(contact,'Bessie',frame))
@@ -158,7 +165,7 @@ def camera_pose(angle, u):
         start=end=(mx+.4,my-max(2.7,spread*1.05),max(2.7,spread*.75))
         focus=(mx,my,.3)
     if angle=='Arc':
-        seconds=7.4*u
+        seconds=volley_seconds*u
         if seconds<2:
             start,end,focus=(15.3,-1.5,2.5),(14.3,-1.1,2.3),(13.4,3,.9)
             u=seconds/2
@@ -301,7 +308,7 @@ guide=['# REBUILT 2026 | Team 5584','',
 'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1× playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled showcase.','',
 'The midfield contact and trench takes are separate from the three-robot run. The contact drivers compete for Fuel, recover after impact and keep driving. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.','Show the midfield contest continuously at 1x: impact, driver recovery and Fuel pickup.', 'Follow Bessie under the trench at normal speed.','Show the dense intake pass continuously. Inventory rises from 0 to 48.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Collect the depot, then widen to show Bessie emptying her 24-piece hopper into the red hub.','KitBot creeps through a narrow lane and picks up one Fuel at a time. It leaves with six held and at least 18 original depot Fuel remaining.','Let ground Fuel stop rolling, leave three quiet seconds, then fade out.']
+notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.','Show the midfield contest continuously at 1x: impact, driver recovery and Fuel pickup.', 'Follow Bessie under the trench at normal speed.','Show the dense intake pass continuously. Inventory rises from 0 to 40 in 1.2-1.5 seconds of pickup.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Collect the depot, then widen to show Bessie emptying her 24-piece depot load into the red hub.','KitBot creeps through a narrow lane and picks up one Fuel at a time. It leaves with six held and at least 18 original depot Fuel remaining.','Let ground Fuel stop rolling, leave three quiet seconds, then fade out.']
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut
