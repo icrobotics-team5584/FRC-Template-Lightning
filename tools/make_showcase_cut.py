@@ -64,6 +64,23 @@ kit_start=4750
 kit_ready=next(t//20000 for t,v in first['NorthDepotReady'].items() if v!=b'\x00')
 kit_empty=next(t//20000 for t,v in first['NorthInventory'].items() if t>kit_ready*20000 and int.from_bytes(v,'little')==0)
 kit_end=5*math.ceil((kit_empty+60)/5)
+kit_last_zero=max(t for t,v in first['NorthInventory'].items()
+                  if kit_start*20000<=t<=kit_ready*20000 and int.from_bytes(v,'little')==0)
+kit_first_capture=next(t//20000 for t,v in first['NorthInventory'].items()
+                       if t>kit_last_zero and int.from_bytes(v,'little')>0)
+kit_base_shots=int.from_bytes(first['NorthShots'][kit_ready*20000],'little')
+kit_shot=next(t//20000 for t,v in first['NorthShots'].items()
+             if t>kit_ready*20000 and int.from_bytes(v,'little')>kit_base_shots)
+kit_clip_start=max(kit_start,kit_first_capture-50)
+kit_shoot_start=kit_shot-5
+kit_pickup_seconds=(kit_ready-kit_clip_start)*.02
+kit_shoot_seconds=(kit_end-kit_shoot_start)*.02
+kit_retreat_seconds=7-kit_pickup_seconds-kit_shoot_seconds
+assert kit_retreat_seconds>0
+kit_parts=[(kit_pickup_seconds,kit_clip_start,kit_ready),
+           (kit_retreat_seconds,kit_ready,kit_shoot_start),
+           (kit_shoot_seconds,kit_shoot_start,kit_end)]
+trench_start,trench_end=35,160
 # Landing is not the end of motion: hub returns continue rolling on the carpet.
 last_motion=kit_end
 previous=None
@@ -96,15 +113,12 @@ blue_start=blue_fire-100
 cuts=[
  ('01 Volley','Arc',first,[(2,volley-10,volley+43),(2,volley+43,volley+43),(volley_tail,volley+43,volley_end+60)],'Bessie  •  Team 5584'),
  ('02 Rush','Wide',first,[(5,0,250)],'408 midfield Fuel. 24 in each depot.'),
- ('03 Ramp','Ramp',rollback,[(3,0,150)],'Coast mode: gravity pulls Bessie downhill.'),
  ('04 Contact','Contact',contact,[(16,0,800)],'Opposing robots and loose Fuel exchange contact forces.'),
- ('04b Trench','Trench',trench,[(4.5,0,225)],'Bessie passes under the trench.'),
- ('05 Pickup','Intake',intake,[(3,0,150)],'Fuel disappears into the hopper.'),
+ ('04b Trench','Trench',trench,[(2.5,trench_start,trench_end)],'Bessie passes under the trench.'),
  ('06 Flight','Hub',first,[(1,flight,flight+50),(2,flight+50,flight+50),(3,flight+50,flight+200)],'Follow the arc into the red hub.'),
- ('07 Traffic','Overhead',first,[(4,1500,1700)],'Loose Fuel returns to midfield.'),
  ('08 Blue hub','Blue hub',first,[(4.5,blue_start,blue_start+225)],'Blue KitBots keep the cycle moving.'),
  ('09 Red depot','Red depot',first,[(red_take_seconds,depot_start,depot_end)],'Bessie: collect, retreat, shoot.'),
- ('10 Blue depot','Blue depot',first,[((kit_end-kit_start)*.02,kit_start,kit_end)],'KitBot collects a partial load; the remaining Fuel stays.'),
+ ('10 Blue depot','Blue depot',first,kit_parts,'KitBot collects a partial load; the remaining Fuel stays.'),
  ('11 Finale','Wide',first,[((final_end-kit_end)*.02,kit_end,final_end)],'Thanks to Team 4414 for the OpenAI credits.')
 ]
 cameras={
@@ -162,6 +176,23 @@ def camera_pose(angle, u):
         pose=struct.unpack('<7d',smooth(intake,'Bessie',min(149,u*150)))
         start=end=(pose[0]+2.5,pose[1]+.8,2.8)
         focus=(pose[0],pose[1]-.6,.2)
+    if angle=='Trench':
+        pose=struct.unpack('<7d',smooth(trench,'Bessie',trench_start+u*(trench_end-trench_start)))
+        start=end=(pose[0]-2.6,pose[1]+.2+.08*math.sin(math.pi*u),.43)
+        focus=(pose[0],pose[1],.28)
+    if angle=='Blue depot':
+        remaining=7*u
+        frame=kit_end
+        for seconds,a,b in kit_parts:
+            if remaining<=seconds:
+                frame=a+(b-a)*remaining/seconds
+                break
+            remaining-=seconds
+        pose=struct.unpack('<7d',smooth(first,'KitBots',frame)[:56])
+        widen=min(1,max(0,(7*u-kit_pickup_seconds)/1.2))
+        widen=widen*widen*(3-2*widen)
+        start=end=(pose[0]+.7-4.5*widen,pose[1]+1.8+widen,2.4+.9*widen)
+        focus=(pose[0]-.15+.65*widen,pose[1],.3+.6*widen)
     if angle=='Contact':
         frame=min(799,u*800)
         red_pose=struct.unpack('<7d',smooth(contact,'Bessie',frame))
@@ -314,18 +345,29 @@ guide=['# REBUILT 2026 | Team 5584','',
 'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1× playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled showcase.','',
 'The midfield contact and trench takes are separate from the three-robot run. The contact drivers compete for Fuel, recover after impact and keep driving. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.','Show the midfield contest continuously at 1x: Fuel pickup, contact, then both robots returning and shooting.', 'Follow Bessie under the trench at normal speed.','Show the dense intake pass continuously. Inventory rises from 0 to 40 in 1.2-1.5 seconds of pickup.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Collect the depot, then widen to show Bessie emptying her collected depot load into the red hub.','KitBot creeps through a narrow lane and picks up one Fuel at a time. It leaves with six held and at least 18 original depot Fuel remaining.','Let ground Fuel stop rolling, leave three quiet seconds, then fade out.']
+notes={
+ '01 Volley':'Start on the first volley. Cut on the first held arc.',
+ '02 Rush':'Show the untouched midfield and depot piles.',
+ '04 Contact':'Show the contest continuously at 1x, including both return and shooting cycles.',
+ '04b Trench':'A 2.5-second moving close-up of Bessie curving under the trench.',
+ '06 Flight':'Move around the held trajectory, then resume into the red hub.',
+ '08 Blue hub':'Follow the blue KitBot cycle from a fresh camera angle.',
+ '09 Red depot':'Collect the depot and show Bessie firing the collected load.',
+ '10 Blue depot':'Seven seconds: keep pickup and shooting at real time; compress the retreat and aiming segment.',
+ '11 Finale':'Let Fuel stop moving, retain three quiet seconds, then fade out.'
+}
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut
     duration=write(dest/(title+'.wpilog'),[cut])/1000000
-    guide.append(f'| {clock:.1f} - {clock+duration:.1f} s | {title} | {angle} | {notes[n]} |')
+    guide.append(f'| {clock:.1f} - {clock+duration:.1f} s | {title} | {angle} | {notes[title]} |')
     start=clock+(duration-3 if n==len(cuts)-1 else 0)
     subs.append(f'{n+1}\n{stamp(start)} --> {stamp(min(clock+duration,start+4))}\n{caption}\n')
     clock+=duration
 assert abs(clock-director_duration)<1e-6
 # These generated takes have been replaced by the blue-alliance shot.
-for obsolete in ('08 Original.wpilog','08 Repeat.wpilog','09 Finale.wpilog'):
+for obsolete in ('08 Original.wpilog','08 Repeat.wpilog','09 Finale.wpilog',
+                 '03 Ramp.wpilog','05 Pickup.wpilog','07 Traffic.wpilog'):
     (dest/obsolete).unlink(missing_ok=True)
 guide+=['','The two full source logs matched byte for byte. SHA-256: '+hashlib.sha256(src.read_bytes()).hexdigest(),'', 'This kit contains playback data and editing cues. Camera movement is recorded. Overlays, music and final video export are manual.']
 (dest/'Shot list.md').write_text('\n'.join(guide)+'\n',encoding='utf-8')

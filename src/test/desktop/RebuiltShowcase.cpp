@@ -417,11 +417,17 @@ TEST_CASE("REBUILT Bessie passes under the trench with the supplied mesh clearan
   DoubleLogEntry gap{log, "/Rebuilt/TrenchClearanceM", 1};
   double closest = 1;
   for (int i = 0; i < 350; ++i) {
-    const auto pose = arena.Project(arena.GetBodyState(body).pose);
+    const auto state = arena.GetBodyState(body);
+    const auto pose = arena.Project(state.pose);
     const double clearance = CLEAR_HEIGHT - pose.Z().value() - MESH_HEIGHT;
     REQUIRE(clearance > 0);
-    REQUIRE(pose.Y().value() - .435 > 0);
-    REQUIRE(pose.Y().value() + .435 < CLEAR_WIDTH);
+    for (double x : {-.435, .65})
+      for (double y : {-.435, .435}) {
+        const double fieldY =
+          pose.Y().value() + x * state.pose.Rotation().Sin() + y * state.pose.Rotation().Cos();
+        REQUIRE(fieldY > 0);
+        REQUIRE(fieldY < CLEAR_WIDTH);
+      }
     closest = std::min(closest, clearance);
     const auto t = 1 + i * 20000000LL;
     robot.Append(std::array{pose}, t);
@@ -429,7 +435,15 @@ TEST_CASE("REBUILT Bessie passes under the trench with the supplied mesh clearan
     const auto component = GetTurretPose(0);
     turret.Append(std::array{component, component}, t);
     const double dx = RED - 1.9 - pose.X().value();
-    ApplyDrive(arena, body, {std::clamp(dx * 3., -1.2, 1.2) * 1_mps, 0_mps, 0_rad_per_s});
+    const double progress = std::clamp((RED + 1.9 - pose.X().value()) / 3.8, 0., 1.);
+    const double slope = .06 * std::numbers::pi / 3.8 * std::cos(std::numbers::pi * progress);
+    const double vx = std::clamp(dx * 3., -1.2, 1.2);
+    const double vy =
+      -slope * vx + 3 * (LANE + .06 * std::sin(std::numbers::pi * progress) - pose.Y().value());
+    const double heading = std::numbers::pi - std::atan(slope);
+    const double turn =
+      std::remainder(heading - state.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
+    ApplyDrive(arena, body, {vx * 1_mps, vy * 1_mps, std::clamp(turn * 5., -1., 1.) * 1_rad_per_s});
     session.Step(arena);
   }
   log.Flush();
