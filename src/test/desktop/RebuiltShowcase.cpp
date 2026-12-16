@@ -981,13 +981,13 @@ TEST_CASE("REBUILT intake fills 40 Fuel faster at higher approach speed", "[Rebu
     SimArena arena;
     arena.ConfigureBounds({{}, {LENGTH * 1_m, 2 * MID * 1_m}, {}});
     const auto robot =
-      arena.CreateOpponent({.footprint = {.87_m, .87_m}, .pose = {10.5_m, 2.46_m, 180_deg}});
+      arena.CreateOpponent({.footprint = {.87_m, .87_m}, .pose = {8.735_m, 7.5_m, 270_deg}});
     for (int i = 0; i < 10; ++i)
       for (double y : {2.19, 2.37, 2.55, 2.73})
-        arena.SpawnPiece(
-          {"Fuel", .075_m, .15_m, .215_kg}, {(9.70 - i * .16) * 1_m, y * 1_m, 0_deg});
+        arena.SpawnPiece({"Fuel", .075_m, .15_m, .215_kg},
+          {(8.735 - (y - 2.46)) * 1_m, (6.7 - i * .16) * 1_m, 0_deg});
     for (int i = 0; i < 8; ++i)
-      arena.SpawnPiece({"Fuel", .075_m, .15_m, .215_kg}, {(9.7 - i * .16) * 1_m, 3.3_m, 0_deg});
+      arena.SpawnPiece({"Fuel", .075_m, .15_m, .215_kg}, {7.895_m, (6.7 - i * .16) * 1_m, 0_deg});
     Rider rider{robot, true, 2.46, 0};
     int firstPickup = -1, filled = -1;
     std::error_code ec;
@@ -1001,7 +1001,7 @@ TEST_CASE("REBUILT intake fills 40 Fuel faster at higher approach speed", "[Rebu
     for (int i = 0; i < 400; ++i) {
       const auto pose = arena.GetBodyState(robot).pose;
       const bool full = arena.CountHeld(robot) == CAPACITY;
-      ApplyDrive(arena, robot, {full ? 0_mps : -intakeSpeed * 1_mps, 0_mps, 0_rad_per_s});
+      ApplyDrive(arena, robot, {0_mps, full ? 0_mps : -intakeSpeed * 1_mps, 0_rad_per_s});
       const auto intake = MakeIntake(rider);
       const auto count = arena.Collect(robot, intake);
       if (count) {
@@ -1052,6 +1052,7 @@ TEST_CASE("REBUILT intake fills 40 Fuel faster at higher approach speed", "[Rebu
       slowerFillTime = fillTime;
     std::cout << "Dense intake: " << CAPACITY << " Fuel in " << (filled - firstPickup) * .02
               << "s\n";
+    arena.ResetBodyPose(robot, {8.735_m, 4_m, 270_deg});
     arena.SpawnPiece(
       {"Fuel", .075_m, .15_m, .215_kg}, arena.GetBodyState(robot).pose.TransformBy(
                                           Transform2d{Translation2d{.68_m, 0_m}, Rotation2d{}}));

@@ -154,8 +154,8 @@ def camera_pose(angle, u):
     start, end, focus = shots[angle]
     if angle=='Intake':
         pose=struct.unpack('<7d',smooth(intake,'Bessie',min(199,u*200)))
-        start=end=(pose[0]+.8,pose[1]-2.5,2.8)
-        focus=(pose[0]-.6,pose[1],.2)
+        start=end=(pose[0]+2.5,pose[1]+.8,2.8)
+        focus=(pose[0],pose[1]-.6,.2)
     if angle=='Contact':
         frame=min(499,u*500)
         red_pose=struct.unpack('<7d',smooth(contact,'Bessie',frame))
