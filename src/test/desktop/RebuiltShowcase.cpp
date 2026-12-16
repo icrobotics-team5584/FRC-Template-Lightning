@@ -7,6 +7,7 @@
 #include <iostream>
 #include <numbers>
 
+#include "RebuiltMidmatchFuel.h"
 #include "SimulationTestSession.h"
 
 namespace simulation {
@@ -141,12 +142,39 @@ Pose3d GetMuzzle(SimArena& arena, BodyHandle body) {
     .TransformBy(Transform3d{Translation3d{-.14_m, -.14_m, .50_m}, Rotation3d{}});
 }
 
+// Exit near the launcher wheel in the transformed KitBot asset.
+Pose3d GetKitMuzzle(SimArena& arena, BodyHandle body) {
+  return arena.Project(arena.GetBodyState(body).pose)
+    .TransformBy(Transform3d{Translation3d{.16_m, 0_m, .45_m}, Rotation3d{}});
+}
+
 // Include tangential motion of the offset shooter when the chassis turns.
 std::array<double, 2> GetMuzzleVelocity(SimArena& arena, BodyHandle body, const Pose3d& muzzle) {
   const auto state = arena.GetBodyState(body);
   const double omega = state.velocity.omega.value();
   return {state.velocity.vx.value() - omega * (muzzle.Y() - state.pose.Y()).value(),
     state.velocity.vy.value() + omega * (muzzle.X() - state.pose.X()).value()};
+}
+
+Pose3d GetTurretPose(double angle) {
+  // The supplied mesh fires toward -X at zero; rotate it about its own pivot.
+  const double yaw = angle + std::numbers::pi;
+  return {(-.14 + .14 * std::cos(yaw) - .14 * std::sin(yaw)) * 1_m,
+    (-.14 + .14 * std::sin(yaw) + .14 * std::cos(yaw)) * 1_m, 0_m,
+    Rotation3d{0_rad, 0_rad, yaw * 1_rad}};
+}
+
+TEST_CASE("REBUILT turret mesh faces its firing direction without moving its pivot", "[Rebuilt]") {
+  for (double angle : {0., std::numbers::pi / 2, std::numbers::pi, -std::numbers::pi / 2}) {
+    const auto pose = GetTurretPose(angle);
+    const auto forward = Translation3d{-1_m, 0_m, 0_m}.RotateBy(pose.Rotation());
+    CHECK(std::abs(forward.X().value() - std::cos(angle)) < 1e-12);
+    CHECK(std::abs(forward.Y().value() - std::sin(angle)) < 1e-12);
+    const auto pivot =
+      pose.TransformBy(Transform3d{Translation3d{-.14_m, -.14_m, 0_m}, Rotation3d{}});
+    CHECK(std::abs(pivot.X().value() + .14) < 1e-12);
+    CHECK(std::abs(pivot.Y().value() + .14) < 1e-12);
+  }
 }
 
 // Demonstration limits, pending turret measurements. Angles are relative to the chassis.
@@ -173,6 +201,8 @@ struct Turret {
   bool CanFire() const { return idleTicks < 35 || std::abs(error) < .025; }
 };
 
+enum class KitStage { OutCross, Collect, InEntry, InCross, Aim, Shoot, OutEntry };
+
 struct Rider {
   BodyHandle body;
   bool red;
@@ -183,6 +213,10 @@ struct Rider {
   int depotFirstShotPhase = -1;
   int depotLaunchStart = 0;
   Turret turret;
+  KitStage kitStage = KitStage::OutCross;
+  int kitStageTicks = 0;
+  int depotStage = 0;
+  bool firingBurst = false;
 };
 
 Intake MakeIntake(const Rider& rider) {
@@ -192,7 +226,17 @@ Intake MakeIntake(const Rider& rider) {
 }
 
 void LaunchAtHub(SimArena& arena, Rider& rider) {
-  const auto origin = GetMuzzle(arena, rider.body);
+  const auto state = arena.GetBodyState(rider.body);
+  const auto origin = rider.red ? GetMuzzle(arena, rider.body) : GetKitMuzzle(arena, rider.body);
+  if (!rider.red) {
+    const double error =
+      std::remainder(std::atan2(MID - origin.Y().value(), BLUE - origin.X().value()) -
+                       state.pose.Rotation().Radians().value(),
+        2 * std::numbers::pi);
+    if (std::hypot(state.velocity.vx.value(), state.velocity.vy.value()) > .06 ||
+        std::abs(state.velocity.omega.value()) > .1 || std::abs(error) > .035)
+      return;
+  }
   const double flight = 1.12;
   const double error = .045 * std::sin(rider.launched * 2.17 + rider.offset);
   const double hub = rider.red ? RED : BLUE;
@@ -212,10 +256,371 @@ void LaunchAtHub(SimArena& arena, Rider& rider) {
     velocity.x = (speed * std::cos(yaw) + motion[0]) * 1_mps;
     velocity.y = (speed * std::sin(yaw) + motion[1]) * 1_mps;
   }
+  if (!rider.red) {
+    const double speed = std::hypot(velocity.x.value(), velocity.y.value());
+    const double heading = state.pose.Rotation().Radians().value();
+    velocity.x = speed * std::cos(heading) * 1_mps;
+    velocity.y = speed * std::sin(heading) * 1_mps;
+  }
   if (arena.Launch(rider.body, "Fuel", origin, velocity)) {
     ++rider.launched;
     rider.turret.idleTicks = 0;
   }
+}
+
+// Differential drive requests have no sideways component; collisions may still push the robot.
+void DriveTankToward(
+  SimArena& arena, BodyHandle body, double x, double y, double speed, bool reverse = true) {
+  const auto pose = arena.GetBodyState(body).pose;
+  const double dx = x - pose.X().value(), dy = y - pose.Y().value();
+  double turn =
+    std::remainder(std::atan2(dy, dx) - pose.Rotation().Radians().value(), 2 * std::numbers::pi);
+  double direction = 1;
+  if (reverse && std::abs(turn) > std::numbers::pi / 2) {
+    turn = std::remainder(turn + std::numbers::pi, 2 * std::numbers::pi);
+    direction = -1;
+  }
+  const double forward =
+    direction * std::min(speed, 3 * std::hypot(dx, dy)) * std::max(0., std::cos(turn));
+  ApplyDrive(arena, body,
+    {forward * pose.Rotation().Cos() * 1_mps, forward * pose.Rotation().Sin() * 1_mps,
+      std::clamp(turn * 4., -2.2, 2.2) * 1_rad_per_s});
+}
+
+bool AimKitBot(SimArena& arena, Rider& rider, double heading) {
+  const auto state = arena.GetBodyState(rider.body);
+  const double error =
+    std::remainder(heading - state.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
+  ApplyDrive(arena, rider.body, {0_mps, 0_mps, std::clamp(error * 4., -2.2, 2.2) * 1_rad_per_s});
+  return std::hypot(state.velocity.vx.value(), state.velocity.vy.value()) < .06 &&
+         std::abs(state.velocity.omega.value()) < .1 && std::abs(error) < .025;
+}
+
+void DriveKitCycle(SimArena& arena, Rider& rider, int tick) {
+  const auto pose = arena.GetBodyState(rider.body).pose;
+  const double x = pose.X().value(), y = pose.Y().value();
+  if (tick >= 4200 &&
+      (rider.kitStage == KitStage::OutEntry || rider.kitStage == KitStage::OutCross ||
+        rider.kitStage == KitStage::Collect))
+    rider.kitStage = KitStage::InEntry;
+  const auto previous = rider.kitStage;
+  ++rider.kitStageTicks;
+  const auto near = [&](double px) { return std::hypot(x - px, y - rider.lane) < .1; };
+  switch (rider.kitStage) {
+    case KitStage::OutEntry:
+      if (near(2.7)) {
+        if (AimKitBot(arena, rider, 0))
+          rider.kitStage = KitStage::OutCross;
+      } else
+        DriveTankToward(arena, rider.body, 2.7, rider.lane, 1.8);
+      break;
+    case KitStage::OutCross:
+      DriveTankToward(arena, rider.body, 6.55, rider.lane, 1.6);
+      if (x > 6.45)
+        rider.kitStage = KitStage::Collect;
+      break;
+    case KitStage::Collect: {
+      double best = 100, px = 7.6, py = rider.lane;
+      for (const auto& piece : arena.GetPieces()) {
+        if (piece.state != PieceState::Grounded || piece.pose.X().value() < 6.5 ||
+            piece.pose.X().value() > 9.4 || (piece.pose.Y().value() > MID) != (rider.lane > MID))
+          continue;
+        const double distance = std::hypot(piece.pose.X().value() - x, piece.pose.Y().value() - y);
+        if (distance < best) {
+          best = distance;
+          px = piece.pose.X().value();
+          py = piece.pose.Y().value();
+        }
+      }
+      DriveTankToward(arena, rider.body, px, py, .4, false);
+      arena.Collect(rider.body, MakeIntake(rider));
+      const auto held = arena.CountHeld(rider.body);
+      if (held == KITBOT_CAPACITY || (held > 0 && rider.kitStageTicks > 240))
+        rider.kitStage = KitStage::InEntry;
+      break;
+    }
+    case KitStage::InEntry:
+      if (near(6.55)) {
+        if (AimKitBot(arena, rider, 0))
+          rider.kitStage = KitStage::InCross;
+      } else
+        DriveTankToward(arena, rider.body, 6.55, rider.lane, 1.8);
+      break;
+    case KitStage::InCross:
+      DriveTankToward(arena, rider.body, 2.7, rider.lane, 1.6);
+      if (near(2.7))
+        rider.kitStage = KitStage::Aim;
+      break;
+    case KitStage::Aim:
+    case KitStage::Shoot: {
+      // The fixed launcher aims by turning the whole chassis.
+      const auto muzzle = GetKitMuzzle(arena, rider.body);
+      const double heading = std::atan2(MID - muzzle.Y().value(), BLUE - muzzle.X().value());
+      if (tick >= 4200 && arena.CountHeld(rider.body) == 0) {
+        ApplyDrive(arena, rider.body, {});
+        break;
+      }
+      if (AimKitBot(arena, rider, heading)) {
+        rider.kitStage = KitStage::Shoot;
+        if (tick % 6 == 0)
+          LaunchAtHub(arena, rider);
+        if (arena.CountHeld(rider.body) == 0)
+          rider.kitStage = KitStage::OutEntry;
+      }
+      break;
+    }
+  }
+  if (previous != rider.kitStage)
+    rider.kitStageTicks = 0;
+}
+
+TEST_CASE("REBUILT KitBot turns instead of strafing and only shoots while stopped", "[Rebuilt]") {
+  SimulationTestSession session;
+  SimArena arena;
+  Rider kit{arena.CreateOpponent({.pose = {3_m, MID * 1_m, 0_deg}}), false, 5.61, 0};
+  const PieceType fuel{"Fuel", .075_m, .15_m, .215_kg};
+  arena.SpawnPiece(fuel, {3_m, MID * 1_m, 0_deg});
+  REQUIRE(arena.Collect(kit.body, {{}, {1_m, 1_m}, {{"Fuel", 1}}, 1, 1}) == 1);
+  arena.SetBodyVelocity(kit.body, {.3_mps, 0_mps, 0_rad_per_s});
+  LaunchAtHub(arena, kit);
+  CHECK(kit.launched == 0);
+  arena.SetBodyVelocity(kit.body, {0_mps, 0_mps, .3_rad_per_s});
+  LaunchAtHub(arena, kit);
+  CHECK(kit.launched == 0);
+  arena.SetBodyVelocity(kit.body, {});
+  LaunchAtHub(arena, kit);
+  CHECK(kit.launched == 1);
+  DriveTankToward(arena, kit.body, 3, 6, 1);
+  const auto state = arena.GetBodyState(kit.body);
+  CHECK(std::abs(state.velocity.vy.value()) < 1e-6);
+  CHECK(std::abs(state.velocity.omega.value()) > 0);
+}
+
+TEST_CASE("REBUILT Bessie passes under the trench with the supplied mesh clearance", "[Rebuilt]") {
+  SimulationTestSession session;
+  SimArena arena;
+  arena.ConfigureBounds({{}, {LENGTH * 1_m, 2 * MID * 1_m}, {}});
+  arena.AddSurface(std::make_unique<RebuiltBumps>());
+  // FIRST section 5.6 and the supplied Bessie mesh bounds, including both turret parts.
+  constexpr double CLEAR_HEIGHT = .56515, CLEAR_WIDTH = 1.278636, MESH_HEIGHT = .54674;
+  constexpr double LANE = .65;
+  const auto body = arena.CreateOpponent({.pose = {(RED + 1.9) * 1_m, LANE * 1_m, 180_deg}});
+  std::error_code ec;
+  DataLogWriter log{"RebuiltTrench.wpilog", ec};
+  REQUIRE_FALSE(ec);
+  StructArrayLogEntry<Pose3d> robot{log, "/Rebuilt/Bessie", 1},
+    turret{log, "/Rebuilt/BessieTurret", 1};
+  DoubleLogEntry gap{log, "/Rebuilt/TrenchClearanceM", 1};
+  double closest = 1;
+  for (int i = 0; i < 350; ++i) {
+    const auto pose = arena.Project(arena.GetBodyState(body).pose);
+    const double clearance = CLEAR_HEIGHT - pose.Z().value() - MESH_HEIGHT;
+    REQUIRE(clearance > 0);
+    REQUIRE(pose.Y().value() - .435 > 0);
+    REQUIRE(pose.Y().value() + .435 < CLEAR_WIDTH);
+    closest = std::min(closest, clearance);
+    const auto t = 1 + i * 20000000LL;
+    robot.Append(std::array{pose}, t);
+    gap.Append(clearance, t);
+    const auto component = GetTurretPose(0);
+    turret.Append(std::array{component, component}, t);
+    const double dx = RED - 1.9 - pose.X().value();
+    ApplyDrive(arena, body, {std::clamp(dx * 3., -1.2, 1.2) * 1_mps, 0_mps, 0_rad_per_s});
+    session.Step(arena);
+  }
+  log.Flush();
+  CHECK(arena.GetBodyState(body).pose.X().value() < RED - 1.5);
+  CHECK(closest > .018);
+}
+
+TEST_CASE("REBUILT midfield robots rotate and push while fighting for live Fuel", "[Rebuilt]") {
+  SimulationTestSession session;
+  SimArena arena;
+  arena.ConfigureBounds({{}, {LENGTH * 1_m, 2 * MID * 1_m}, {}});
+  arena.AddSurface(std::make_unique<RebuiltBumps>());
+  for (double hub : {BLUE, RED}) {
+    arena.CreateBody({.footprint = BoxFootprint{47_in, 47_in},
+                       .layer = CollisionLayer::STATIC_ELEMENT,
+                       .height = 1.3_m},
+      {hub * 1_m, MID * 1_m, 0_deg});
+    for (double side : {-1., 1.})
+      arena.CreateBody({.footprint = BoxFootprint{1.128_m, .30_m},
+                         .layer = CollisionLayer::STATIC_ELEMENT,
+                         .height = .1654_m},
+        {hub * 1_m, (MID + side * 2.60) * 1_m, 0_deg});
+  }
+  constexpr double OFFSET = .1075, RED_LENGTH = 1.085, WIDTH = .87;
+  constexpr int WARMUP = 50, RECORDED_TICKS = 400;
+  const double cx = MIDMATCH_CENTRE[0], cy = MIDMATCH_CENTRE[1];
+  Rider red{arena.CreateBody({.footprint = BoxFootprint{RED_LENGTH * 1_m, WIDTH * 1_m},
+                               .mass = 55_kg,
+                               .layer = CollisionLayer::ROBOT,
+                               .height = .54674_m},
+              {(cx + 1.55 - OFFSET) * 1_m, (cy + .55) * 1_m, 180_deg}),
+    true, cy, 0};
+  Rider blue{arena.CreateOpponent({.footprint = {WIDTH * 1_m, WIDTH * 1_m},
+               .pose = {(cx - 1.55) * 1_m, (cy - .55) * 1_m, 0_deg}}),
+    false, cy, 0};
+  const PieceType fuel{"Fuel", .075_m, .15_m, .215_kg};
+  std::vector<Pose2d> initial;
+  for (const auto& [x, y, vx, vy] : MIDMATCH_FUEL) {
+    initial.emplace_back(x * 1_m, y * 1_m, 0_deg);
+    arena.SpawnPiece(fuel, initial.back());
+    arena.SetBodyVelocity(arena.GetPieces().back().body, {vx * 1_mps, vy * 1_mps, 0_rad_per_s});
+  }
+  auto redIntake = MakeIntake(red);
+  redIntake.centre = {(.68 - OFFSET) * 1_m, 0_m, 0_deg};
+  redIntake.batch = 1;
+  redIntake.cooldownTicks = 16;
+  auto blueIntake = MakeIntake(blue);
+  blueIntake.cooldownTicks = 24;
+  std::error_code ec;
+  DataLogWriter log{"RebuiltMidfieldContact.wpilog", ec};
+  REQUIRE_FALSE(ec);
+  StructArrayLogEntry<Pose3d> robot{log, "/Rebuilt/Bessie", 1},
+    opponent{log, "/Rebuilt/KitBots", 1}, pieces{log, "/Rebuilt/Fuel", 1},
+    turret{log, "/Rebuilt/BessieTurret", 1};
+  IntegerArrayLogEntry ids{log, "/Rebuilt/FuelIds", 1};
+  IntegerLogEntry inventory{log, "/Rebuilt/Inventory", 1},
+    blueHeld{log, "/Rebuilt/NorthInventory", 1}, redScore{log, "/Rebuilt/RedEntries", 1},
+    score{log, "/Rebuilt/HubEntries", 1};
+  DoubleLogEntry speed{log, "/Rebuilt/KitSpeed", 1};
+  BooleanLogEntry contact{log, "/Rebuilt/Touching", 1};
+  int contacts = 0, streak = 0, redFlank = 0, bluePivot = 0, lastPivot = -100;
+  double redYaw = std::numbers::pi, blueYaw = 0, redMin = redYaw, redMax = redYaw, blueMin = 0,
+         blueMax = 0;
+  double previousRed = redYaw, previousBlue = blueYaw, pushDistance = 0;
+  Translation2d firstContact;
+  bool touched = false;
+  for (int i = 0; i < WARMUP + RECORDED_TICKS; ++i) {
+    const auto a = arena.GetBodyState(red.body), b = arena.GetBodyState(blue.body);
+    const auto visual =
+      a.pose.TransformBy(Transform2d{Translation2d{-OFFSET * 1_m, 0_m}, Rotation2d{}});
+    const double ca = a.pose.Rotation().Cos(), sa = a.pose.Rotation().Sin(),
+                 cb = b.pose.Rotation().Cos(), sb = b.pose.Rotation().Sin();
+    double separation = -1e9;
+    for (const auto axis :
+      std::array<std::array<double, 2>, 4>{{{ca, sa}, {-sa, ca}, {cb, sb}, {-sb, cb}}}) {
+      const double x = axis[0], y = axis[1];
+      const double distance =
+        std::abs((a.pose.X() - b.pose.X()).value() * x + (a.pose.Y() - b.pose.Y()).value() * y);
+      const double radius = RED_LENGTH / 2 * std::abs(ca * x + sa * y) +
+                            WIDTH / 2 * std::abs(-sa * x + ca * y) +
+                            WIDTH / 2 * (std::abs(cb * x + sb * y) + std::abs(-sb * x + cb * y));
+      separation = std::max(separation, distance - radius);
+    }
+    const bool pressing = separation < .02;
+    streak = pressing ? streak + 1 : 0;
+    if (pressing) {
+      if (!touched) {
+        firstContact = (a.pose.Translation() + b.pose.Translation()) / 2;
+        touched = true;
+      }
+      if (i >= WARMUP)
+        ++contacts;
+      pushDistance = std::max(pushDistance,
+        ((a.pose.Translation() + b.pose.Translation()) / 2).Distance(firstContact).value());
+    }
+    if (streak > 15 && redFlank == 0)
+      redFlank = 35;
+    if (streak > 25 && i - lastPivot > 65) {
+      bluePivot = 30;
+      lastPivot = i;
+    }
+    double best = 1e9, fx = cx, fy = cy;
+    const double mx = (visual.X().value() + b.pose.X().value()) / 2,
+                 my = (visual.Y().value() + b.pose.Y().value()) / 2;
+    for (const auto& p : arena.GetPieces()) {
+      if (p.state != PieceState::Grounded)
+        continue;
+      const double x = p.pose.X().value(), y = p.pose.Y().value(),
+                   fromPile = std::hypot(x - cx, y - cy);
+      if (fromPile > 1.7)
+        continue;
+      const double priority = std::hypot(x - mx, y - my) + .4 * fromPile;
+      if (priority < best) {
+        best = priority;
+        fx = x;
+        fy = y;
+      }
+    }
+    const double ra = std::atan2(fy - visual.Y().value(), fx - visual.X().value());
+    const double ba = std::atan2(fy - b.pose.Y().value(), fx - b.pose.X().value());
+    const double flank = redFlank > 0 ? .55 : 0;
+    const double rx = fx - .3 * std::cos(ra) - flank * std::sin(ra),
+                 ry = fy - .3 * std::sin(ra) + flank * std::cos(ra);
+    const double dx = rx - a.pose.X().value(), dy = ry - a.pose.Y().value();
+    const double gain = std::min(3., 1.25 / std::max(.01, std::hypot(dx, dy)));
+    const double redTurn = std::remainder(
+      ra + (redFlank > 0 ? .2 : 0) - a.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
+    ApplyDrive(arena, red.body,
+      {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(redTurn * 4., -2.2, 2.2) * 1_rad_per_s});
+    const double blueTurn = std::remainder(
+      ba + (bluePivot > 0 ? -.9 : 0) - b.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
+    const double forward = bluePivot > 20             ? -.4
+                           : std::abs(blueTurn) > 1.4 ? 0
+                                                      : 1.05 * std::max(0., std::cos(blueTurn));
+    ApplyDrive(arena, blue.body,
+      {forward * cb * 1_mps, forward * sb * 1_mps,
+        std::clamp(blueTurn * 4., -2.2, 2.2) * 1_rad_per_s});
+    arena.Collect(red.body, redIntake);
+    arena.Collect(blue.body, blueIntake);
+    red.turret.Update(std::atan2(MID - visual.Y().value(), RED - visual.X().value()),
+      visual.Rotation().Radians().value(), a.velocity.omega.value());
+    if (redFlank > 0)
+      --redFlank;
+    if (bluePivot > 0)
+      --bluePivot;
+    redYaw +=
+      std::remainder(a.pose.Rotation().Radians().value() - previousRed, 2 * std::numbers::pi);
+    blueYaw +=
+      std::remainder(b.pose.Rotation().Radians().value() - previousBlue, 2 * std::numbers::pi);
+    previousRed = a.pose.Rotation().Radians().value();
+    previousBlue = b.pose.Rotation().Radians().value();
+    redMin = std::min(redMin, redYaw);
+    redMax = std::max(redMax, redYaw);
+    blueMin = std::min(blueMin, blueYaw);
+    blueMax = std::max(blueMax, blueYaw);
+    if (i >= WARMUP) {
+      const auto t = 1 + (i - WARMUP) * 20000000LL;
+      robot.Append(std::array{arena.Project(visual)}, t);
+      opponent.Append(std::array{arena.Project(b.pose)}, t);
+      const auto component = GetTurretPose(red.turret.angle);
+      turret.Append(std::array{component, component}, t);
+      std::vector<Pose3d> poses;
+      std::vector<int64_t> identities;
+      for (size_t j = 0; j < arena.GetPieces().size(); ++j) {
+        const auto& p = arena.GetPieces()[j];
+        if (p.state == PieceState::Grounded) {
+          poses.push_back(p.pose);
+          identities.push_back(j);
+        }
+      }
+      pieces.Append(poses, t);
+      ids.Append(identities, t);
+      contact.Append(pressing, t);
+      inventory.Append(arena.CountHeld(red.body), t);
+      blueHeld.Append(arena.CountHeld(blue.body), t);
+      redScore.Append(MIDMATCH_SCORE[0], t);
+      score.Append(MIDMATCH_SCORE[0] + MIDMATCH_SCORE[1], t);
+      speed.Append(std::hypot(b.velocity.vx.value(), b.velocity.vy.value()), t);
+      REQUIRE(
+        poses.size() + arena.CountHeld(red.body) + arena.CountHeld(blue.body) == initial.size());
+    }
+    session.Step(arena);
+  }
+  log.Flush();
+  std::cout << "Midfield fight: contact " << contacts * .02 << "s, rotations "
+            << (redMax - redMin) * 180 / std::numbers::pi << " / "
+            << (blueMax - blueMin) * 180 / std::numbers::pi << " deg, push " << pushDistance
+            << "m, held " << arena.CountHeld(red.body) << " / " << arena.CountHeld(blue.body)
+            << "\n";
+  CHECK(contacts >= 60);
+  CHECK(redMax - redMin > 1.5);
+  CHECK(blueMax - blueMin > 1.5);
+  CHECK(pushDistance > .4);
+  CHECK(arena.CountHeld(red.body) > 0);
+  CHECK(arena.CountHeld(blue.body) > 0);
 }
 
 TEST_CASE("REBUILT turret settles before a fresh burst and tracks during firing", "[Rebuilt]") {
@@ -255,8 +660,80 @@ TEST_CASE("REBUILT turret settles before a fresh burst and tracks during firing"
   CHECK_FALSE(turret.CanFire());
 }
 
+void DriveKitDepot(SimArena& arena, Rider& rider, int phase) {
+  const auto pose = arena.GetBodyState(rider.body).pose;
+  const double x = pose.X().value(), y = pose.Y().value(), depotY = 5.9649 - .228;
+  const auto near = [&](double px, double py) { return std::hypot(x - px, y - py) < .08; };
+  switch (rider.depotStage) {
+    case 0:
+      if (x < BLUE - 1.6) {
+        rider.depotStage = 2;
+        break;
+      }
+      if (near(6.55, rider.lane)) {
+        if (AimKitBot(arena, rider, 0))
+          rider.depotStage = 1;
+      } else
+        DriveTankToward(arena, rider.body, 6.55, rider.lane, 1.8);
+      break;
+    case 1:
+      DriveTankToward(arena, rider.body, 2.7, rider.lane, 1.6);
+      if (near(2.7, rider.lane))
+        rider.depotStage = 2;
+      break;
+    case 2:
+      if (near(2., depotY)) {
+        if (AimKitBot(arena, rider, std::numbers::pi))
+          rider.depotStage = 3;
+      } else
+        DriveTankToward(arena, rider.body, 2., depotY, 1.2);
+      break;
+    case 3: {
+      auto intake = MakeIntake(rider);
+      intake.capacity = KITBOT_DEPOT_LOAD;
+      intake.limits["Fuel"] = KITBOT_DEPOT_LOAD;
+      double closest = 0;
+      for (int i = MIDFIELD_FUEL; i < MIDFIELD_FUEL + DEPOT_FUEL; ++i) {
+        const auto& p = arena.GetPieces()[i];
+        if (p.state == PieceState::Grounded && std::abs(p.pose.Y().value() - depotY) < .25)
+          closest = std::max(closest, p.pose.X().value());
+      }
+      DriveTankToward(arena, rider.body, std::max(.74, closest + .54), depotY, .18, false);
+      if (std::abs(std::remainder(
+            pose.Rotation().Radians().value() - std::numbers::pi, 2 * std::numbers::pi)) < .12)
+        arena.Collect(rider.body, intake);
+      if (arena.CountHeld(rider.body) == KITBOT_DEPOT_LOAD) {
+        rider.depotReadyPhase = phase;
+        rider.depotLaunchStart = rider.launched;
+        rider.depotStage = 4;
+      }
+      break;
+    }
+    case 4:
+      DriveTankToward(arena, rider.body, 2.7, depotY, .95);
+      if (near(2.7, depotY))
+        rider.depotStage = 5;
+      break;
+    case 5: {
+      const auto muzzle = GetKitMuzzle(arena, rider.body);
+      const double heading = std::atan2(MID - muzzle.Y().value(), BLUE - muzzle.X().value());
+      if (AimKitBot(arena, rider, heading) && phase % 6 == 0) {
+        const int previous = rider.launched;
+        LaunchAtHub(arena, rider);
+        if (rider.launched > previous && rider.depotFirstShotPhase < 0)
+          rider.depotFirstShotPhase = phase;
+      }
+      break;
+    }
+  }
+}
+
 // Turn while approaching, then leave once the planned load is collected.
 void DriveDepotCycle(SimArena& arena, Rider& rider, int phase) {
+  if (!rider.red) {
+    DriveKitDepot(arena, rider, phase);
+    return;
+  }
   const auto pose = arena.GetBodyState(rider.body).pose;
   const double x = pose.X().value(), y = pose.Y().value();
   double depotY = rider.red ? 2.1041 : 5.9649;
@@ -325,15 +802,22 @@ void DriveDepotCycle(SimArena& arena, Rider& rider, int phase) {
 
 // Each robot crosses its own bump, sweeps midfield, reverses and fires on the move.
 void DriveCycle(SimArena& arena, Rider& rider, int tick) {
+  if (!rider.red) {
+    DriveKitCycle(arena, rider, tick);
+    return;
+  }
   const int phase = (tick + rider.offset) % 450;
   const double sign = rider.red ? -1 : 1;
   const double hub = rider.red ? RED : BLUE;
   const auto pose = arena.GetBodyState(rider.body).pose;
   const double x = pose.X().value(), y = pose.Y().value();
   const auto intake = MakeIntake(rider);
-  const bool collecting = phase < 165 && arena.CountHeld(rider.body) < intake.capacity;
-  const double target = collecting ? 9.15 : phase < 330 ? 2.1 : 3.1;
-  const double sweep = phase < 290 ? 0 : .75 * std::sin((phase - 290) * .028);
+  const bool collecting =
+    !rider.firingBurst && phase < 165 && arena.CountHeld(rider.body) < intake.capacity;
+  const double target = rider.firingBurst ? 3.1 : collecting ? 9.15 : phase < 330 ? 2.1 : 3.1;
+  const double sweep = rider.firingBurst ? .55 * std::sin(tick * .028)
+                       : phase < 290     ? 0
+                                         : .75 * std::sin((phase - 290) * .028);
   double dx = (rider.red ? LENGTH - target : target) - x;
   double dy = rider.lane + sweep - y;
   // After clearing the ramp, chase loose Fuel instead of repeating an empty pickup lane.
@@ -361,7 +845,7 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
   const double speed =
     collecting && std::abs(x - LENGTH / 2) < 1.9 ? (rider.red ? 1.15 : .35) : 3.25;
   double gain = std::min(3.5, speed / std::max(.01, std::hypot(dx, dy)));
-  auto heading = phase >= 275
+  auto heading = rider.firingBurst || phase >= 275
                    ? std::atan2(MID - y, hub - x)
                    : (phase >= 54 && collecting ? std::atan2(dy, dx) : std::atan2(dy, sign * 1.5));
   // Cross the ramp along its length. Its end plates are solid obstacles.
@@ -383,8 +867,11 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
     {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(turn * 5., -3.5, 3.5) * 1_rad_per_s});
   if (collecting)
     arena.Collect(rider.body, intake);
-  if (phase >= 295 && phase % 6 == 0 && sign * (hub - x) > 1.15) {
+  if ((rider.firingBurst || phase >= 295) && tick % 6 == 0 && sign * (hub - x) > 1.15) {
+    const int previous = rider.launched;
     LaunchAtHub(arena, rider);
+    if (rider.launched > previous)
+      rider.firingBurst = arena.CountHeld(rider.body) > 0;
   }
 }
 
@@ -609,9 +1096,11 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   size_t previousNorthHeld = 0;
   int lastNorthCapture = -12;
   auto project = [&](const Rider& r) { return arena.Project(arena.GetBodyState(r.body).pose); };
-  int settledShots = 0, trackingShots = 0, redScored = 0;
-  for (int tick = 0; tick < 5850; ++tick) {
+  int settledShots = 0, trackingShots = 0, redScored = 0, openingShots = 0;
+  bool openingFinished = false;
+  for (int tick = 0; tick < 6250; ++tick) {
     const int previousShots = bessie.launched;
+    const std::array<int, 2> previousKitShots{north.launched, south.launched};
     const bool fresh = bessie.turret.idleTicks >= 34;
     session.Step([&] {
       const auto state = arena.GetBodyState(bessie.body);
@@ -625,7 +1114,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
           DriveCycle(arena, *rider, tick);
         else if (rider == &bessie && tick < 5300)
           DriveDepotCycle(arena, *rider, tick - 4500);
-        else if (rider == &north && tick >= 4750 && tick < 5550)
+        else if (rider == &north && tick >= 4750 && tick < 5850)
           DriveDepotCycle(arena, *rider, tick - 4750);
         else
           ApplyDrive(arena, rider->body, {});
@@ -647,12 +1136,24 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     const int64_t t = 1 + tick * 20000000LL;
     turretYaw.Append(bessie.turret.angle, t);
     turretError.Append(bessie.turret.error, t);
-    const double yaw = bessie.turret.angle;
-    const Pose3d mechanism{(-.14 + .14 * std::cos(yaw) - .14 * std::sin(yaw)) * 1_m,
-      (-.14 + .14 * std::sin(yaw) + .14 * std::cos(yaw)) * 1_m, 0_m,
-      Rotation3d{0_rad, 0_rad, yaw * 1_rad}};
+    const auto mechanism = GetTurretPose(bessie.turret.angle);
     turretPoses.Append(std::array{mechanism, mechanism}, t);
+    for (size_t i = 0; i < 2; ++i) {
+      const auto& kit = i == 0 ? north : south;
+      if (kit.launched > previousKitShots[i]) {
+        const auto state = arena.GetBodyState(kit.body);
+        CHECK(std::hypot(state.velocity.vx.value(), state.velocity.vy.value()) < .06);
+        CHECK(std::abs(state.velocity.omega.value()) < .1);
+      }
+    }
     if (bessie.launched > previousShots) {
+      if (!openingFinished) {
+        ++openingShots;
+        if (arena.CountHeld(bessie.body) == 0) {
+          CHECK(openingShots == CAPACITY);
+          openingFinished = true;
+        }
+      }
       shotError.Append(bessie.turret.error, t);
       freshBurst.Append(fresh, t);
       if (fresh) {
@@ -750,6 +1251,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
             << north.launched << " " << south.launched << " entries " << arena.GetScore() << "\n";
   CHECK(crossings >= 15);
   CHECK(bessie.launched >= 30);
+  CHECK(openingFinished);
   CHECK(settledShots > 0);
   CHECK(trackingShots > 0);
   CHECK(redScored < bessie.launched);
@@ -763,7 +1265,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   for (const auto* rider : {&bessie, &north}) {
     CHECK(rider->depotReadyPhase >= 0);
     CHECK(rider->depotFirstShotPhase > rider->depotReadyPhase);
-    CHECK(rider->depotFirstShotPhase - rider->depotReadyPhase <= 80);
+    CHECK(rider->depotFirstShotPhase - rider->depotReadyPhase <= (rider->red ? 80 : 200));
     CHECK(rider->launched - rider->depotLaunchStart == (rider->red ? CAPACITY : KITBOT_DEPOT_LOAD));
   }
   for (int first : {MIDFIELD_FUEL, MIDFIELD_FUEL + DEPOT_FUEL}) {

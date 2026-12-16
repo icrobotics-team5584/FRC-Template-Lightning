@@ -35,8 +35,15 @@
                     "logType": "Pose3d[]",
                     "visible": true,
                     "options": {
-                      "model": "Bessie 2026 (5584)"
+                      "model": "Bessie 2026 Red (5584)"
                     }
+                  },
+                  {
+                    "type": "component",
+                    "logKey": "/Rebuilt/BessieTurret",
+                    "logType": "Pose3d[]",
+                    "visible": true,
+                    "options": {}
                   },
                   {
                     "type": "robot",
