@@ -136,10 +136,11 @@ void ApplyDrive(SimArena& arena, BodyHandle body, ChassisVelocities target, bool
             state.velocity.omega + spin * 1_rad_per_s});
 }
 
-Pose3d GetMuzzle(SimArena& arena, BodyHandle body) {
+Pose3d GetMuzzle(SimArena& arena, BodyHandle body, double bodyOffset = 0) {
   // Approximate centre of the shooter assembly in model_0, measured from mesh bounds.
   return arena.Project(arena.GetBodyState(body).pose)
-    .TransformBy(Transform3d{Translation3d{-.14_m, -.14_m, .50_m}, Rotation3d{}});
+    .TransformBy(
+      Transform3d{Translation3d{(-.14 - bodyOffset) * 1_m, -.14_m, .50_m}, Rotation3d{}});
 }
 
 // Exit near the launcher wheel in the transformed KitBot asset.
@@ -225,9 +226,10 @@ Intake MakeIntake(const Rider& rider) {
   return {{.56_m, 0_m, 0_deg}, {.16_m, .50_m}, {{"Fuel", KITBOT_CAPACITY}}, KITBOT_CAPACITY, 1, 12};
 }
 
-void LaunchAtHub(SimArena& arena, Rider& rider) {
+void LaunchAtHub(SimArena& arena, Rider& rider, double bodyOffset = 0) {
   const auto state = arena.GetBodyState(rider.body);
-  const auto origin = rider.red ? GetMuzzle(arena, rider.body) : GetKitMuzzle(arena, rider.body);
+  const auto origin =
+    rider.red ? GetMuzzle(arena, rider.body, bodyOffset) : GetKitMuzzle(arena, rider.body);
   if (!rider.red) {
     const double error =
       std::remainder(std::atan2(MID - origin.Y().value(), BLUE - origin.X().value()) -
@@ -443,6 +445,8 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
                        .layer = CollisionLayer::STATIC_ELEMENT,
                        .height = 1.3_m},
       {hub * 1_m, MID * 1_m, 0_deg});
+    arena.AddTarget({"Fuel", {hub * 1_m, MID * 1_m, 72_in, Rotation3d{}}, Disposition::Remove,
+      BoxFootprint{1_m, 1_m}});
     for (double side : {-1., 1.})
       arena.CreateBody({.footprint = BoxFootprint{1.128_m, .30_m},
                          .layer = CollisionLayer::STATIC_ELEMENT,
@@ -450,7 +454,7 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
         {hub * 1_m, (MID + side * 2.60) * 1_m, 0_deg});
   }
   constexpr double OFFSET = .1075, RED_LENGTH = 1.085, WIDTH = .87;
-  constexpr int WARMUP = 50, RECORDED_TICKS = 500;
+  constexpr int WARMUP = 50, RECORDED_TICKS = 800;
   const double cx = MIDMATCH_CENTRE[0], cy = MIDMATCH_CENTRE[1];
   Rider red{arena.CreateBody({.footprint = BoxFootprint{RED_LENGTH * 1_m, WIDTH * 1_m},
                                .mass = 55_kg,
@@ -489,7 +493,11 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
          blueMax = 0;
   double previousRed = redYaw, previousBlue = blueYaw, pushDistance = 0;
   Translation2d firstContact;
-  bool touched = false;
+  bool touched = false, redReturning = false, blueReturning = false;
+  int redReturnStage = 0, returned = 0;
+  size_t peakRedLoad = 0;
+  std::array<int, 2> exits{};
+  std::array<std::array<int, 2>, 16> returnHistory{};
   for (int i = 0; i < WARMUP + RECORDED_TICKS; ++i) {
     if (i < WARMUP) {
       session.Step(arena);
@@ -561,33 +569,55 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
     const double ba = std::atan2(bfy - b.pose.Y().value(), bfx - b.pose.X().value());
     const double redTurn =
       std::remainder(ra - a.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
-    if (redLoad == CAPACITY) {
-      const double leaveX = RED - 1.85 - OFFSET, leaveY = cy > MID ? 5.61 : 2.46;
-      const double dx = leaveX - a.pose.X().value(), dy = leaveY - a.pose.Y().value();
-      const double gain = std::min(3., 3.8 / std::max(.01, std::hypot(dx, dy)));
-      ApplyDrive(arena, red.body, {dx * gain * 1_mps, dy * gain * 1_mps, 0_rad_per_s});
+    peakRedLoad = std::max(peakRedLoad, redLoad);
+    redReturning = redReturning || redLoad == CAPACITY;
+    if (redReturning) {
+      const double lane = cy > MID ? 5.61 : 2.46;
+      const double turn =
+        std::remainder(-a.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
+      const double entryX = RED - 1.85 - OFFSET;
+      if (redReturnStage == 0 &&
+          std::hypot(entryX - a.pose.X().value(), lane - a.pose.Y().value()) < .12 &&
+          std::abs(turn) < .1)
+        redReturnStage = 1;
+      const double dx = (redReturnStage == 0 ? entryX : RED + 1.85 - OFFSET) - a.pose.X().value();
+      const double dy = lane - a.pose.Y().value();
+      const double gain =
+        std::min(3., (redReturnStage == 0 ? 3.8 : 1.7) / std::max(.01, std::hypot(dx, dy)));
+      ApplyDrive(arena, red.body,
+        {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(turn * 5., -3., 3.) * 1_rad_per_s});
     } else {
       const double speed = 3.8 * std::max(0., std::cos(redTurn));
       ApplyDrive(arena, red.body,
         {speed * std::cos(ra) * 1_mps, speed * std::sin(ra) * 1_mps,
           std::clamp(redTurn * 5., -3., 3.) * 1_rad_per_s});
     }
-    if (blueLoad == KITBOT_CAPACITY)
-      DriveTankToward(arena, blue.body, BLUE + 1.85, cy > MID ? 5.61 : 2.46, 1.5);
+    if (!blueReturning && blueLoad == KITBOT_CAPACITY) {
+      blueReturning = true;
+      blue.lane = cy > MID ? 5.61 : 2.46;
+      blue.kitStage = KitStage::InEntry;
+    }
+    if (blueReturning)
+      DriveKitCycle(arena, blue, i - WARMUP);
     else
       DriveTankToward(
         arena, blue.body, bfx + .5 * std::cos(ba), bfy + .5 * std::sin(ba), 1.5, false);
     auto redIntake = MakeIntake(red);
     redIntake.centre = {(.59 - OFFSET) * 1_m, 0_m, 0_deg};
-    if (arena.Collect(red.body, redIntake))
+    if (!redReturning && arena.Collect(red.body, redIntake))
       lastRedPickup = i;
-    if (arena.Collect(blue.body, blueIntake))
+    if (!blueReturning && arena.Collect(blue.body, blueIntake))
       lastBluePickup = i;
     if (redLoad < CAPACITY)
       redPeakSpeed =
         std::max(redPeakSpeed, std::hypot(a.velocity.vx.value(), a.velocity.vy.value()));
-    red.turret.Update(std::atan2(MID - visual.Y().value(), RED - visual.X().value()),
+    const auto muzzle = GetMuzzle(arena, red.body, OFFSET);
+    const auto motion = GetMuzzleVelocity(arena, red.body, muzzle);
+    red.turret.Update(std::atan2((MID - muzzle.Y().value()) / 1.12 - motion[1],
+                        (RED - muzzle.X().value()) / 1.12 - motion[0]),
       visual.Rotation().Radians().value(), a.velocity.omega.value());
+    if (redReturning && visual.X().value() > RED + 1.2 && i % 6 == 0)
+      LaunchAtHub(arena, red, OFFSET);
     redYaw +=
       std::remainder(a.pose.Rotation().Radians().value() - previousRed, 2 * std::numbers::pi);
     blueYaw +=
@@ -606,9 +636,12 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
       turret.Append(std::array{component, component}, t);
       std::vector<Pose3d> poses;
       std::vector<int64_t> identities;
+      std::array<int, 2> entries{};
       for (size_t j = 0; j < arena.GetPieces().size(); ++j) {
         const auto& p = arena.GetPieces()[j];
-        if (p.state == PieceState::Grounded) {
+        if (p.state == PieceState::Removed)
+          ++entries[p.pose.X().value() > LENGTH / 2];
+        if (p.state == PieceState::Grounded || p.state == PieceState::Airborne) {
           poses.push_back(p.pose);
           identities.push_back(j);
         }
@@ -618,11 +651,28 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
       contact.Append(pressing, t);
       inventory.Append(arena.CountHeld(red.body), t);
       blueHeld.Append(arena.CountHeld(blue.body), t);
-      redScore.Append(MIDMATCH_SCORE[0], t);
-      score.Append(MIDMATCH_SCORE[0] + MIDMATCH_SCORE[1], t);
+      redScore.Append(MIDMATCH_SCORE[0] + entries[1], t);
+      score.Append(MIDMATCH_SCORE[0] + MIDMATCH_SCORE[1] + arena.GetScore(), t);
       speed.Append(std::hypot(b.velocity.vx.value(), b.velocity.vy.value()), t);
-      REQUIRE(
-        poses.size() + arena.CountHeld(red.body) + arena.CountHeld(blue.body) == initial.size());
+      CHECK(arena.CountHeld(red.body) <= CAPACITY);
+      CHECK(arena.CountHeld(blue.body) <= KITBOT_CAPACITY);
+      REQUIRE(poses.size() + arena.CountHeld(red.body) + arena.CountHeld(blue.body) +
+                arena.GetScore() - returned ==
+              initial.size());
+      auto& due = returnHistory[(i - WARMUP) % returnHistory.size()];
+      for (int hub = 0; hub < 2; ++hub) {
+        while (exits[hub] < due[hub]) {
+          const double side = hub == 0 ? 1. : -1.;
+          const double angle = exits[hub] % 2 ? -.8 : .8;
+          arena.SpawnPiece(
+            fuel, {(LENGTH / 2 - side * 2.87) * 1_m, (MID + .36 * angle) * 1_m, 0_deg});
+          arena.SetBodyVelocity(
+            arena.GetPieces().back().body, {side * 1.47_mps, angle * 1.04_mps, 0_rad_per_s});
+          ++returned;
+          ++exits[hub];
+        }
+      }
+      due = entries;
     }
     session.Step(arena);
   }
@@ -634,8 +684,12 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
             << " / " << arena.CountHeld(blue.body) << "\n";
   CHECK(contacts > 0);
   CHECK(redPeakSpeed > 2.);
-  CHECK(arena.CountHeld(red.body) >= 16);
-  CHECK(arena.CountHeld(blue.body) >= 8);
+  CHECK(peakRedLoad == CAPACITY);
+  CHECK(red.launched == CAPACITY);
+  CHECK(arena.CountHeld(red.body) == 0);
+  CHECK(arena.GetBodyState(red.body).pose.X().value() > RED + 1.2);
+  CHECK(arena.CountHeld(blue.body) + blue.launched >= 8);
+  CHECK(arena.GetScore() > 0);
 }
 
 TEST_CASE("REBUILT turret settles before a fresh burst and tracks during firing", "[Rebuilt]") {
@@ -712,8 +766,6 @@ void DriveKitDepot(SimArena& arena, Rider& rider, int phase) {
       break;
     case 3: {
       auto intake = MakeIntake(rider);
-      intake.capacity = KITBOT_DEPOT_LOAD;
-      intake.limits["Fuel"] = KITBOT_DEPOT_LOAD;
       double closest = 0;
       for (int i = MIDFIELD_FUEL; i < MIDFIELD_FUEL + DEPOT_FUEL; ++i) {
         const auto& p = arena.GetPieces()[i];
@@ -722,7 +774,8 @@ void DriveKitDepot(SimArena& arena, Rider& rider, int phase) {
       }
       DriveTankToward(arena, rider.body, std::max(.74, closest + .54), depotY, .18, false);
       if (std::abs(std::remainder(
-            pose.Rotation().Radians().value() - std::numbers::pi, 2 * std::numbers::pi)) < .12)
+            pose.Rotation().Radians().value() - std::numbers::pi, 2 * std::numbers::pi)) < .12 &&
+          arena.CountHeld(rider.body) < KITBOT_DEPOT_LOAD)
         arena.Collect(rider.body, intake);
       if (arena.CountHeld(rider.body) == KITBOT_DEPOT_LOAD) {
         rider.depotReadyPhase = phase;
@@ -761,14 +814,16 @@ void DriveDepotCycle(SimArena& arena, Rider& rider, int phase) {
   double depotY = rider.red ? 2.1041 : 5.9649;
   const size_t pickupLimit = rider.red ? DEPOT_FUEL : KITBOT_DEPOT_LOAD;
   auto intake = MakeIntake(rider);
-  intake.capacity = pickupLimit;
-  intake.limits["Fuel"] = pickupLimit;
   if (!rider.red)
     depotY -= .228;
   const double intakeHeading = rider.red ? 0 : std::numbers::pi;
   const double intakeTurn = (Rotation2d{intakeHeading * 1_rad} - pose.Rotation()).Radians().value();
   if (rider.depotReadyPhase < 0 && std::abs(intakeTurn) < .12) {
-    arena.Collect(rider.body, intake);
+    const auto held = arena.CountHeld(rider.body);
+    if (held < pickupLimit) {
+      intake.batch = std::min(intake.batch, pickupLimit - held);
+      arena.Collect(rider.body, intake);
+    }
     if (arena.CountHeld(rider.body) == pickupLimit) {
       rider.depotReadyPhase = phase;
       rider.depotLaunchStart = rider.launched;
@@ -1169,6 +1224,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
           ApplyDrive(arena, rider->body, {});
     });
     const auto northHeld = arena.CountHeld(north.body);
+    CHECK(arena.CountHeld(bessie.body) <= CAPACITY);
     CHECK(northHeld <= KITBOT_CAPACITY);
     CHECK(arena.CountHeld(south.body) <= KITBOT_CAPACITY);
     if (northHeld > previousNorthHeld) {

@@ -40,6 +40,10 @@ other,contact=read(release/'RebuiltMidfieldContact.wpilog')
 _,trench=read(release/'RebuiltTrench.wpilog')
 _,rollback=read(release/'RebuiltRollback.wpilog')
 _,intake=read(release/'RebuiltIntake.wpilog')
+for recording in (first, contact, trench, rollback, intake):
+    for field, capacity in (('Inventory', 40), ('NorthInventory', 12)):
+        assert all(0 <= int.from_bytes(value, 'little', signed=True) <= capacity
+                   for value in recording.get(field, {}).values()), f'{field} exceeds hopper capacity'
 import math
 rollback['HeightM']={}
 rollback['PitchDeg']={}
@@ -91,7 +95,7 @@ cuts=[
  ('01 Volley','Arc',first,[(2,volley-10,volley+43),(2,volley+43,volley+43),(volley_tail,volley+43,volley_end+60)],'Bessie  •  Team 5584'),
  ('02 Rush','Wide',first,[(7,0,350)],'408 midfield Fuel. 24 in each depot.'),
  ('03 Ramp','Ramp',rollback,[(3,0,150)],'Coast mode: gravity pulls Bessie downhill.'),
- ('04 Contact','Contact',contact,[(10,0,500)],'Opposing robots and loose Fuel exchange contact forces.'),
+ ('04 Contact','Contact',contact,[(16,0,800)],'Opposing robots and loose Fuel exchange contact forces.'),
  ('04b Trench','Trench',trench,[(5,0,250)],'Bessie passes under the trench.'),
  ('05 Pickup','Intake',intake,[(4,0,200)],'Fuel disappears into the hopper.'),
  ('06 Flight','Hub',first,[(1,flight,flight+50),(2,flight+50,flight+50),(3,flight+50,flight+200)],'Follow the arc into the red hub.'),
@@ -157,7 +161,7 @@ def camera_pose(angle, u):
         start=end=(pose[0]+2.5,pose[1]+.8,2.8)
         focus=(pose[0],pose[1]-.6,.2)
     if angle=='Contact':
-        frame=min(499,u*500)
+        frame=min(799,u*800)
         red_pose=struct.unpack('<7d',smooth(contact,'Bessie',frame))
         blue_pose=struct.unpack('<7d',smooth(contact,'KitBots',frame))
         mx=(red_pose[0]+blue_pose[0])/2;my=(red_pose[1]+blue_pose[1])/2
@@ -308,7 +312,7 @@ guide=['# REBUILT 2026 | Team 5584','',
 'Copy Robot_5584Director and Robot_Bessie2026Red into the AdvantageScope user assets folder and restart the viewer. Import Cameras.json in AdvantageScope 2026 and load Director.wpilog. Use 1× playback. The timing includes slow motion, acceleration and held frames. Select Play for automatic cuts and camera motion. Wide stays fixed. The Playback sidebar labels deliberate freezes and shows a resume countdown and recorded speed. To film, load each numbered take with the matching camera tab, select the beginning and wait for the Fuel mesh to appear. Record the 3D viewport only. Import Captions.srt over the assembled showcase.','',
 'The midfield contact and trench takes are separate from the three-robot run. The contact drivers compete for Fuel, recover after impact and keep driving. The hub count includes both sides.','',
 '| Time | Take | View | Capture cue |','|---|---|---|---|']
-notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.','Show the midfield contest continuously at 1x: impact, driver recovery and Fuel pickup.', 'Follow Bessie under the trench at normal speed.','Show the dense intake pass continuously. Inventory rises from 0 to 40 in 1.2-1.5 seconds of pickup.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Collect the depot, then widen to show Bessie emptying her 24-piece depot load into the red hub.','KitBot creeps through a narrow lane and picks up one Fuel at a time. It leaves with six held and at least 18 original depot Fuel remaining.','Let ground Fuel stop rolling, leave three quiet seconds, then fade out.']
+notes=['Start on the first volley. Cut on the first held arc.','Hard cut back to the untouched midfield and depot piles.','Show downhill rollback continuously at normal speed.','Show the midfield contest continuously at 1x: Fuel pickup, contact, then both robots returning and shooting.', 'Follow Bessie under the trench at normal speed.','Show the dense intake pass continuously. Inventory rises from 0 to 40 in 1.2-1.5 seconds of pickup.','The camera moves during the two-second hold. Resume at normal speed into the red hub.','One continuous overhead take. No jumps between cycles.','Follow the blue KitBot cycle from a fresh camera angle.','Collect the depot, then widen to show Bessie emptying her 24-piece depot load into the red hub.','KitBot creeps through a narrow lane and picks up one Fuel at a time. It leaves with six held and at least 18 original depot Fuel remaining.','Let ground Fuel stop rolling, leave three quiet seconds, then fade out.']
 clock=0
 for n,cut in enumerate(cuts):
     title,angle,source,parts,caption=cut
