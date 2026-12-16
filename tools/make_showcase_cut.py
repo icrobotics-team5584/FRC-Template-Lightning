@@ -88,7 +88,7 @@ cuts=[
  ('01 Volley','Arc',first,[(2,volley-10,volley+43),(2,volley+43,volley+43),(3.4,volley+43,volley+213)],'Bessie  •  Team 5584'),
  ('02 Rush','Wide',first,[(7,0,350)],'408 midfield Fuel. 24 in each depot.'),
  ('03 Ramp','Ramp',rollback,[(3,0,150)],'Coast mode: gravity pulls Bessie downhill.'),
- ('04 Contact','Contact',contact,[(8,0,400)],'Opposing robots and loose Fuel exchange contact forces.'),
+ ('04 Contact','Contact',contact,[(10,0,500)],'Opposing robots and loose Fuel exchange contact forces.'),
  ('04b Trench','Trench',trench,[(5,0,250)],'Bessie passes under the trench.'),
  ('05 Pickup','Intake',intake,[(4,0,200)],'Fuel disappears into the hopper.'),
  ('06 Flight','Hub',first,[(1,flight,flight+50),(2,flight+50,flight+50),(3,flight+50,flight+200)],'Follow the arc into the red hub.'),
@@ -149,6 +149,14 @@ shots['Contact']=((contact_x+.8,contact_y-4.7,4.5),(contact_x-.2,contact_y-4.3,4
 
 def camera_pose(angle, u):
     start, end, focus = shots[angle]
+    if angle=='Contact':
+        frame=min(499,u*500)
+        red_pose=struct.unpack('<7d',smooth(contact,'Bessie',frame))
+        blue_pose=struct.unpack('<7d',smooth(contact,'KitBots',frame))
+        mx=(red_pose[0]+blue_pose[0])/2;my=(red_pose[1]+blue_pose[1])/2
+        spread=math.hypot(red_pose[0]-blue_pose[0],red_pose[1]-blue_pose[1])
+        start=end=(mx+.4,my-max(2.7,spread*1.05),max(2.7,spread*.75))
+        focus=(mx,my,.3)
     if angle=='Arc':
         seconds=7.4*u
         if seconds<2:

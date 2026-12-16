@@ -450,16 +450,16 @@ TEST_CASE("REBUILT midfield robots rotate and push while fighting for live Fuel"
         {hub * 1_m, (MID + side * 2.60) * 1_m, 0_deg});
   }
   constexpr double OFFSET = .1075, RED_LENGTH = 1.085, WIDTH = .87;
-  constexpr int WARMUP = 50, RECORDED_TICKS = 400;
+  constexpr int WARMUP = 50, RECORDED_TICKS = 500;
   const double cx = MIDMATCH_CENTRE[0], cy = MIDMATCH_CENTRE[1];
   Rider red{arena.CreateBody({.footprint = BoxFootprint{RED_LENGTH * 1_m, WIDTH * 1_m},
                                .mass = 55_kg,
                                .layer = CollisionLayer::ROBOT,
                                .height = .54674_m},
-              {(cx + 1.55 - OFFSET) * 1_m, (cy + .55) * 1_m, 180_deg}),
+              {(cx + .85 - OFFSET) * 1_m, (cy + .18) * 1_m, 180_deg}),
     true, cy, 0};
   Rider blue{arena.CreateOpponent({.footprint = {WIDTH * 1_m, WIDTH * 1_m},
-               .pose = {(cx - 1.55) * 1_m, (cy - .55) * 1_m, 0_deg}}),
+               .pose = {(cx - .85) * 1_m, (cy - .18) * 1_m, 0_deg}}),
     false, cy, 0};
   const PieceType fuel{"Fuel", .075_m, .15_m, .215_kg};
   std::vector<Pose2d> initial;
@@ -471,9 +471,9 @@ TEST_CASE("REBUILT midfield robots rotate and push while fighting for live Fuel"
   auto redIntake = MakeIntake(red);
   redIntake.centre = {(.68 - OFFSET) * 1_m, 0_m, 0_deg};
   redIntake.batch = 1;
-  redIntake.cooldownTicks = 16;
+  redIntake.cooldownTicks = 10;
   auto blueIntake = MakeIntake(blue);
-  blueIntake.cooldownTicks = 24;
+  blueIntake.cooldownTicks = 18;
   std::error_code ec;
   DataLogWriter log{"RebuiltMidfieldContact.wpilog", ec};
   REQUIRE_FALSE(ec);
@@ -487,12 +487,22 @@ TEST_CASE("REBUILT midfield robots rotate and push while fighting for live Fuel"
   DoubleLogEntry speed{log, "/Rebuilt/KitSpeed", 1};
   BooleanLogEntry contact{log, "/Rebuilt/Touching", 1};
   int contacts = 0, streak = 0, redFlank = 0, bluePivot = 0, lastPivot = -100;
+  int lastRedPickup = WARMUP, lastBluePickup = WARMUP;
   double redYaw = std::numbers::pi, blueYaw = 0, redMin = redYaw, redMax = redYaw, blueMin = 0,
          blueMax = 0;
   double previousRed = redYaw, previousBlue = blueYaw, pushDistance = 0;
   Translation2d firstContact;
   bool touched = false;
   for (int i = 0; i < WARMUP + RECORDED_TICKS; ++i) {
+    if (i < WARMUP) {
+      session.Step(arena);
+      continue;
+    }
+    if (i == WARMUP) {
+      CHECK(arena.CountHeld(red.body) == 0);
+      CHECK(arena.CountHeld(blue.body) == 0);
+    }
+
     const auto a = arena.GetBodyState(red.body), b = arena.GetBodyState(blue.body);
     const auto visual =
       a.pose.TransformBy(Transform2d{Translation2d{-OFFSET * 1_m, 0_m}, Rotation2d{}});
@@ -544,27 +554,104 @@ TEST_CASE("REBUILT midfield robots rotate and push while fighting for live Fuel"
         fy = y;
       }
     }
-    const double ra = std::atan2(fy - visual.Y().value(), fx - visual.X().value());
-    const double ba = std::atan2(fy - b.pose.Y().value(), fx - b.pose.X().value());
-    const double flank = redFlank > 0 ? .55 : 0;
-    const double rx = fx - .3 * std::cos(ra) - flank * std::sin(ra),
-                 ry = fy - .3 * std::sin(ra) + flank * std::cos(ra);
+    double rfx = fx, rfy = fy, bfx = fx, bfy = fy, redFront = 1e9, blueFront = 1e9;
+    if (i > WARMUP + 100) {
+      double redBest = 1e9, blueBest = 1e9;
+      for (const auto& p : arena.GetPieces()) {
+        if (p.state != PieceState::Grounded)
+          continue;
+        const double x = p.pose.X().value(), y = p.pose.Y().value();
+        const double rd = std::hypot(x - a.pose.X().value(), y - a.pose.Y().value());
+        const double bd = std::hypot(x - b.pose.X().value(), y - b.pose.Y().value());
+        if (bd > .75 && rd < redBest) {
+          redBest = rd;
+          rfx = x;
+          rfy = y;
+        }
+        if (rd > .85 && bd < blueBest) {
+          blueBest = bd;
+          bfx = x;
+          bfy = y;
+        }
+      }
+    }
+    const double redTargetX = rfx, redTargetY = rfy, blueTargetX = bfx, blueTargetY = bfy;
+    const auto redLoad = arena.CountHeld(red.body), blueLoad = arena.CountHeld(blue.body);
+    for (const auto& p : arena.GetPieces()) {
+      if (p.state != PieceState::Grounded)
+        continue;
+      const double x = p.pose.X().value(), y = p.pose.Y().value();
+      const double rdx = x - a.pose.X().value(), rdy = y - a.pose.Y().value();
+      const double bdx = x - b.pose.X().value(), bdy = y - b.pose.Y().value();
+      const double rlocalX = rdx * ca + rdy * sa, rlocalY = -rdx * sa + rdy * ca;
+      const double blocalX = bdx * cb + bdy * sb, blocalY = -bdx * sb + bdy * cb;
+      const double rerror = std::abs(rlocalX - .6) + 1.5 * std::abs(rlocalY);
+      const double berror = std::abs(blocalX - .56) + 1.5 * std::abs(blocalY);
+      if (redLoad < CAPACITY && rlocalX > .5 && rlocalX < .76 && std::abs(rlocalY) < .45 &&
+          rerror < redFront) {
+        redFront = rerror;
+        rfx = x;
+        rfy = y;
+      }
+      if (blueLoad < KITBOT_CAPACITY && blocalX > .5 && blocalX < .72 && std::abs(blocalY) < .24 &&
+          berror < blueFront) {
+        blueFront = berror;
+        bfx = x;
+        bfy = y;
+      }
+    }
+    const bool redFeeding = touched && redFront < 1e9 && i - lastRedPickup < 35 && redFlank <= 15,
+               blueFeeding =
+                 touched && blueFront < 1e9 && i - lastBluePickup < 35 && bluePivot <= 10;
+    if (!redFeeding) {
+      rfx = redTargetX;
+      rfy = redTargetY;
+    }
+    if (!blueFeeding) {
+      bfx = blueTargetX;
+      bfy = blueTargetY;
+    }
+    const double ra = std::atan2(rfy - visual.Y().value(), rfx - visual.X().value());
+    const double ba = std::atan2(bfy - b.pose.Y().value(), bfx - b.pose.X().value());
+    const double flank = redFlank > 0 && !redFeeding ? .85 : 0;
+    const double standOff = redFeeding ? .54 : .3;
+    const double rx = rfx - standOff * std::cos(ra) - flank * std::sin(ra),
+                 ry = rfy - standOff * std::sin(ra) + flank * std::cos(ra);
     const double dx = rx - a.pose.X().value(), dy = ry - a.pose.Y().value();
-    const double gain = std::min(3., 1.25 / std::max(.01, std::hypot(dx, dy)));
+    const double gain = std::min(3., (redFeeding ? .7 : 1.25) / std::max(.01, std::hypot(dx, dy)));
     const double redTurn = std::remainder(
-      ra + (redFlank > 0 ? .2 : 0) - a.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
-    ApplyDrive(arena, red.body,
-      {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(redTurn * 4., -2.2, 2.2) * 1_rad_per_s});
+      ra + (redFlank > 0 && !redFeeding ? .2 : 0) - a.pose.Rotation().Radians().value(),
+      2 * std::numbers::pi);
+    if (redLoad == CAPACITY) {
+      const double leaveX = RED - 1.85 - OFFSET, leaveY = cy > MID ? 5.61 : 2.46;
+      const double leaveDx = leaveX - a.pose.X().value(), leaveDy = leaveY - a.pose.Y().value();
+      const double leaveGain = std::min(3., 1.5 / std::max(.01, std::hypot(leaveDx, leaveDy)));
+      ApplyDrive(
+        arena, red.body, {leaveDx * leaveGain * 1_mps, leaveDy * leaveGain * 1_mps, 0_rad_per_s});
+    } else {
+      ApplyDrive(arena, red.body,
+        {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(redTurn * 4., -2.2, 2.2) * 1_rad_per_s});
+    }
     const double blueTurn = std::remainder(
-      ba + (bluePivot > 0 ? -.9 : 0) - b.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
-    const double forward = bluePivot > 20             ? -.4
+      ba + (bluePivot > 0 && !blueFeeding ? -1.5 : 0) - b.pose.Rotation().Radians().value(),
+      2 * std::numbers::pi);
+    const double feedSpeed = std::clamp(
+      (std::hypot(bfx - b.pose.X().value(), bfy - b.pose.Y().value()) - .54) * 3., 0., .65);
+    const double forward = blueFeeding                ? feedSpeed * std::max(0., std::cos(blueTurn))
+                           : bluePivot > 20           ? -.4
                            : std::abs(blueTurn) > 1.4 ? 0
                                                       : 1.05 * std::max(0., std::cos(blueTurn));
-    ApplyDrive(arena, blue.body,
-      {forward * cb * 1_mps, forward * sb * 1_mps,
-        std::clamp(blueTurn * 4., -2.2, 2.2) * 1_rad_per_s});
-    arena.Collect(red.body, redIntake);
-    arena.Collect(blue.body, blueIntake);
+    if (blueLoad == KITBOT_CAPACITY)
+      DriveTankToward(arena, blue.body, BLUE + 1.85, cy > MID ? 5.61 : 2.46, 1.5);
+    else {
+      ApplyDrive(arena, blue.body,
+        {forward * cb * 1_mps, forward * sb * 1_mps,
+          std::clamp(blueTurn * 4., -2.2, 2.2) * 1_rad_per_s});
+    }
+    if (arena.Collect(red.body, redIntake))
+      lastRedPickup = i;
+    if (arena.Collect(blue.body, blueIntake))
+      lastBluePickup = i;
     red.turret.Update(std::atan2(MID - visual.Y().value(), RED - visual.X().value()),
       visual.Rotation().Radians().value(), a.velocity.omega.value());
     if (redFlank > 0)
@@ -619,8 +706,8 @@ TEST_CASE("REBUILT midfield robots rotate and push while fighting for live Fuel"
   CHECK(redMax - redMin > 1.5);
   CHECK(blueMax - blueMin > 1.5);
   CHECK(pushDistance > .4);
-  CHECK(arena.CountHeld(red.body) > 0);
-  CHECK(arena.CountHeld(blue.body) > 0);
+  CHECK(arena.CountHeld(red.body) >= 16);
+  CHECK(arena.CountHeld(blue.body) >= 8);
 }
 
 TEST_CASE("REBUILT turret settles before a fresh burst and tracks during firing", "[Rebuilt]") {
