@@ -89,6 +89,38 @@ Pose3d GetMuzzle(SimArena& arena, BodyHandle body) {
     .TransformBy(Transform3d{Translation3d{-.14_m, -.14_m, .50_m}, Rotation3d{}});
 }
 
+// Include tangential motion of the offset shooter when the chassis turns.
+std::array<double, 2> GetMuzzleVelocity(SimArena& arena, BodyHandle body, const Pose3d& muzzle) {
+  const auto state = arena.GetBodyState(body);
+  const double omega = state.velocity.omega.value();
+  return {state.velocity.vx.value() - omega * (muzzle.Y() - state.pose.Y()).value(),
+    state.velocity.vy.value() + omega * (muzzle.X() - state.pose.X()).value()};
+}
+
+// Demonstration limits, pending turret measurements. Angles are relative to the chassis.
+struct Turret {
+  static constexpr double DT = .02, MAX_RATE = 3., MAX_ACCELERATION = 12.;
+  double angle = 0, rate = 0, error = 0;
+  int idleTicks = 1000, sample = 0;
+  std::array<double, 6> bearings{};
+
+  void Update(double bearing, double chassisYaw, double chassisRate = 0) {
+    if (sample == 0)
+      bearings.fill(bearing);
+    const auto index = sample++ % bearings.size();
+    const double delayed = bearings[index];
+    bearings[index] = bearing;
+    const double target = std::remainder(delayed - chassisYaw - angle, 2 * std::numbers::pi);
+    const double requested = std::clamp(target / .12 - chassisRate, -MAX_RATE, MAX_RATE);
+    rate += std::clamp(requested - rate, -MAX_ACCELERATION * DT, MAX_ACCELERATION * DT);
+    angle = std::remainder(angle + rate * DT, 2 * std::numbers::pi);
+    error = std::remainder(bearing - chassisYaw - angle, 2 * std::numbers::pi);
+    ++idleTicks;
+  }
+
+  bool CanFire() const { return idleTicks < 35 || std::abs(error) < .025; }
+};
+
 struct Rider {
   BodyHandle body;
   bool red;
@@ -98,6 +130,7 @@ struct Rider {
   int depotReadyPhase = -1;
   int depotFirstShotPhase = -1;
   int depotLaunchStart = 0;
+  Turret turret;
 };
 
 Intake MakeIntake(const Rider& rider) {
@@ -111,11 +144,63 @@ void LaunchAtHub(SimArena& arena, Rider& rider) {
   const double flight = 1.12;
   const double error = .045 * std::sin(rider.launched * 2.17 + rider.offset);
   const double hub = rider.red ? RED : BLUE;
-  if (arena.Launch(rider.body, "Fuel", origin,
-        {(hub - origin.X().value() + error) / flight * 1_mps,
-          (MID - origin.Y().value() + error * .6) / flight * 1_mps,
-          ((1.8288 - origin.Z().value()) / flight + 9.80665 * flight / 2) * 1_mps}))
+  FlightVelocity velocity{(hub - origin.X().value() + error) / flight * 1_mps,
+    (MID - origin.Y().value() + error * .6) / flight * 1_mps,
+    ((1.8288 - origin.Z().value()) / flight + 9.80665 * flight / 2) * 1_mps};
+  if (rider.red) {
+    if (!rider.turret.CanFire())
+      return;
+    const auto state = arena.GetBodyState(rider.body);
+    const auto motion = GetMuzzleVelocity(arena, rider.body, origin);
+    const double vx = (hub - origin.X().value()) / flight - motion[0];
+    const double vy = (MID - origin.Y().value()) / flight - motion[1];
+    const double speed = std::hypot(vx, vy);
+    const double yaw = state.pose.Rotation().Radians().value() + rider.turret.angle;
+    // Launch along the mechanism's actual heading; the moving chassis carries the Fuel too.
+    velocity.x = (speed * std::cos(yaw) + motion[0]) * 1_mps;
+    velocity.y = (speed * std::sin(yaw) + motion[1]) * 1_mps;
+  }
+  if (arena.Launch(rider.body, "Fuel", origin, velocity)) {
     ++rider.launched;
+    rider.turret.idleTicks = 0;
+  }
+}
+
+TEST_CASE("REBUILT turret settles before a fresh burst and tracks during firing", "[Rebuilt]") {
+  Turret turret;
+  turret.Update(1., 0);
+  CHECK_FALSE(turret.CanFire());
+  CHECK(std::abs(turret.rate) <= Turret::MAX_ACCELERATION * Turret::DT);
+  for (int i = 0; i < 150; ++i) {
+    const double previous = turret.rate;
+    turret.Update(1., 0);
+    REQUIRE(std::abs(turret.rate) <= Turret::MAX_RATE);
+    REQUIRE(std::abs(turret.rate - previous) <= Turret::MAX_ACCELERATION * Turret::DT + 1e-12);
+  }
+  CHECK(std::abs(turret.error) < .001);
+  CHECK(turret.CanFire());
+  turret.idleTicks = 0;
+  turret.Update(1., 1.);
+  CHECK(std::abs(turret.error) > .8);
+  CHECK(turret.CanFire());
+  for (int i = 0; i < 40; ++i)
+    turret.Update(1., i * .06);
+  CHECK_FALSE(turret.CanFire());
+
+  Turret wrapped;
+  wrapped.angle = std::numbers::pi - .01;
+  wrapped.Update(-std::numbers::pi + .01, 0);
+  CHECK(std::abs(wrapped.error) < .025);
+  CHECK(wrapped.rate > 0);
+  turret.error = .1;
+  turret.idleTicks = 34;
+  CHECK(turret.CanFire());
+  turret.idleTicks = 35;
+  CHECK_FALSE(turret.CanFire());
+  turret.error = .024;
+  CHECK(turret.CanFire());
+  turret.error = .026;
+  CHECK_FALSE(turret.CanFire());
 }
 
 // Turn while approaching, then leave once the planned load is collected.
@@ -230,13 +315,13 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
   // Cross the ramp along its length. Its end plates are solid obstacles.
   const double travel = dx >= 0 ? 1. : -1.;
   const bool approaching = (x < hub && dx > 0) || (x > hub && dx < 0);
-  if ((approaching && std::abs(x - hub) < 2.) || std::abs(x - hub) < 1.3) {
+  if ((approaching && std::abs(x - hub) < 2.4) || std::abs(x - hub) < 1.6) {
     dy = rider.lane - y;
     // Reverse across the bump before turning, so the intake cannot swing into an end plate.
-    const double facing = std::abs(x - hub) < 1.3 ? pose.Rotation().Cos() : travel;
+    const double facing = std::abs(x - hub) < 1.6 ? pose.Rotation().Cos() : travel;
     heading = facing > 0 ? 0 : std::numbers::pi;
     const double angle = (Rotation2d{heading * 1_rad} - pose.Rotation()).Radians().value();
-    if (std::abs(x - hub) > 1.3 && (std::abs(dy) > .10 || std::abs(angle) > .15))
+    if (std::abs(x - hub) > 1.6 && (std::abs(dy) > .10 || std::abs(angle) > .15))
       dx = 0;
     gain =
       std::min(3.5, (rider.red ? std::min(speed, 1.7) : speed) / std::max(.01, std::hypot(dx, dy)));
@@ -452,8 +537,12 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   IntegerLogEntry onField{log, "/Rebuilt/VisibleFuel", 1}, inventory{log, "/Rebuilt/Inventory", 1},
     score{log, "/Rebuilt/HubEntries", 1}, shots{log, "/Rebuilt/BessieShots", 1};
   DoubleLogEntry height{log, "/Rebuilt/HeightM", 1}, pitch{log, "/Rebuilt/PitchDeg", 1};
+  DoubleLogEntry turretYaw{log, "/Rebuilt/TurretYaw", 1},
+    turretError{log, "/Rebuilt/TurretError", 1}, shotError{log, "/Rebuilt/ShotAimError", 1};
+  BooleanLogEntry freshBurst{log, "/Rebuilt/FreshBurstShot", 1};
+  StructArrayLogEntry<Pose3d> turretPoses{log, "/Rebuilt/BessieTurret", 1};
   StringLogEntry events{log, "/Rebuilt/Event", 1}, version{log, "/Rebuilt/Scenario", 1};
-  version.Append("REBUILT 2026 v10 | distinct KitBot intake | 20 ms | 5 substeps", 1);
+  version.Append("REBUILT 2026 v11 | turret tracking and burst readiness | 20 ms | 5 substeps", 1);
   IntegerLogEntry redEntries{log, "/Rebuilt/RedEntries", 1}, redExits{log, "/Rebuilt/RedExits", 1};
   IntegerLogEntry northInventory{log, "/Rebuilt/NorthInventory", 1},
     northShots{log, "/Rebuilt/NorthShots", 1};
@@ -468,8 +557,17 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   size_t previousNorthHeld = 0;
   int lastNorthCapture = -12;
   auto project = [&](const Rider& r) { return arena.Project(arena.GetBodyState(r.body).pose); };
+  int settledShots = 0, trackingShots = 0, redScored = 0;
   for (int tick = 0; tick < 5850; ++tick) {
+    const int previousShots = bessie.launched;
+    const bool fresh = bessie.turret.idleTicks >= 34;
     session.Step([&] {
+      const auto state = arena.GetBodyState(bessie.body);
+      const auto muzzle = GetMuzzle(arena, bessie.body);
+      const auto motion = GetMuzzleVelocity(arena, bessie.body, muzzle);
+      bessie.turret.Update(std::atan2((MID - muzzle.Y().value()) / 1.12 - motion[1],
+                             (RED - muzzle.X().value()) / 1.12 - motion[0]),
+        state.pose.Rotation().Radians().value(), state.velocity.omega.value());
       for (auto* rider : {&bessie, &north, &south})
         if (tick < 4500)
           DriveCycle(arena, *rider, tick);
@@ -495,6 +593,22 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
         CHECK(arena.GetBodyState(rider->body).velocity.vx.value() * (rider->red ? -1 : 1) > .1);
     }
     const int64_t t = 1 + tick * 20000000LL;
+    turretYaw.Append(bessie.turret.angle, t);
+    turretError.Append(bessie.turret.error, t);
+    const double yaw = bessie.turret.angle;
+    const Pose3d mechanism{(-.14 + .14 * std::cos(yaw) - .14 * std::sin(yaw)) * 1_m,
+      (-.14 + .14 * std::sin(yaw) + .14 * std::cos(yaw)) * 1_m, 0_m,
+      Rotation3d{0_rad, 0_rad, yaw * 1_rad}};
+    turretPoses.Append(std::array{mechanism, mechanism}, t);
+    if (bessie.launched > previousShots) {
+      shotError.Append(bessie.turret.error, t);
+      freshBurst.Append(fresh, t);
+      if (fresh) {
+        CHECK(std::abs(bessie.turret.error) < .025);
+        ++settledShots;
+      } else if (std::abs(bessie.turret.error) > .15)
+        ++trackingShots;
+    }
     const auto pose = project(bessie);
     if (!raised && pose.Z() > .07_m)
       ++crossings;
@@ -536,6 +650,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     REQUIRE(entries[0] + entries[1] == arena.GetScore());
     REQUIRE(entries[1] <= bessie.launched);
     redEntries.Append(entries[1], t);
+    redScored = entries[1];
     redExits.Append(exits[1], t);
     auto& due = history[tick % TRANSIT_TICKS];
     for (int hub = 0; hub < 2; ++hub) {
@@ -583,6 +698,11 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
             << north.launched << " " << south.launched << " entries " << arena.GetScore() << "\n";
   CHECK(crossings >= 15);
   CHECK(bessie.launched >= 30);
+  CHECK(settledShots > 0);
+  CHECK(trackingShots > 0);
+  CHECK(redScored < bessie.launched);
+  std::cout << "Bessie made " << redScored << "/" << bessie.launched << ", fresh bursts "
+            << settledShots << ", tracking shots " << trackingShots << "\n";
   CHECK(north.launched >= 20);
   CHECK(south.launched >= 20);
   CHECK(arena.GetScore() >= 80);

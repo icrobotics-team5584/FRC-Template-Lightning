@@ -77,14 +77,17 @@ for t,raw in first['Fuel'].items():
     previous=poses
 final_end=max(kit_end+150,5*math.ceil((last_motion+151)/5))
 assert final_end*20000<=max(first['Fuel']), 'Source recording needs more time for Fuel to settle.'
+fresh_bursts=[t//20000 for t,v in first['FreshBurstShot'].items() if v!=b'\x00']
+volley=fresh_bursts[0]
+flight=fresh_bursts[3]
 # Each segment defines its output duration and the range of recorded 20 ms frames.
 cuts=[
- ('01 Volley','Arc',first,[(2,300,353),(2,353,353),(1.3,353,418)],'Bessie  •  Team 5584'),
+ ('01 Volley','Arc',first,[(2,volley-10,volley+43),(2,volley+43,volley+43),(1.3,volley+43,volley+108)],'Bessie  •  Team 5584'),
  ('02 Rush','Wide',first,[(9,0,450)],'408 midfield Fuel. 24 in each depot.'),
  ('03 Ramp','Ramp',rollback,[(3,0,150)],'Coast mode: gravity pulls Bessie downhill.'),
  ('04 Contact','Contact',contact,[((before_contact-4)*.02,4,before_contact),(1,before_contact,before_contact),((149-before_contact)*.02,before_contact,149)],'Off-centre contact turns the stationary KitBot.'),
  ('05 Pickup','Intake',intake,[(4,0,200)],'Fuel disappears into the hopper.'),
- ('06 Flight','Hub',first,[(1,300,350),(2,350,350),(3,350,500)],'Follow the arc into the red hub.'),
+ ('06 Flight','Hub',first,[(1,flight,flight+50),(2,flight+50,flight+50),(3,flight+50,flight+200)],'Follow the arc into the red hub.'),
  ('07 Traffic','Overhead',first,[(10,1500,2000)],'Loose Fuel returns to midfield.'),
  ('08 Blue hub','Blue hub',first,[(13,2500,3150)],'Blue KitBots keep the cycle moving.'),
  ('09 Red depot','Red depot',first,[(red_take_seconds,depot_start,depot_end)],'Bessie: collect, retreat, shoot.'),
@@ -105,6 +108,12 @@ cameras={
 layout=json.loads(Path('docs/Rebuilt2026.json').read_text())
 layout['hubs'][0]['state']['sidebar']={'width':320,'expanded':['/Playback']}
 tabs=layout['hubs'][0]['state']['tabs']['tabs']
+for tab in tabs:
+    sources=(tab.get('controller') or {}).get('sources',[])
+    for i,source in enumerate(sources):
+        if source.get('logKey')=='/Rebuilt/Bessie':
+            sources.insert(i+1,dict(type='component',logKey='/Rebuilt/BessieTurret',logType='Pose3d[]',visible=True,options={}))
+            break
 views=[]
 for title,(position,target) in cameras.items():
     view=copy.deepcopy(tabs[1])
@@ -180,7 +189,7 @@ def blend_pose(a,b,u):
 def smooth(source,name,frame):
     a=int(frame);u=frame-a;b=a+1
     raw=source[name].get(a*20000,b'')
-    if name not in ('Bessie','KitBots','Fuel','FuelIds') or u<1e-8:return raw
+    if name not in ('Bessie','BessieTurret','KitBots','Fuel','FuelIds') or u<1e-8:return raw
     end=source[name].get(b*20000,raw)
     if name in ('Fuel','FuelIds'):
         ids=[x[0] for x in struct.iter_unpack('<q',source['FuelIds'][a*20000])]
@@ -246,7 +255,7 @@ def write(path,sequence):
                     if frame!=previous:
                         for name,k in ids.items():
                             if name in ('Shot','Camera') or name.startswith(('struct:','Playback')):continue
-                            data=smooth(source,name,frame) if name in source else (b'' if name in ('Fuel','KitBots','FuelIds') else bytes(8))
+                            data=smooth(source,name,frame) if name in source else (b'' if name in ('Fuel','KitBots','FuelIds','BessieTurret') else bytes(8))
                             emit(k,t,data)
                         previous=frame
                     output_frame+=1
