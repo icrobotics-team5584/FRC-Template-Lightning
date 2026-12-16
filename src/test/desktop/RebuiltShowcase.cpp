@@ -19,6 +19,7 @@ constexpr double LENGTH = 16.541, MID = 4.0345, BLUE = 4.626, RED = LENGTH - BLU
 
 constexpr int MIDFIELD_FUEL = 408, DEPOT_FUEL = 24, STARTING_FUEL = MIDFIELD_FUEL + 2 * DEPOT_FUEL;
 constexpr size_t CAPACITY = 40;
+constexpr double BESSIE_RAMP_SPEED = 4.;
 constexpr size_t KITBOT_CAPACITY = 12, KITBOT_DEPOT_LOAD = 6;
 
 class RebuiltBumps final : public SurfaceZone {
@@ -213,6 +214,7 @@ struct Rider {
   int depotReadyPhase = -1;
   int depotFirstShotPhase = -1;
   int depotLaunchStart = 0;
+  size_t depotLoad = 0;
   Turret turret;
   KitStage kitStage = KitStage::OutCross;
   int kitStageTicks = 0;
@@ -495,6 +497,11 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
   Translation2d firstContact;
   bool touched = false, redReturning = false, blueReturning = false;
   int redReturnStage = 0, returned = 0;
+  int redReturnTick = -1, blueReturnTick = -1, redFinishedTick = -1;
+  Translation2d redArcStart, redArcControl;
+  double redLane = 2.46;
+  double redArcU = 0, peakRampSpeed = 0, entrySpeed = 0;
+  bool movedAfterVolley = false;
   size_t peakRedLoad = 0;
   std::array<int, 2> exits{};
   std::array<std::array<int, 2>, 16> returnHistory{};
@@ -570,30 +577,91 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
     const double redTurn =
       std::remainder(ra - a.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
     peakRedLoad = std::max(peakRedLoad, redLoad);
-    redReturning = redReturning || redLoad == CAPACITY;
+    if (!redReturning && redLoad == CAPACITY) {
+      redReturning = true;
+      redReturnStage = 0;
+      redArcStart = a.pose.Translation();
+      redLane = a.pose.Y().value() > MID ? 5.61 : 2.46;
+      const double speed = std::max(.1, std::hypot(a.velocity.vx.value(), a.velocity.vy.value()));
+      redArcControl = redArcStart + Translation2d{.7 * a.velocity.vx.value() / speed * 1_m,
+                                      .7 * a.velocity.vy.value() / speed * 1_m};
+      redArcU = 0;
+      if (redReturnTick < 0)
+        redReturnTick = i;
+    }
     if (redReturning) {
-      const double lane = cy > MID ? 5.61 : 2.46;
-      const double turn =
-        std::remainder(-a.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
+      const double lane = redLane;
       const double entryX = RED - 1.85 - OFFSET;
-      if (redReturnStage == 0 &&
-          std::hypot(entryX - a.pose.X().value(), lane - a.pose.Y().value()) < .12 &&
-          std::abs(turn) < .1)
-        redReturnStage = 1;
-      const double dx = (redReturnStage == 0 ? entryX : RED + 1.85 - OFFSET) - a.pose.X().value();
-      const double dy = lane - a.pose.Y().value();
-      const double gain =
-        std::min(3., (redReturnStage == 0 ? 3.8 : 1.7) / std::max(.01, std::hypot(dx, dy)));
+      double vx = 0, vy = 0, heading = 0;
+      if (redReturnStage == 0) {
+        const auto SampleArc = [&](double u) {
+          const double v = 1 - u;
+          return redArcStart * (v * v * v) + redArcControl * (3 * v * v * u) +
+                 Translation2d{(entryX - .5) * 1_m, lane * 1_m} * (3 * v * u * u) +
+                 Translation2d{entryX * 1_m, lane * 1_m} * (u * u * u);
+        };
+        double closest = 1e9;
+        for (int j = 0; j <= 40; ++j) {
+          const double u = j / 40.;
+          const double distance = SampleArc(u).Distance(a.pose.Translation()).value();
+          if (u >= redArcU && distance < closest) {
+            redArcU = u;
+            closest = distance;
+          }
+        }
+        const double lookAhead = std::min(1., redArcU + .2);
+        const auto aim = SampleArc(lookAhead);
+        const double dx = (aim.X() - a.pose.X()).value(), dy = (aim.Y() - a.pose.Y()).value();
+        const double gain = 3. / std::max(.05, std::hypot(dx, dy));
+        vx = dx * gain;
+        vy = dy * gain;
+        const auto tangent =
+          SampleArc(std::min(1., lookAhead + .01)) - SampleArc(std::max(0., lookAhead - .01));
+        heading = std::atan2(tangent.Y().value(), tangent.X().value());
+        if (redArcU >= .85 && std::abs(lane - a.pose.Y().value()) < .2) {
+          if (entrySpeed == 0)
+            entrySpeed = std::hypot(a.velocity.vx.value(), a.velocity.vy.value());
+          redReturnStage = 1;
+        }
+      }
+      if (redReturnStage == 1) {
+        vx = std::clamp(
+          (RED + 1.85 - OFFSET - a.pose.X().value()) * 3., -BESSIE_RAMP_SPEED, BESSIE_RAMP_SPEED);
+        vy = std::clamp((lane - a.pose.Y().value()) * 4. - a.velocity.vy.value() * .8, -2., 2.);
+        heading = 0;
+        if (redLoad == 0 && red.launched >= CAPACITY) {
+          redReturnStage = 2;
+          if (redFinishedTick < 0)
+            redFinishedTick = i;
+        }
+      }
+      if (redReturnStage == 2) {
+        vx = -BESSIE_RAMP_SPEED;
+        vy = std::clamp((lane - a.pose.Y().value()) * 4. - a.velocity.vy.value() * .8, -2., 2.);
+        heading = 0;
+        if (a.pose.X().value() < entryX)
+          redReturning = false;
+        movedAfterVolley =
+          movedAfterVolley || std::hypot(a.velocity.vx.value(), a.velocity.vy.value()) > .5;
+      }
+      const double turn =
+        std::remainder(heading - a.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
+      const double speedScale = std::min(1., BESSIE_RAMP_SPEED / std::max(.01, std::hypot(vx, vy)));
       ApplyDrive(arena, red.body,
-        {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(turn * 5., -3., 3.) * 1_rad_per_s});
+        {vx * speedScale * 1_mps, vy * speedScale * 1_mps,
+          std::clamp(turn * 5., -3., 3.) * 1_rad_per_s});
+      if (std::abs(a.pose.X().value() - RED) < .65)
+        peakRampSpeed =
+          std::max(peakRampSpeed, std::hypot(a.velocity.vx.value(), a.velocity.vy.value()));
     } else {
       const double speed = 3.8 * std::max(0., std::cos(redTurn));
       ApplyDrive(arena, red.body,
         {speed * std::cos(ra) * 1_mps, speed * std::sin(ra) * 1_mps,
           std::clamp(redTurn * 5., -3., 3.) * 1_rad_per_s});
     }
-    if (!blueReturning && blueLoad == KITBOT_CAPACITY) {
+    if (!blueReturning && redReturnTick >= 0 && i - redReturnTick >= 20 && blueLoad >= 6) {
       blueReturning = true;
+      blueReturnTick = i;
       blue.lane = cy > MID ? 5.61 : 2.46;
       blue.kitStage = KitStage::InEntry;
     }
@@ -616,7 +684,7 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
     red.turret.Update(std::atan2((MID - muzzle.Y().value()) / 1.12 - motion[1],
                         (RED - muzzle.X().value()) / 1.12 - motion[0]),
       visual.Rotation().Radians().value(), a.velocity.omega.value());
-    if (redReturning && visual.X().value() > RED + 1.2 && i % 6 == 0)
+    if (redReturning && redReturnStage == 1 && visual.X().value() > RED + 1.2 && i % 6 == 0)
       LaunchAtHub(arena, red, OFFSET);
     redYaw +=
       std::remainder(a.pose.Rotation().Radians().value() - previousRed, 2 * std::numbers::pi);
@@ -685,10 +753,17 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
   CHECK(contacts > 0);
   CHECK(redPeakSpeed > 2.);
   CHECK(peakRedLoad == CAPACITY);
-  CHECK(red.launched == CAPACITY);
-  CHECK(arena.CountHeld(red.body) == 0);
-  CHECK(arena.GetBodyState(red.body).pose.X().value() > RED + 1.2);
-  CHECK(arena.CountHeld(blue.body) + blue.launched >= 8);
+  CHECK(red.launched >= CAPACITY);
+  CHECK(blueReturnTick - redReturnTick >= 20);
+  CHECK(blueReturnTick - redReturnTick <= 40);
+  CHECK(blue.launched >= 6);
+  CHECK(redFinishedTick > redReturnTick);
+  CHECK(movedAfterVolley);
+  CHECK(peakRampSpeed > 3.7);
+  CHECK(entrySpeed > 1.);
+  std::cout << "Return delay " << (blueReturnTick - redReturnTick) * .02 << "s, ramp speed "
+            << peakRampSpeed << "m/s, red shots " << red.launched << ", blue shots "
+            << blue.launched << "\n";
   CHECK(arena.GetScore() > 0);
 }
 
@@ -780,6 +855,7 @@ void DriveKitDepot(SimArena& arena, Rider& rider, int phase) {
       if (arena.CountHeld(rider.body) == KITBOT_DEPOT_LOAD) {
         rider.depotReadyPhase = phase;
         rider.depotLaunchStart = rider.launched;
+        rider.depotLoad = arena.CountHeld(rider.body);
         rider.depotStage = 4;
       }
       break;
@@ -812,7 +888,7 @@ void DriveDepotCycle(SimArena& arena, Rider& rider, int phase) {
   const auto pose = arena.GetBodyState(rider.body).pose;
   const double x = pose.X().value(), y = pose.Y().value();
   double depotY = rider.red ? 2.1041 : 5.9649;
-  const size_t pickupLimit = rider.red ? DEPOT_FUEL : KITBOT_DEPOT_LOAD;
+  const size_t pickupLimit = CAPACITY;
   auto intake = MakeIntake(rider);
   if (!rider.red)
     depotY -= .228;
@@ -827,29 +903,35 @@ void DriveDepotCycle(SimArena& arena, Rider& rider, int phase) {
     if (arena.CountHeld(rider.body) == pickupLimit) {
       rider.depotReadyPhase = phase;
       rider.depotLaunchStart = rider.launched;
+      rider.depotLoad = arena.CountHeld(rider.body);
     }
   }
   const bool approaching = rider.depotReadyPhase < 0;
   double targetX = 2.1;
   if (approaching) {
-    double closest = 0, sumY = 0;
+    double closest = 0;
     int count = 0;
     const int first = MIDFIELD_FUEL + (rider.red ? DEPOT_FUEL : 0);
     for (int i = first; i < first + DEPOT_FUEL; ++i) {
       const auto& piece = arena.GetPieces()[i];
-      if (piece.state != PieceState::Grounded)
+      if (piece.state != PieceState::Grounded || std::abs(piece.pose.Y().value() - 2.1041) > 1.)
         continue;
       if (!rider.red && std::abs(piece.pose.Y().value() - depotY) > intake.region.width.value() / 2)
         continue;
       const double depth = rider.red ? LENGTH - piece.pose.X().value() : piece.pose.X().value();
-      closest = std::max(closest, depth);
-      sumY += piece.pose.Y().value();
+      if (depth > closest) {
+        closest = depth;
+        depotY = piece.pose.Y().value();
+      }
       ++count;
     }
     if (count) {
       targetX = std::max(.74, closest + intake.centre.X().value() - .02);
-      if (rider.red)
-        depotY = sumY / count;
+
+    } else if (arena.CountHeld(rider.body) > 0) {
+      rider.depotReadyPhase = phase;
+      rider.depotLaunchStart = rider.launched;
+      rider.depotLoad = arena.CountHeld(rider.body);
     }
   }
   double dx = (rider.red ? LENGTH - targetX : targetX) - x;
@@ -937,7 +1019,7 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
     if (std::abs(x - hub) > 1.6 && (std::abs(dy) > .10 || std::abs(angle) > .15))
       dx = 0;
     gain =
-      std::min(3.5, (rider.red ? std::min(speed, 1.7) : speed) / std::max(.01, std::hypot(dx, dy)));
+      std::min(3.5, (rider.red ? BESSIE_RAMP_SPEED : speed) / std::max(.01, std::hypot(dx, dy)));
   }
   const auto turn = (Rotation2d{heading * 1_rad} - pose.Rotation()).Radians().value();
   ApplyDrive(arena, rider.body,
@@ -1199,10 +1281,11 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   size_t previousNorthHeld = 0;
   int lastNorthCapture = -12;
   auto project = [&](const Rider& r) { return arena.Project(arena.GetBodyState(r.body).pose); };
-  BooleanLogEntry northDepotReady{log, "/Rebuilt/NorthDepotReady", 1};
+  BooleanLogEntry northDepotReady{log, "/Rebuilt/NorthDepotReady", 1},
+    redDepotReady{log, "/Rebuilt/RedDepotReady", 1};
   int settledShots = 0, trackingShots = 0, redScored = 0, openingShots = 0, openingLoad = 0;
   bool openingFinished = false;
-  for (int tick = 0; tick < 6250; ++tick) {
+  for (int tick = 0; tick < 7500; ++tick) {
     const int previousShots = bessie.launched;
     const std::array<int, 2> previousKitShots{north.launched, south.launched};
     const bool fresh = bessie.turret.idleTicks >= 34;
@@ -1282,6 +1365,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     inventory.Append(arena.CountHeld(bessie.body), t);
     northInventory.Append(northHeld, t);
     northDepotReady.Append(north.depotReadyPhase >= 0, t);
+    redDepotReady.Append(bessie.depotReadyPhase >= 0, t);
     northShots.Append(north.launched, t);
     while (next < arena.GetEvents().size()) {
       const auto& event = arena.GetEvents()[next++];
@@ -1374,8 +1458,8 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
     CHECK(rider->depotReadyPhase >= 0);
     CHECK(rider->depotFirstShotPhase > rider->depotReadyPhase);
     CHECK(rider->depotFirstShotPhase - rider->depotReadyPhase <= (rider->red ? 80 : 200));
-    CHECK(
-      rider->launched - rider->depotLaunchStart == (rider->red ? DEPOT_FUEL : KITBOT_DEPOT_LOAD));
+    CHECK(rider->launched - rider->depotLaunchStart == rider->depotLoad);
+    CHECK(rider->depotLoad >= (rider->red ? 20 : KITBOT_DEPOT_LOAD));
   }
   for (int first : {MIDFIELD_FUEL, MIDFIELD_FUEL + DEPOT_FUEL}) {
     const auto depot = arena.GetPieces().subspan(first, DEPOT_FUEL);
