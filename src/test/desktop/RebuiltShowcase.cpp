@@ -9,6 +9,7 @@
 
 #include "RebuiltMidmatchFuel.h"
 #include "SimulationTestSession.h"
+#include "simulation/RebuiltField.h"
 
 namespace simulation {
 namespace {
@@ -21,44 +22,6 @@ constexpr int MIDFIELD_FUEL = 408, DEPOT_FUEL = 24, STARTING_FUEL = MIDFIELD_FUE
 constexpr size_t CAPACITY = 40;
 constexpr double BESSIE_RAMP_SPEED = 4.;
 constexpr size_t KITBOT_CAPACITY = 12, KITBOT_DEPOT_LOAD = 6;
-
-class RebuiltBumps final : public SurfaceZone {
- public:
-  wpi::units::meter_t GetHeight(const Translation2d& point) const override {
-    return wpi::units::meter_t{GetHeight(point.X().value(), point.Y().value())};
-  }
-  static double GetHeight(double x, double y) {
-    const double distance = std::abs(std::min(x, LENGTH - x) - BLUE);
-    const double lateral = std::abs(y - MID);
-    if (lateral < .597 || lateral > 2.451)
-      return 0;
-    return .1654 * std::max(0., 1 - distance / .564);
-  }
-  bool Contains(const Translation2d& p) const override {
-    const double lateral = std::abs(p.Y().value() - MID);
-    return lateral >= .147 && lateral <= 2.901 &&
-           std::abs(std::min(p.X().value(), LENGTH - p.X().value()) - BLUE) <= 1.014;
-  }
-  Pose3d Project(const Pose2d& pose) const override {
-    constexpr double HALF_TRACK = .29;
-    const auto yaw = pose.Rotation();
-    double front = 0, rear = 0, left = 0, right = 0;
-    // Average support at four wheel contacts instead of tilting around a point on the carpet.
-    for (double f : {-HALF_TRACK, HALF_TRACK})
-      for (double l : {-HALF_TRACK, HALF_TRACK}) {
-        const double h = GetHeight(pose.X().value() + f * yaw.Cos() - l * yaw.Sin(),
-          pose.Y().value() + f * yaw.Sin() + l * yaw.Cos());
-        (f > 0 ? front : rear) += h / 2;
-        (l > 0 ? left : right) += h / 2;
-      }
-    const double pitch = std::atan2(rear - front, 2 * HALF_TRACK);
-    const double roll = std::atan2(left - right, 2 * HALF_TRACK);
-    const double height =
-      std::max((front + rear) / 2, GetHeight(pose.X().value(), pose.Y().value()) - .07);
-    return {
-      pose.X(), pose.Y(), height * 1_m, Rotation3d{roll * 1_rad, pitch * 1_rad, yaw.Radians()}};
-  }
-};
 
 TEST_CASE("REBUILT Fuel lands on and rolls off the bump", "[Rebuilt]") {
   SimulationTestSession session;
@@ -107,34 +70,6 @@ TEST_CASE("REBUILT Fuel lands on and rolls off the bump", "[Rebuilt]") {
     CHECK(piece.pose.Z() > .075_m);
     CHECK(piece.pose.Z() >= arena.GetSurfaceHeight(piece.pose.ToPose2d().Translation()) + .075_m);
   }
-}
-
-// Desktop force approximation. Parameters are demonstrative, pending hardware calibration.
-void ApplyDrive(SimArena& arena, BodyHandle body, ChassisVelocities target, bool powered = true,
-  bool brake = true) {
-  const auto state = arena.GetBodyState(body);
-  const auto projected = arena.Project(state.pose);
-  const auto yaw = state.pose.Rotation();
-  const double forward = -std::tan(projected.Rotation().Y().value());
-  const double left = std::tan(projected.Rotation().X().value());
-  const double gx = forward * yaw.Cos() - left * yaw.Sin(),
-               gy = forward * yaw.Sin() + left * yaw.Cos();
-  double ax = -9.80665 * gx / (1 + gx * gx + gy * gy), ay = -9.80665 * gy / (1 + gx * gx + gy * gy);
-  double dx = powered ? (target.vx - state.velocity.vx).value() * 5
-                      : -state.velocity.vx.value() * (brake ? 8. : 2.5);
-  double dy = powered ? (target.vy - state.velocity.vy).value() * 5
-                      : -state.velocity.vy.value() * (brake ? 8. : 2.5);
-  const double limit = powered ? 4. : brake ? 4. : 1.2;
-  const double scale = std::min(1., limit / std::max(.001, std::hypot(dx, dy)));
-  ax += dx * scale;
-  ay += dy * scale;
-  const double traction = 6.;
-  const double grip = std::min(1., traction / std::max(.001, std::hypot(ax, ay)));
-  const double spin =
-    std::clamp((powered ? target.omega.value() : 0) - state.velocity.omega.value(), -.16, .16);
-  arena.SetBodyVelocity(
-    body, {state.velocity.vx + ax * grip * .02_mps, state.velocity.vy + ay * grip * .02_mps,
-            state.velocity.omega + spin * 1_rad_per_s});
 }
 
 Pose3d GetMuzzle(SimArena& arena, BodyHandle body, double bodyOffset = 0) {
@@ -286,7 +221,7 @@ void DriveTankToward(
   }
   const double forward =
     direction * std::min(speed, 3 * std::hypot(dx, dy)) * std::max(0., std::cos(turn));
-  ApplyDrive(arena, body,
+  ApplyRebuiltDrive(arena, body,
     {forward * pose.Rotation().Cos() * 1_mps, forward * pose.Rotation().Sin() * 1_mps,
       std::clamp(turn * 4., -2.2, 2.2) * 1_rad_per_s});
 }
@@ -295,7 +230,8 @@ bool AimKitBot(SimArena& arena, Rider& rider, double heading) {
   const auto state = arena.GetBodyState(rider.body);
   const double error =
     std::remainder(heading - state.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
-  ApplyDrive(arena, rider.body, {0_mps, 0_mps, std::clamp(error * 4., -2.2, 2.2) * 1_rad_per_s});
+  ApplyRebuiltDrive(
+    arena, rider.body, {0_mps, 0_mps, std::clamp(error * 4., -2.2, 2.2) * 1_rad_per_s});
   return std::hypot(state.velocity.vx.value(), state.velocity.vy.value()) < .06 &&
          std::abs(state.velocity.omega.value()) < .1 && std::abs(error) < .025;
 }
@@ -361,7 +297,7 @@ void DriveKitCycle(SimArena& arena, Rider& rider, int tick) {
       const auto muzzle = GetKitMuzzle(arena, rider.body);
       const double heading = std::atan2(MID - muzzle.Y().value(), BLUE - muzzle.X().value());
       if (tick >= 4200 && arena.CountHeld(rider.body) == 0) {
-        ApplyDrive(arena, rider.body, {});
+        ApplyRebuiltDrive(arena, rider.body, {});
         break;
       }
       if (AimKitBot(arena, rider, heading)) {
@@ -443,7 +379,8 @@ TEST_CASE("REBUILT Bessie passes under the trench with the supplied mesh clearan
     const double heading = std::numbers::pi - std::atan(slope);
     const double turn =
       std::remainder(heading - state.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
-    ApplyDrive(arena, body, {vx * 1_mps, vy * 1_mps, std::clamp(turn * 5., -1., 1.) * 1_rad_per_s});
+    ApplyRebuiltDrive(
+      arena, body, {vx * 1_mps, vy * 1_mps, std::clamp(turn * 5., -1., 1.) * 1_rad_per_s});
     session.Step(arena);
   }
   log.Flush();
@@ -661,7 +598,7 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
       const double turn =
         std::remainder(heading - a.pose.Rotation().Radians().value(), 2 * std::numbers::pi);
       const double speedScale = std::min(1., BESSIE_RAMP_SPEED / std::max(.01, std::hypot(vx, vy)));
-      ApplyDrive(arena, red.body,
+      ApplyRebuiltDrive(arena, red.body,
         {vx * speedScale * 1_mps, vy * speedScale * 1_mps,
           std::clamp(turn * 5., -3., 3.) * 1_rad_per_s});
       if (std::abs(a.pose.X().value() - RED) < .65)
@@ -669,7 +606,7 @@ TEST_CASE("REBUILT midfield robots prioritize Fuel collection through traffic", 
           std::max(peakRampSpeed, std::hypot(a.velocity.vx.value(), a.velocity.vy.value()));
     } else {
       const double speed = 3.8 * std::max(0., std::cos(redTurn));
-      ApplyDrive(arena, red.body,
+      ApplyRebuiltDrive(arena, red.body,
         {speed * std::cos(ra) * 1_mps, speed * std::sin(ra) * 1_mps,
           std::clamp(redTurn * 5., -3., 3.) * 1_rad_per_s});
     }
@@ -962,7 +899,7 @@ void DriveDepotCycle(SimArena& arena, Rider& rider, int phase) {
                        : rider.red                          ? .65
                                                             : .18;
   const double gain = std::min(3., speed / std::max(.01, std::hypot(dx, dy)));
-  ApplyDrive(arena, rider.body,
+  ApplyRebuiltDrive(arena, rider.body,
     {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(turn * 5., -2.5, 2.5) * 1_rad_per_s});
   if (!approaching && std::abs(turn) < .15 && (rider.red ? LENGTH - x : x) > 1.25 &&
       phase % 6 == 0) {
@@ -1036,7 +973,7 @@ void DriveCycle(SimArena& arena, Rider& rider, int tick) {
       std::min(3.5, (rider.red ? BESSIE_RAMP_SPEED : speed) / std::max(.01, std::hypot(dx, dy)));
   }
   const auto turn = (Rotation2d{heading * 1_rad} - pose.Rotation()).Radians().value();
-  ApplyDrive(arena, rider.body,
+  ApplyRebuiltDrive(arena, rider.body,
     {dx * gain * 1_mps, dy * gain * 1_mps, std::clamp(turn * 5., -3.5, 3.5) * 1_rad_per_s});
   if (collecting)
     arena.Collect(rider.body, intake);
@@ -1076,8 +1013,8 @@ TEST_CASE(
     opponent.Append(std::array{Pose3d{state.pose}}, time);
     speed.Append(v, time);
     if (frame > 43)
-      ApplyDrive(arena, bessie, {}, false, true);
-    ApplyDrive(arena, kit, {}, false, true);
+      ApplyRebuiltDrive(arena, bessie, {}, false, true);
+    ApplyRebuiltDrive(arena, kit, {}, false, true);
     session.Step(arena);
   }
   log.Flush();
@@ -1098,18 +1035,18 @@ TEST_CASE("Unpowered ramp rollback and level braking", "[Rebuilt]") {
   StructArrayLogEntry<Pose3d> poses{rollback, "/Rebuilt/Bessie", 1};
   for (int i = 0; i < 150; ++i) {
     poses.Append(std::array{arena.Project(arena.GetBodyState(b).pose)}, 1 + i * 20000000LL);
-    ApplyDrive(arena, b, {}, false, false);
+    ApplyRebuiltDrive(arena, b, {}, false, false);
     session.Step(arena);
   }
   rollback.Flush();
   CHECK(arena.GetBodyState(b).pose.X() < 11.50_m);
   arena.ResetBodyPose(b, {7_m, 2_m, 0_deg});
-  ApplyDrive(arena, b, {3_mps, 0_mps, 0_rad_per_s});
+  ApplyRebuiltDrive(arena, b, {3_mps, 0_mps, 0_rad_per_s});
   session.Step(arena);
   CHECK(arena.GetBodyState(b).velocity.vx <= .081_mps);
   arena.SetBodyVelocity(b, {2_mps, 0_mps, 0_rad_per_s});
   for (int i = 0; i < 80; ++i) {
-    ApplyDrive(arena, b, {}, false, true);
+    ApplyRebuiltDrive(arena, b, {}, false, true);
     session.Step(arena);
   }
   CHECK(std::abs(arena.GetBodyState(b).velocity.vx.value()) < .01);
@@ -1152,7 +1089,7 @@ TEST_CASE("REBUILT intake fills 40 Fuel faster at higher approach speed", "[Rebu
     for (int i = 0; i < 400; ++i) {
       const auto pose = arena.GetBodyState(robot).pose;
       const bool full = arena.CountHeld(robot) == CAPACITY;
-      ApplyDrive(arena, robot, {0_mps, full ? 0_mps : -intakeSpeed * 1_mps, 0_rad_per_s});
+      ApplyRebuiltDrive(arena, robot, {0_mps, full ? 0_mps : -intakeSpeed * 1_mps, 0_rad_per_s});
       const auto intake = MakeIntake(rider);
       const auto count = arena.Collect(robot, intake);
       if (count) {
@@ -1214,22 +1151,8 @@ TEST_CASE("REBUILT intake fills 40 Fuel faster at higher approach speed", "[Rebu
 TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   SimulationTestSession session;
   SimArena arena;
-  arena.ConfigureBounds({{}, {LENGTH * 1_m, 2 * MID * 1_m}, {}});
-  arena.AddSurface(std::make_unique<RebuiltBumps>());
-  for (double hub : {BLUE, RED}) {
-    arena.CreateBody({.footprint = BoxFootprint{47_in, 47_in},
-                       .layer = CollisionLayer::STATIC_ELEMENT,
-                       .height = 1.3_m},
-      {hub * 1_m, MID * 1_m, 0_deg});
-    // Mesh GE-26100 extends to the trench mount beyond the 1.854 m plastic surface.
-    for (double side : {-1., 1.}) {
-      arena.CreateBody({.footprint = BoxFootprint{1.128_m, .30_m},
-                         .layer = CollisionLayer::STATIC_ELEMENT,
-                         .height = .1654_m},
-        {hub * 1_m, (MID + side * 2.60) * 1_m, 0_deg});
-    }
-    arena.AddTarget({"Fuel", {hub * 1_m, MID * 1_m, 72_in, Rotation3d{}}, Disposition::Remove,
-      BoxFootprint{1_m, 1_m}});
+  ConfigureRebuiltField(arena);
+  for (double hub : {BLUE, RED})
     for (double y : {2.46, 5.61}) {
       const auto crest = arena.Project({hub * 1_m, y * 1_m, 0_deg});
       CHECK(crest.Z() > .07_m);
@@ -1238,7 +1161,6 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
       CHECK(
         std::abs(arena.Project({(hub - .3) * 1_m, y * 1_m, 0_deg}).Rotation().Y().value()) < .30);
     }
-  }
   CHECK_THROWS(arena.CreateOpponent({.pose = {RED * 1_m, (MID - 2.60) * 1_m, 0_deg}}));
   const auto makeRobot = [&](Pose2d pose) {
     return arena.CreateOpponent({.footprint = {.87_m, .87_m}, .pose = pose});
@@ -1247,24 +1169,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
   Rider north{makeRobot({3.4_m, 5.61_m, 0_deg}), false, 5.61, 40};
   Rider south{makeRobot({5.65_m, 2.46_m, 0_deg}), false, 2.46, 115};
   const PieceType fuel{"Fuel", .075_m, .15_m, .215_kg};
-  // Manual 6.3.4.1. Six staggered columns per side of the centre divider, no preloads.
-  for (double side : {-1., 1.}) {
-    for (int i = 0; i < 6; ++i) {
-      for (int j = 0; j < 34; ++j) {
-        const double x = LENGTH / 2 + side * (.106 + .143 * i + .002 * std::sin(j * 3 + i));
-        const double y = MID + (j - 16.5) * .1515 + (i % 2 ? .037 : -.037);
-        arena.SpawnPiece(fuel, {x * 1_m, y * 1_m, 0_deg});
-      }
-    }
-  }
-  // GE-26600 bounds in the installed field mesh; manual 6.3.4 stages 24 per depot.
-  for (bool red : {false, true})
-    for (int i = 0; i < 4; ++i)
-      for (int j = 0; j < 6; ++j) {
-        const double x = .14 + .154 * i, y = 5.9649 + (j - 2.5) * .152;
-        arena.SpawnPiece(
-          fuel, {(red ? LENGTH - x : x) * 1_m, (red ? 2 * MID - y : y) * 1_m, 0_deg});
-      }
+  SpawnRebuiltFuel(arena);
   REQUIRE(arena.GetPieces().size() == STARTING_FUEL);
   std::error_code ec;
   DataLogWriter log{"Rebuilt2026.wpilog", ec};
@@ -1318,7 +1223,7 @@ TEST_CASE("REBUILT Bessie cycles Fuel with two active KitBots", "[Rebuilt]") {
         else if (rider == &north && tick >= 4750 && tick < 5850)
           DriveDepotCycle(arena, *rider, tick - 4750);
         else
-          ApplyDrive(arena, rider->body, {});
+          ApplyRebuiltDrive(arena, rider->body, {});
     });
     const auto northHeld = arena.CountHeld(north.body);
     CHECK(arena.CountHeld(bessie.body) <= CAPACITY);

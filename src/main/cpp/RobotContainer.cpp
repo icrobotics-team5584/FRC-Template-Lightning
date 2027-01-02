@@ -12,14 +12,15 @@
 #include <wpi/driverstation/RobotState.hpp>
 #include <wpi/framework/RobotBase.hpp>
 
+#include "simulation/RebuiltField.h"
 #include "simulation/SimArena.h"
 
 namespace {
 SubDrivebase MakeDrivebase() {
   if (!wpi::RobotBase::IsReal() && !replay::IsActive()) {
-    // Set the field limits before the drivebase creates its collision body.
-    simulation::SimArena::GetInstance().ConfigureBounds(
-      {{0_m, 0_m}, {icGeometry::FIELD_LENGTH, icGeometry::FIELD_WIDTH}, {}});
+    auto& arena = simulation::SimArena::GetInstance();
+    simulation::ConfigureRebuiltField(arena);
+    simulation::SpawnRebuiltFuel(arena);
   }
   return SubDrivebase{};
 }

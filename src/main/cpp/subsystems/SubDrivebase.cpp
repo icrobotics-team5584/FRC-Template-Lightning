@@ -9,12 +9,46 @@
 #include <wpi/framework/RobotBase.hpp>
 #include <wpi/system/Timer.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
+#include <numbers>
 #include <span>
 #include <stdexcept>
+#include <vector>
 
+#include "simulation/RebuiltField.h"
 #include "simulation/SimArena.h"
+#include "wpi/driverstation/internal/DriverStationBackend.hpp"
+namespace {
+// Approximates a turret that receives delayed targets and takes time to turn.
+struct Turret {
+  static constexpr double DT = .02, MAX_RATE = 3., MAX_ACCELERATION = 12.;
+  double angle = 0, rate = 0, error = 0;
+  int idleTicks = 1000, sample = 0;
+  std::array<double, 6> bearings{};
 
+  void Update(double bearing, double chassisYaw, double chassisRate = 0) {
+    if (sample == 0)
+      bearings.fill(bearing);
+    // Reuse the target from six ticks ago to model a 120 ms aiming delay.
+    const auto index = sample++ % bearings.size();
+    const double delayed = bearings[index];
+    bearings[index] = bearing;
+    // Subtract chassis rotation, then limit the turret's speed and acceleration.
+    const double target = std::remainder(delayed - chassisYaw - angle, 2 * std::numbers::pi);
+    const double requested = std::clamp(target / .12 - chassisRate, -MAX_RATE, MAX_RATE);
+    rate += std::clamp(requested - rate, -MAX_ACCELERATION * DT, MAX_ACCELERATION * DT);
+    angle = std::remainder(angle + rate * DT, 2 * std::numbers::pi);
+    error = std::remainder(bearing - chassisYaw - angle, 2 * std::numbers::pi);
+    ++idleTicks;
+  }
+
+  // Start a burst only when aimed; keep it going while shots are less than 0.7 s apart.
+  bool CanFire() const { return idleTicks < 35 || std::abs(error) < .025; }
+};
+
+}  // namespace
 SubDrivebase::SubDrivebase(PoseSource poseSource) : _poseSource{poseSource} {
   _rotationP2pController.EnableContinuousInput(-0.5, 0.5);
   constexpr std::string_view INITIAL_POSE_FIELD = "initialEstimatedPose";
@@ -100,7 +134,63 @@ void SubDrivebase::SimulationPeriodic() {
   // Ignore the stored drive request while the robot is disabled.
   const auto driveVelocity =
     wpi::RobotState::IsEnabled() ? _simDriveVelocity : wpi::math::ChassisVelocities{};
-  SimArena::GetInstance().SubmitRobotVelocity(_simBody, driveVelocity);
+  // The field's traction and slope model needs motion in field coordinates.
+  const auto yaw = state.pose.Rotation();
+  const wpi::math::ChassisVelocities fieldVelocity{
+    driveVelocity.vx * yaw.Cos() - driveVelocity.vy * yaw.Sin(),
+    driveVelocity.vx * yaw.Sin() + driveVelocity.vy * yaw.Cos(), driveVelocity.omega};
+  simulation::ApplyRebuiltDrive(
+    SimArena::GetInstance(), _simBody, fieldVelocity, wpi::RobotState::IsEnabled());
+  _telemetry.Log("simPose3d", projected);
+  // Local demo controls: button 1 collects up to 40 Fuel; button 2 requests shooting.
+  static const simulation::Intake intake{
+    {wpi::units::meter_t{0.59}, wpi::units::meter_t{0}, wpi::units::degree_t{0}},
+    {wpi::units::meter_t{0.30}, wpi::units::meter_t{0.98}}, {{"Fuel", 40}}, 40, 3, 5};
+  const auto simButtons = wpi::internal::DriverStationBackend::GetStickButtons(0);
+  if (wpi::RobotState::IsEnabled() && (simButtons & 1))
+    SimArena::GetInstance().Collect(_simBody, intake);
+  static Turret simTurret;
+  static int simShotTick = 0;
+  // Allow one shot every six ticks (120 ms), aiming at the hub in this half of the field.
+  simShotTick = (simShotTick + 1) % 6;
+  const double hubX = state.pose.X().value() < 8.2705 ? 4.626 : 11.915;
+  constexpr double hubY = 4.0345, flight = 1.12;
+  // Include the robot's height and tilt when locating the shooter's exit on the field.
+  const auto muzzle = projected.TransformBy(
+    wpi::math::Transform3d{wpi::math::Translation3d{wpi::units::meter_t{-0.14},
+                             wpi::units::meter_t{-0.14}, wpi::units::meter_t{0.50}},
+      wpi::math::Rotation3d{}});
+  // Fuel inherits motion from driving and from the muzzle swinging around the robot centre.
+  const double omega = state.velocity.omega.value();
+  const double motionX = state.velocity.vx.value() - omega * (muzzle.Y() - state.pose.Y()).value();
+  const double motionY = state.velocity.vy.value() + omega * (muzzle.X() - state.pose.X()).value();
+  // Aim against that inherited motion so Fuel reaches the hub after the chosen flight time.
+  const double vx = (hubX - muzzle.X().value()) / flight - motionX;
+  const double vy = (hubY - muzzle.Y().value()) / flight - motionY;
+  simTurret.Update(std::atan2(vy, vx), yaw.Radians().value(), omega);
+  if (wpi::RobotState::IsEnabled() && (simButtons & 2) && simShotTick == 0 && simTurret.CanFire()) {
+    const double speed = std::hypot(vx, vy);
+    // Launch along the turret's actual heading, so tracking error can cause a miss.
+    const double shotYaw = yaw.Radians().value() + simTurret.angle;
+    // Add chassis motion back; choose upward speed to reach the 1.8288 m opening under gravity.
+    const simulation::FlightVelocity velocity{
+      wpi::units::meters_per_second_t{speed * std::cos(shotYaw) + motionX},
+      wpi::units::meters_per_second_t{speed * std::sin(shotYaw) + motionY},
+      wpi::units::meters_per_second_t{
+        (1.8288 - muzzle.Z().value()) / flight + 9.80665 * flight / 2}};
+    if (SimArena::GetInstance().Launch(_simBody, "Fuel", muzzle, velocity))
+      simTurret.idleTicks = 0;
+  }
+  // Only loose Fuel belongs in the field view; held Fuel is logged as an inventory count.
+  std::vector<wpi::math::Pose3d> fuelPoses;
+  for (const auto& piece : SimArena::GetInstance().GetPieces()) {
+    if (piece.state == simulation::PieceState::Grounded ||
+        piece.state == simulation::PieceState::Airborne)
+      fuelPoses.push_back(piece.pose);
+  }
+  _telemetry.Log("simFuel", std::span<const wpi::math::Pose3d>{fuelPoses});
+  _telemetry.Log(
+    "simFuelHeld", static_cast<int>(SimArena::GetInstance().CountHeld(_simBody, "Fuel")));
 }
 
 // Commands
