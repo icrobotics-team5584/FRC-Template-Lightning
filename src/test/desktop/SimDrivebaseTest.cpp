@@ -25,6 +25,15 @@
 namespace {
 using Catch::Matchers::WithinAbs;
 
+constexpr std::uint64_t MOTOR_SETTLE_TICKS = 25;
+constexpr std::uint64_t STEERING_SETTLE_TICKS = 25;
+constexpr std::uint64_t POSE_RESET_SETTLE_TICKS = 2;
+
+void RefreshDeviceReports() {
+  ctre::phoenix6::BaseStatusSignal::WaitForAll(100_ms, devices::registry::MakePhoenixSignalList());
+  devices::registry::UpdateAllReports();
+}
+
 class SimDrivebaseTest : public simulation::ArenaTest {
  protected:
   SimDrivebaseTest() {
@@ -40,9 +49,7 @@ class SimDrivebaseTest : public simulation::ArenaTest {
 
   void Step() {
     _session.Step([&] {
-      ctre::phoenix6::BaseStatusSignal::WaitForAll(
-        100_ms, devices::registry::MakePhoenixSignalList());
-      devices::registry::UpdateAllReports();
+      RefreshDeviceReports();
       devices::registry::ApplyAllTunes();
       wpi::cmd::CommandScheduler::GetInstance().Run();
       const auto measured = _drivebase->GetChassisVelocities(false);
@@ -176,8 +183,7 @@ TEST_CASE_METHOD(
 
   // The device registry reads Phoenix signals on the loop after simulation publishes them.
   drivebase.SimulationPeriodic();
-  ctre::phoenix6::BaseStatusSignal::WaitForAll(100_ms, devices::registry::MakePhoenixSignalList());
-  devices::registry::UpdateAllReports();
+  RefreshDeviceReports();
   CHECK_THAT((drivebase.GetGyroAngle() - yaw).Degrees().value(), WithinAbs(0.0, 1.0));
   CHECK_THAT(drivebase.GetPitch().value(), WithinAbs(0.0, 0.01));
   CHECK_THAT(drivebase.GetRoll().value(), WithinAbs(0.0, 0.01));
@@ -187,13 +193,11 @@ TEST_CASE_METHOD(SimDrivebaseTest, "Absolute gyro simulation preserves continuou
   "[SimDrivebase]") {
   devices::ICPigeon2 gyro{"RelativeGyroTest", can0::PORT, 47, {}};
   gyro.SetSimOrientation(170_deg, 3_deg, 4_deg);
-  ctre::phoenix6::BaseStatusSignal::WaitForAll(100_ms, devices::registry::MakePhoenixSignalList());
-  devices::registry::UpdateAllReports();
+  RefreshDeviceReports();
   const auto pitch = gyro.GetPitch();
   const auto roll = gyro.GetRoll();
   gyro.SetSimOrientation(-160_deg, 3_deg, 4_deg);
-  ctre::phoenix6::BaseStatusSignal::WaitForAll(100_ms, devices::registry::MakePhoenixSignalList());
-  devices::registry::UpdateAllReports();
+  RefreshDeviceReports();
   CHECK_THAT(gyro.GetYaw().value(), WithinAbs(200.0, 0.01));
   CHECK(gyro.GetPitch() == pitch);
   CHECK(gyro.GetRoll() == roll);
@@ -235,12 +239,12 @@ TEST_CASE_METHOD(
   wpi::sim::DriverStationSim::SetAllianceStationId(station);
   wpi::sim::DriverStationSim::NotifyNewData();
   auto& drivebase = *_drivebase;
+  // The singleton's motors can still be slowing down from the previous test.
+  DriveFor({}, MOTOR_SETTLE_TICKS);
   const wpi::math::Pose2d pose{4_m, 3_m, 35_deg};
   drivebase.SetPose(pose);
   drivebase.SimulationPeriodic();
-  ctre::phoenix6::BaseStatusSignal::WaitForAll(100_ms, devices::registry::MakePhoenixSignalList());
-  devices::registry::UpdateAllReports();
-  PoseHandler::GetInstance().SetPose(pose, drivebase.GetSwervePositions());
+  RefreshDeviceReports();
   drivebase.UpdateOdometry();
   CHECK_THAT((drivebase.GetGyroAngle() - pose.Rotation()).Degrees().value(), WithinAbs(0.0, 0.1));
   const auto estimated = PoseHandler::GetInstance().GetPose();
@@ -250,6 +254,42 @@ TEST_CASE_METHOD(
   CHECK_THAT(
     (PoseHandler::GetInstance().GetSimPose().Rotation() - estimated.Rotation()).Degrees().value(),
     WithinAbs(0.0, 0.1));
+}
+
+TEST_CASE_METHOD(
+  SimDrivebaseTest, "Field-relative driving follows each alliance's field axes", "[SimDrivebase]") {
+  const auto station =
+    GENERATE(wpi::hal::AllianceStationID::BLUE_1, wpi::hal::AllianceStationID::RED_1);
+  const bool alongX = GENERATE(true, false);
+  CAPTURE(station, alongX);
+  wpi::sim::DriverStationSim::SetAllianceStationId(station);
+  wpi::sim::DriverStationSim::NotifyNewData();
+  auto& drivebase = *_drivebase;
+  DriveFor({}, MOTOR_SETTLE_TICKS);
+  const wpi::math::Pose2d start{4_m, 3_m, 35_deg};
+  drivebase.SetPose(start);
+  StepTicks(POSE_RESET_SETTLE_TICKS);
+
+  const wpi::math::ChassisVelocities request{
+    alongX ? 1_mps : 0_mps, alongX ? 0_mps : 1_mps, 0_deg_per_s};
+  auto command = drivebase.Drive([request] { return request; }, true);
+  wpi::cmd::CommandScheduler::GetInstance().Schedule(command);
+  StepTicks(STEERING_SETTLE_TICKS);
+  const auto settledPose = PoseHandler::GetInstance().GetSimPose();
+  StepTicks(51);
+  command.Cancel();
+
+  const auto state = PoseHandler::GetInstance().GetSimState();
+  const auto travel = state.pose.Translation() - settledPose.Translation();
+  const auto velocity = drivebase.GetChassisVelocities();
+  const double direction = station == wpi::hal::AllianceStationID::RED_1 ? -1.0 : 1.0;
+  CHECK((alongX ? travel.X() : travel.Y()).value() * direction > 0.5);
+  CHECK_THAT((alongX ? travel.Y() : travel.X()).value(), WithinAbs(0.0, 0.05));
+  CHECK((alongX ? velocity.vx : velocity.vy).value() * direction > 0.5);
+  CHECK_THAT(velocity.vx.value(), WithinAbs(state.velocity.vx.value(), 0.01));
+  CHECK_THAT(velocity.vy.value(), WithinAbs(state.velocity.vy.value(), 0.01));
+  CHECK_THAT(
+    (state.pose.Rotation() - settledPose.Rotation()).Degrees().value(), WithinAbs(0.0, 1.0));
 }
 
 TEST_CASE_METHOD(
