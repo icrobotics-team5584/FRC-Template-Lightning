@@ -18,8 +18,8 @@ class SubVision : public wpi::cmd::SubsystemBase {
  public:
   SubVision();
   static SubVision& GetInstance() {
-    static SubVision inst;
-    return inst;
+    static SubVision instance;
+    return instance;
   }
 
   void Periodic() override;

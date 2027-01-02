@@ -2,15 +2,21 @@
 
 #include "utilities/ICGeometry.h"
 #include "utilities/PoseHandler.h"
+#include "utilities/replay/Replay.h"
 
 #include <wpi/driverstation/MatchState.hpp>
+#include <wpi/driverstation/RobotState.hpp>
 #include <wpi/framework/RobotBase.hpp>
 #include <wpi/system/Timer.hpp>
 
+#include <array>
 #include <span>
+
+#include "simulation/SimArena.h"
 
 SubDrivebase::SubDrivebase() {
   _rotationP2pController.EnableContinuousInput(-0.5, 0.5);
+  PoseHandler::GetInstance().Initialize(GetSwervePositions());
 }
 
 ctre::phoenix6::configs::Pigeon2Configuration SubDrivebase::MakeGyroConfig() {
@@ -31,22 +37,20 @@ void SubDrivebase::Periodic() {
 }
 
 void SubDrivebase::SimulationPeriodic() {
-  _frontLeft.UpdateSim(20_ms);
-  _frontRight.UpdateSim(20_ms);
-  _backLeft.UpdateSim(20_ms);
-  _backRight.UpdateSim(20_ms);
+  if (replay::IsActive()) {
+    return;
+  }
+  using simulation::SimArena;
+  _frontLeft.UpdateSim(SimArena::ROBOT_PERIOD);
+  _frontRight.UpdateSim(SimArena::ROBOT_PERIOD);
+  _backLeft.UpdateSim(SimArena::ROBOT_PERIOD);
+  _backRight.UpdateSim(SimArena::ROBOT_PERIOD);
 
-  auto rotSpeed = _kinematics
-                    .ToChassisVelocities(_frontLeft.GetVelocity(), _frontRight.GetVelocity(),
-                      _backLeft.GetVelocity(), _backRight.GetVelocity())
-                    .omega;
-  _gyro.IterateSim(rotSpeed * 20_ms);
-
-  wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions = {_frontLeft.GetPosition(),
-    _frontRight.GetPosition(), _backLeft.GetPosition(), _backRight.GetPosition()};
-
-  PoseHandler::GetInstance().AddSimOdometryMeasurement(
-    GetGyroAngle(), positions, true, PoseHandler::GetInstance().GetPose().Rotation());
+  auto& poseHandler = PoseHandler::GetInstance();
+  // The planar world projects onto a level field, so pitch and roll are zero.
+  _gyro.SetSimOrientation(poseHandler.GetSimPose().Rotation(), 0_deg, 0_deg);
+  poseHandler.UpdateSim(
+    wpi::RobotState::IsEnabled() ? GetChassisVelocities(false) : wpi::math::ChassisVelocities{});
 }
 
 // Commands
@@ -86,11 +90,7 @@ wpi::util::array<wpi::math::SwerveModulePosition, 4U> SubDrivebase::GetSwervePos
 void SubDrivebase::UpdateOdometry() {
   wpi::util::array<wpi::math::SwerveModulePosition, 4U> positions = GetSwervePositions();
 
-  if (wpi::MatchState::GetAlliance().value_or(wpi::Alliance::BLUE) == wpi::Alliance::BLUE) {
-    PoseHandler::GetInstance().AddOdometryMeasurement(GetGyroAngle(), positions);
-  } else {
-    PoseHandler::GetInstance().AddOdometryMeasurement(GetGyroAngle() - 180_deg, positions);
-  }
+  PoseHandler::GetInstance().AddOdometryMeasurement(GetGyroAngle(), positions);
 }
 
 void SubDrivebase::SyncSensors() {
@@ -136,7 +136,7 @@ void SubDrivebase::Drive(wpi::math::ChassisVelocities velocities, bool fieldRela
   std::optional<std::array<wpi::units::newton_t, 4>> yForceFeedforwards) {
   if (fieldRelative) {
     // velocities provided as field relative, convert to robot relative
-    velocities = velocities.ToRobotRelative(GetGyroAngle());
+    velocities = velocities.ToRobotRelative(GetGyroAngle(true));
   }
 
   // Discretize to get rid of translational drift while rotating
@@ -218,7 +218,7 @@ wpi::math::ChassisVelocities SubDrivebase::GetChassisVelocities(bool fieldRelati
   auto velocities = _kinematics.ToChassisVelocities(_frontLeft.GetVelocity(),
     _frontRight.GetVelocity(), _backLeft.GetVelocity(), _backRight.GetVelocity());
   if (fieldRelative) {
-    velocities = velocities.ToFieldRelative(GetGyroAngle(true).Degrees());
+    velocities = velocities.ToFieldRelative(GetGyroAngle().Degrees());
   }
 
   return velocities;
@@ -277,7 +277,7 @@ wpi::math::ChassisVelocities SubDrivebase::CalcDriveToPoseVelocities(wpi::math::
   wpi::units::meter_t currentXMeters = currentPose.X();
   wpi::units::meter_t currentYMeters = currentPose.Y();
   wpi::units::turn_t currentRotation =
-    wpi::math::InputModulus(GetGyroAngle(true).Degrees(), -180_deg, 180_deg);
+    wpi::math::InputModulus(currentPose.Rotation().Degrees(), -180_deg, 180_deg);
 
   // Create a vector between current position and target position
   wpi::math::Translation2d translationVector =
@@ -320,7 +320,7 @@ wpi::math::ChassisVelocities SubDrivebase::CalcDriveToPoseVelocities(wpi::math::
 bool SubDrivebase::IsAtPose(wpi::math::Pose2d pose, wpi::units::meter_t posErrorTolerance,
   wpi::units::degree_t rotErrorTolerance) {
   auto currentPose = PoseHandler::GetInstance().GetPose();
-  auto rotError = GetGyroAngle(true) - pose.Rotation();
+  auto rotError = currentPose.Rotation() - pose.Rotation();
   auto posError = currentPose.Translation().Distance(pose.Translation());
 
   _telemetry.Log("IsAtPose/currentPose", currentPose);
@@ -340,11 +340,9 @@ wpi::cmd::CommandPtr SubDrivebase::DriveToPose(const std::function<wpi::math::Po
   auto fieldRelativePose = [pose, flipForRedAlliance] {
     return flipForRedAlliance ? icGeometry::GetFieldRelativePose(pose()) : pose();
   };
-
   return Drive(
     [this, fieldRelativePose, speedScaling] {
-      auto pose = fieldRelativePose();
-      return CalcDriveToPoseVelocities(pose) * speedScaling;
+      return CalcDriveToPoseVelocities(fieldRelativePose()) * speedScaling;
     },
     true)
     .Until([this, fieldRelativePose, posErrorTolerance, rotErrorTolerance] {
@@ -509,14 +507,14 @@ wpi::cmd::CommandPtr SubDrivebase::CharacteriseWheels() {
 }
 
 void SubDrivebase::SetPose(wpi::math::Pose2d pose) {
+  if (!wpi::RobotBase::IsReal() && !replay::IsActive()) {
+    // Move the physics body and publish its heading before resetting the gyro offset.
+    PoseHandler::GetInstance().ResetSimPose(pose);
+    _gyro.SetSimOrientation(PoseHandler::GetInstance().GetSimPose().Rotation(), 0_deg, 0_deg);
+  }
   auto positions = GetSwervePositions();
 
-  auto alliance = wpi::MatchState::GetAlliance();
-  if (alliance.value_or(wpi::Alliance::BLUE) == wpi::Alliance::BLUE) {
-    ResetGyroHeading(pose.Rotation().Degrees());
-  } else {
-    ResetGyroHeading(pose.Rotation().Degrees() - 180_deg);
-  }
+  ResetGyroHeading(pose.Rotation().Degrees());
 
   PoseHandler::GetInstance().SetPose(pose, positions);
 }

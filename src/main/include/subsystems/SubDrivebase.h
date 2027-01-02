@@ -27,8 +27,8 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   SubDrivebase();
 
   static SubDrivebase& GetInstance() {
-    static SubDrivebase inst;
-    return inst;
+    static SubDrivebase instance;
+    return instance;
   }
 
   // Periodics
@@ -54,7 +54,6 @@ class SubDrivebase : public wpi::cmd::SubsystemBase {
   wpi::units::meters_per_second_t GetVelocity();
   wpi::math::ChassisVelocities GetChassisVelocities(bool fieldRelative = true);
   wpi::math::ChassisVelocities GetDesiredChassisVelocities(bool fieldRelative = true);
-
   wpi::units::turns_per_second_t CalcRotateSpeed(
     wpi::units::turn_t currentAngle, wpi::units::turn_t targetAngle);
   wpi::units::degree_t GetRotationError();

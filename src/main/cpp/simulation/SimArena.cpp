@@ -80,6 +80,36 @@ void ValidateEngineBounds(const b2AABB& bounds) {
   }
 }
 
+b2Transform MakeBodyTransform(const wpi::math::Pose2d& pose, const Geometry& geometry,
+  const std::optional<FieldBounds>& field) {
+  RequireEngineNumber(pose.X().value(), "pose X (m)");
+  RequireEngineNumber(pose.Y().value(), "pose Y (m)");
+  const double angle = pose.Rotation().Radians().value();
+  if (!std::isfinite(angle)) {
+    throw std::invalid_argument("SimArena: pose angle must be finite");
+  }
+  // Wrap before converting to float to preserve precision for large angles.
+  const b2Transform transform{
+    {static_cast<float>(pose.X().value()), static_cast<float>(pose.Y().value())},
+    b2MakeRot(static_cast<float>(std::remainder(angle, 2.0 * std::numbers::pi)))};
+  // Check that the entire rotated footprint fits before spawning or moving the body.
+  const auto aabb = CalculateBounds(geometry, transform);
+  ValidateEngineBounds(aabb);
+  if (field && (aabb.lowerBound.x < static_cast<float>(field->minimum.X().value()) ||
+                 aabb.lowerBound.y < static_cast<float>(field->minimum.Y().value()) ||
+                 aabb.upperBound.x > static_cast<float>(field->maximum.X().value()) ||
+                 aabb.upperBound.y > static_cast<float>(field->maximum.Y().value()))) {
+    throw std::invalid_argument("SimArena: body footprint extends outside configured field bounds");
+  }
+  return transform;
+}
+
+void ApplyVelocity(b2BodyId body, const wpi::math::ChassisVelocities& velocity) {
+  b2Body_SetLinearVelocity(
+    body, {static_cast<float>(velocity.vx.value()), static_cast<float>(velocity.vy.value())});
+  b2Body_SetAngularVelocity(body, static_cast<float>(velocity.omega.value()));
+}
+
 void ValidateMaterial(const ContactMaterial& material) {
   // Box2D multiplies contact coefficients before taking their square root.
   RequireRange(material.friction, 0.0,
@@ -170,6 +200,7 @@ struct SimArena::World {
   struct Body {
     b2BodyId id;
     PlanarBodyType type;
+    std::optional<wpi::math::ChassisVelocities> driveInput;
   };
 
   Body& GetBody(std::uint64_t value) {
@@ -345,37 +376,16 @@ BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const wpi::math::Pos
   RequireRange(
     type.rollingResistance, 0.0, std::numeric_limits<float>::max(), "rolling resistance");
   const auto filter = MakeFilter(type.layer);
-  RequireEngineNumber(pose.X().value(), "spawn X (m)");
-  RequireEngineNumber(pose.Y().value(), "spawn Y (m)");
-  const double angle = pose.Rotation().Radians().value();
-  if (!std::isfinite(angle)) {
-    throw std::invalid_argument("SimArena: spawn angle must be finite");
-  }
+  const auto transform = MakeBodyTransform(pose, geometry, _world->bounds);
   // Fixed field elements use static bodies. Robots and pieces need dynamic bodies.
   auto definition = b2DefaultBodyDef();
   definition.type = type.layer == CollisionLayer::STATIC_ELEMENT ? b2_staticBody : b2_dynamicBody;
-  definition.position = {
-    static_cast<float>(pose.X().value()), static_cast<float>(pose.Y().value())};
-  // Wrap the angle before converting to float to preserve precision for large angles.
-  definition.rotation =
-    b2MakeRot(static_cast<float>(std::remainder(angle, 2.0 * std::numbers::pi)));
+  definition.position = transform.p;
+  definition.rotation = transform.q;
   // Swept checks help fast-moving bodies hit static walls between steps.
   definition.isBullet = definition.type == b2_dynamicBody;
   // A circle has the same collision outline at every angle.
   definition.allowFastRotation = std::holds_alternative<CircleFootprint>(type.footprint);
-  const auto aabb = CalculateBounds(geometry, {definition.position, definition.rotation});
-  ValidateEngineBounds(aabb);
-  // Check that the entire rotated footprint fits inside the field.
-  if (_world->bounds) {
-    const auto& bounds = *_world->bounds;
-    if (aabb.lowerBound.x < static_cast<float>(bounds.minimum.X().value()) ||
-        aabb.lowerBound.y < static_cast<float>(bounds.minimum.Y().value()) ||
-        aabb.upperBound.x > static_cast<float>(bounds.maximum.X().value()) ||
-        aabb.upperBound.y > static_cast<float>(bounds.maximum.Y().value())) {
-      throw std::invalid_argument(
-        "SimArena: spawn footprint extends outside configured field bounds");
-    }
-  }
   // Never recycle identities, even across arena destruction and reset.
   static std::uint64_t nextIdentity = 0;
   if (nextIdentity == std::numeric_limits<std::uint64_t>::max()) {
@@ -405,7 +415,7 @@ BodyHandle SimArena::CreateBody(const PlanarBodyType& type, const wpi::math::Pos
   const auto body = b2CreateBody(_world->id, &definition);
   try {
     CreateShape(body, shapeDefinition, geometry);
-    _world->bodies.emplace(handle._value, World::Body{body, type});
+    _world->bodies.emplace(handle._value, World::Body{body, type, std::nullopt});
   } catch (...) {
     // Remove the Box2D body if setup fails, since there is no handle to remove it later.
     b2DestroyBody(body);
@@ -441,12 +451,40 @@ PlanarBodyType SimArena::GetBodyType(BodyHandle handle) const {
   return _world->GetBody(handle._value).type;
 }
 
+void SimArena::ResetBodyPose(BodyHandle handle, const wpi::math::Pose2d& pose) {
+  RequireRunning();
+  auto& body = _world->GetBody(handle._value);
+  const auto transform = MakeBodyTransform(pose, MakeGeometry(body.type.footprint), _world->bounds);
+  b2Body_SetTransform(body.id, transform.p, transform.q);
+  if (body.type.layer != CollisionLayer::STATIC_ELEMENT) {
+    ApplyVelocity(body.id, {});
+    b2Body_SetAwake(body.id, true);
+  }
+  body.driveInput.reset();
+}
+
 void SimArena::SetBodyVelocity(BodyHandle handle, const wpi::math::ChassisVelocities& velocity) {
   RequireRunning();
   const auto& body = _world->GetBody(handle._value);
   if (body.type.layer == CollisionLayer::STATIC_ELEMENT) {
     throw std::invalid_argument("SimArena: cannot set velocity on a static element");
   }
+  ValidateVelocity(velocity);
+  ApplyVelocity(body.id, velocity);
+}
+
+void SimArena::SubmitRobotVelocity(
+  BodyHandle handle, const wpi::math::ChassisVelocities& velocity) {
+  RequireRunning();
+  auto& body = _world->GetBody(handle._value);
+  if (body.type.layer != CollisionLayer::ROBOT) {
+    throw std::invalid_argument("SimArena: drive input requires a robot body");
+  }
+  ValidateVelocity(velocity);
+  body.driveInput = velocity;
+}
+
+void SimArena::ValidateVelocity(const wpi::math::ChassisVelocities& velocity) const {
   RequireEngineNumber(velocity.vx.value(), "X velocity (m/s)");
   RequireEngineNumber(velocity.vy.value(), "Y velocity (m/s)");
   // Box2D squares spin speed; reject values that would overflow that calculation.
@@ -455,9 +493,6 @@ void SimArena::SetBodyVelocity(BodyHandle handle, const wpi::math::ChassisVeloci
   // Check the combined travel speed so diagonal movement obeys the same limit.
   RequireRange(std::hypot(velocity.vx.value(), velocity.vy.value()), 0.0,
     b2World_GetMaximumLinearSpeed(_world->id), "travel speed (m/s)");
-  b2Body_SetLinearVelocity(
-    body.id, {static_cast<float>(velocity.vx.value()), static_cast<float>(velocity.vy.value())});
-  b2Body_SetAngularVelocity(body.id, static_cast<float>(velocity.omega.value()));
 }
 
 void SimArena::Step() {
@@ -466,6 +501,15 @@ void SimArena::Step() {
   }
   RequireRunning();
   const auto started = std::chrono::steady_clock::now();
+  // Apply each request once, using the body's heading when the physics step starts.
+  for (auto& [handle, body] : _world->bodies) {
+    if (body.driveInput) {
+      const wpi::math::Rotation2d heading{
+        wpi::units::radian_t{b2Rot_GetAngle(b2Body_GetRotation(body.id))}};
+      ApplyVelocity(body.id, body.driveInput->ToFieldRelative(heading));
+      body.driveInput.reset();
+    }
+  }
   // Split resistance around collisions for more accurate coast-down distances.
   _world->ApplyFloorResistance(ROBOT_PERIOD / 2);
   // Box2D divides one robot period into smaller steps to solve motion and contacts.

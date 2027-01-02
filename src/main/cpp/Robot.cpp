@@ -5,6 +5,7 @@
 #include "Robot.h"
 
 #include "utilities/RobotVisualisation.h"
+#include "utilities/replay/Replay.h"
 
 #include <wpi/commands2/CommandScheduler.hpp>
 
@@ -25,9 +26,11 @@ void Robot::RobotPeriodic() {
 }
 
 void Robot::SimulationPeriodic() {
-  // Step the shared world after subsystem simulation, including while disabled,
-  // so collisions use that tick's outputs. Subsystem ordering is not guaranteed.
-  simulation::SimArena::GetInstance().Step();
+  // Step after every subsystem has had a chance to submit drive input, even while disabled.
+  // Replay reads recorded inputs and has no live physics world.
+  if (!replay::IsActive()) {
+    simulation::SimArena::GetInstance().Step();
+  }
   // The sim has no battery model, so the board always reads a healthy battery.
   _powerDistribution.IterateSim(12_V);
 }

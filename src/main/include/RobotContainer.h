@@ -1,5 +1,8 @@
 #pragma once
 
+#include "subsystems/SubDrivebase.h"
+#include "subsystems/SubVision.h"
+
 #include <wpi/commands2/CommandPtr.hpp>
 #include <wpi/commands2/button/CommandXboxController.hpp>
 
